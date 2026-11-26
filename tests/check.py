@@ -18,7 +18,7 @@ no Node required. Two gates:
 
 Run:  python3 tests/check.py        (exit 0 = all pass, 1 = any failure)
 """
-import os, re, sys, json, subprocess, tempfile
+import os, re, sys, json, subprocess, tempfile, shutil
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 INDEX = os.path.join(ROOT, 'index.html')
@@ -7776,88 +7776,153 @@ def gate_module_files(html, js, root=None):
     for p in problems: print('  ✗ ' + p)
     return not problems
 
+# ── Gate 39: build-credit saver (netlify.toml ignore) ─────────────────────
+# Runs tools/netlify_ignore.sh under sh against a scratch git repo with the
+# same environment variables Netlify sets. Exit 0 = Netlify skips the build.
+def gate_build_ignore(root=None, script=None, toml=None):
+    root = root or ROOT
+    problems = []
+    toml = toml if toml is not None else open(os.path.join(root, 'netlify.toml'), encoding='utf-8').read()
+    if not re.search(r'^\[build\][^\[]*^\s*ignore = "sh tools/netlify_ignore\.sh"', toml, re.M | re.S): problems.append('netlify.toml [build] must run tools/netlify_ignore.sh as its ignore command')
+    script = script if script is not None else open(os.path.join(root, 'tools', 'netlify_ignore.sh'), encoding='utf-8').read()
+    d = tempfile.mkdtemp()
+    try:
+        def g(*a): return subprocess.run(['git', '-C', d] + list(a), capture_output=True, text=True)
+        g('init', '-q'); g('config', 'user.email', 't@t'); g('config', 'user.name', 't'); g('config', 'commit.gpgsign', 'false')
+        def commit(files):
+            for f, body in files.items():
+                os.makedirs(os.path.dirname(os.path.join(d, f)) or d, exist_ok=True)
+                with open(os.path.join(d, f), 'w') as fh: fh.write(body)
+            g('add', '-A'); g('commit', '-qm', 'c')
+            return g('rev-parse', 'HEAD').stdout.strip()
+        sp = os.path.join(d, '_ignore.sh')
+        with open(sp, 'w') as fh: fh.write(script)
+        c0 = commit({'index.html': '1', 'docs/a.md': '1', 'tests/t.py': '1', 'tools/x.py': '1', 'supabase/s.sql': '1', 'README.md': '1', 'app/m.js': '1', 'netlify/functions/f.mjs': '1', 'sw.js': '1', 'netlify.toml': '1'})
+        c1 = commit({'docs/a.md': '2'})
+        c2 = commit({'index.html': '2'})
+        c3 = commit({'tests/t.py': '2', 'tools/x.py': '2', 'supabase/s.sql': '2', 'README.md': '2', '.gitignore': 'x'})
+        c4 = commit({'netlify/functions/f.mjs': '2'})
+        c5 = commit({'app/m.js': '2'})
+        c6 = commit({'docs-page.html': '1'})
+        c7 = commit({'netlify.toml': '2'})
+        c8 = commit({'sw.js': '2', 'docs/a.md': '3'})
+        def run(ctx, base, head, branch='main'):
+            env = {'PATH': os.environ.get('PATH', '/usr/bin:/bin'), 'CONTEXT': ctx, 'HEAD': branch, 'COMMIT_REF': head, 'CACHED_COMMIT_REF': base}
+            return subprocess.run(['sh', sp], cwd=d, env=env, capture_output=True, text=True).returncode
+        SKIP, BUILD = 0, 'build'
+        cases = [
+            ('docs-only change is skipped', 'production', c0, c1, 'main', SKIP),
+            ('index.html change builds', 'production', c1, c2, 'main', BUILD),
+            ('tests/tools/supabase/markdown/.gitignore only is skipped', 'production', c2, c3, 'main', SKIP),
+            ('a Netlify function change builds', 'production', c3, c4, 'main', BUILD),
+            ('an app module change builds', 'production', c4, c5, 'main', BUILD),
+            ('a root file that merely starts with "docs" builds', 'production', c5, c6, 'main', BUILD),
+            ('a netlify.toml change builds', 'production', c6, c7, 'main', BUILD),
+            ('docs + a site file builds', 'production', c7, c8, 'main', BUILD),
+            ('several commits: any site change in the range builds', 'production', c0, c3, 'main', BUILD),
+            ('no previous build → build', 'production', '', c2, 'main', BUILD),
+            ('same commit redeployed (manual trigger) → build', 'production', c2, c2, 'main', BUILD),
+            ('unknown previous commit → build', 'production', 'f' * 40, c2, 'main', BUILD),
+            ('preview of a non-release branch is skipped even with code changes', 'deploy-preview', c1, c2, 'claude/some-fix', SKIP),
+            ('preview of a release branch with code changes builds', 'deploy-preview', c1, c2, 'release/2026-12-01', BUILD),
+            ('preview of a release branch with docs only is skipped', 'deploy-preview', c0, c1, 'release/2026-12-01', SKIP),
+            ('preview with no previous build of a release branch builds', 'deploy-preview', '', c2, 'release/x', BUILD),
+            ('a branch deploy follows the production rules', 'branch-deploy', c0, c1, 'staging', SKIP),
+        ]
+        for name, ctx, b, h, br, want in cases:
+            rc = run(ctx, b, h, br)
+            ok = (rc == 0) if want == SKIP else (rc != 0)
+            if not ok: problems.append(f'{name}: exit {rc}')
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+    if not problems: print('  ✓ builds skipped only when no site file changed, or for previews of non-release branches; anything unexpected builds (17 cases in a scratch repo)')
+    for p in problems: print('  ✗ ' + p)
+    return not problems
+
 def main():
     html = read_index()
     js = inline_script(html)
     print('Max Gainz checks:')
-    print('[1/38] parse')
+    print('[1/39] parse')
     p = gate_parse(js)
-    print('[2/38] invariants')
+    print('[2/39] invariants')
     inv = gate_invariants(js)
-    print('[3/38] video map')
+    print('[3/39] video map')
     vm = gate_videomap(js)
-    print('[4/38] inline handler wiring')
+    print('[4/39] inline handler wiring')
     wi = gate_wiring(html, js)
-    print('[5/38] auth log hygiene')
+    print('[5/39] auth log hygiene')
     au = gate_authlogs(js)
-    print('[6/38] sign-out scrub')
+    print('[6/39] sign-out scrub')
     sc = gate_logout_scrub(js)
-    print('[7/38] safe rendering of user text')
+    print('[7/39] safe rendering of user text')
     sr = gate_safe_render(html, js)
-    print('[8/38] sync honesty')
+    print('[8/39] sync honesty')
     sy = gate_sync(js)
-    print('[9/38] media fallback + reminder copy')
+    print('[9/39] media fallback + reminder copy')
     mf = gate_media_fallback(js, html)
-    print('[10/38] Phase 1 session logic (last time, repeat, feedback)')
+    print('[10/39] Phase 1 session logic (last time, repeat, feedback)')
     ps = gate_phase1_session(js)
-    print('[11/38] core-journey accessibility (session + dialogs)')
+    print('[11/39] core-journey accessibility (session + dialogs)')
     ca = gate_core_a11y(html, js)
-    print('[12/38] Start today (first-use flow) + shortened Path wizard')
+    print('[12/39] Start today (first-use flow) + shortened Path wizard')
     st = gate_start_today(html, js)
-    print('[13/38] simplified navigation (default, reversible, one-time notice)')
+    print('[13/39] simplified navigation (default, reversible, one-time notice)')
     nv = gate_nav_v2(html, js)
-    print('[14/38] Progress weekly briefing')
+    print('[14/39] Progress weekly briefing')
     br = gate_briefing(html, js)
-    print('[15/38] Phase 2 AI foundation (consent, gated calls, validation, limits)')
+    print('[15/39] Phase 2 AI foundation (consent, gated calls, validation, limits)')
     ai = gate_ai_foundation(html, js)
-    print('[16/38] Phase 2 Today coach card (engine-built, undoable)')
+    print('[16/39] Phase 2 Today coach card (engine-built, undoable)')
     cc = gate_coach_card(html, js)
-    print('[17/38] Phase 2 typed sets (preview before save)')
+    print('[17/39] Phase 2 typed sets (preview before save)')
     nl = gate_nl_log(html, js)
-    print('[18/38] Phase 2 weekly AI recap + measurement')
+    print('[18/39] Phase 2 weekly AI recap + measurement')
     rc = gate_recap(html, js)
-    print('[19/38] Phase 3 offline media (download, cache versioning, fallback order)')
+    print('[19/39] Phase 3 offline media (download, cache versioning, fallback order)')
     om = gate_offline_media(html, js)
-    print('[20/38] Phase 3 programme discovery (metadata, finder, why, switch preview)')
+    print('[20/39] Phase 3 programme discovery (metadata, finder, why, switch preview)')
     dc = gate_discovery(html, js)
-    print('[21/38] Phase 3 private sharing (whitelist, viewer isolation, links, revocation)')
+    print('[21/39] Phase 3 private sharing (whitelist, viewer isolation, links, revocation)')
     sh = gate_sharing(html, js)
-    print('[22/38] Phase 3 leftovers (self-hosted Lottie, anonymous feedback, data download before deletion)')
+    print('[22/39] Phase 3 leftovers (self-hosted Lottie, anonymous feedback, data download before deletion)')
     lf = gate_leftovers(html, js)
-    print('[23/38] Phase 4 training-day reminders (opt-in, payload privacy, capability)')
+    print('[23/39] Phase 4 training-day reminders (opt-in, payload privacy, capability)')
     rm = gate_reminders(html, js)
-    print('[24/38] Phase 4 reminders server (scheduler, payload privacy, cleanup, SQL)')
+    print('[24/39] Phase 4 reminders server (scheduler, payload privacy, cleanup, SQL)')
     rs = gate_reminders_server(html, js)
-    print('[25/38] Profile & settings information model (flagged)')
+    print('[25/39] Profile & settings information model (flagged)')
     pv = gate_profile_v2(html, js)
-    print('[26/38] rollout registry + configuration in Data health')
+    print('[26/39] rollout registry + configuration in Data health')
     ro = gate_rollout(html, js)
-    print('[27/38] Today headline metric (context-sensitive, pinnable)')
+    print('[27/39] Today headline metric (context-sensitive, pinnable)')
     tm = gate_today_metric(html, js)
-    print('[28/38] authentication forms (Enter, password managers, errors, local data kept)')
+    print('[28/39] authentication forms (Enter, password managers, errors, local data kept)')
     af = gate_auth_forms(html, js)
-    print('[29/38] product-wide accessibility (click targets, state, dialog names)')
+    print('[29/39] product-wide accessibility (click targets, state, dialog names)')
     ax = gate_a11y_product(html, js)
-    print('[30/38] offline coverage explained (what works in the gym, what removal deletes)')
+    print('[30/39] offline coverage explained (what works in the gym, what removal deletes)')
     oc = gate_offline_coverage(html, js)
-    print('[31/38] feedback operational controls (bounded payloads, safe retries, rate limits, receipt)')
+    print('[31/39] feedback operational controls (bounded payloads, safe retries, rate limits, receipt)')
     fo = gate_feedback_ops(html, js)
-    print('[32/38] controlled AI beta (cohort, explanations, outcomes, failure review)')
+    print('[32/39] controlled AI beta (cohort, explanations, outcomes, failure review)')
     ab = gate_ai_beta(html, js)
-    print('[33/38] extracted modules (app/rollout.js: verbatim bundle, works standalone, one source of truth)')
+    print('[33/39] extracted modules (app/rollout.js: verbatim bundle, works standalone, one source of truth)')
     md = gate_modules(html, js)
-    print('[34/38] sync module (app/sync.js: verbatim bundle, no duplicate declarations, works standalone)')
+    print('[34/39] sync module (app/sync.js: verbatim bundle, no duplicate declarations, works standalone)')
     sm = gate_sync_module(html, js)
-    print('[35/38] session module (app/session.js: state, pure session logic and transitions, works standalone)')
+    print('[35/39] session module (app/session.js: state, pure session logic and transitions, works standalone)')
     ss = gate_session_module(html, js)
-    print('[36/38] AI modules (app/ai-validators.js one source for app + server; app/ai.js client works standalone)')
+    print('[36/39] AI modules (app/ai-validators.js one source for app + server; app/ai.js client works standalone)')
     am = gate_ai_module(html, js)
-    print('[37/38] rules module (app/rules.js: data contracts + pure training rules, works standalone)')
+    print('[37/39] rules module (app/rules.js: data contracts + pure training rules, works standalone)')
     ru = gate_rules_module(html, js)
-    print('[38/38] module files (sw.js precaches + serves app modules; lazy candidates data-only; page still inlined)')
+    print('[38/39] module files (sw.js precaches + serves app modules; lazy candidates data-only; page still inlined)')
     mf2 = gate_module_files(html, js)
+    print('[39/39] build-credit saver (Netlify ignore: skip non-site changes and non-release previews)')
+    bi = gate_build_ignore()
     print()
-    if p and inv and vm and wi and au and sc and sr and sy and mf and ps and ca and st and nv and br and ai and cc and nl and rc and om and dc and sh and lf and rm and rs and pv and ro and tm and af and ax and oc and fo and ab and md and sm and ss and am and ru and mf2:
+    if p and inv and vm and wi and au and sc and sr and sy and mf and ps and ca and st and nv and br and ai and cc and nl and rc and om and dc and sh and lf and rm and rs and pv and ro and tm and af and ax and oc and fo and ab and md and sm and ss and am and ru and mf2 and bi:
         print('✅ ALL CHECKS PASSED'); return 0
     print('❌ CHECKS FAILED'); return 1
 

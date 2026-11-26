@@ -1,5 +1,8 @@
 [build]
   publish = "."
+  # Saves build credits: skips builds that change no site file, and previews
+  # that are not for a release/* branch. Exit 0 = skip. See the script header.
+  ignore = "sh tools/netlify_ignore.sh"
 
 [functions]
   directory = "netlify/functions"

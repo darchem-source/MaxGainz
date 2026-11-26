@@ -82,3 +82,20 @@ Step B, when you decide to ship it:
 1. Start with `app/profile-icons.js` (only the profile picture picker and avatar use it). Remove its region from `index.html`, add `app/profile-icons.js` to a new `LOAD_AS_FILES` list in `tools/bundle.py`, and load it with `<script src="app/profile-icons.js?v=<APP_VERSION>" defer>` (or lazily when the picker opens). Make the avatar renderer fall back to the emoji when `PROFILE_ICONS` is not defined yet.
 2. Change gate 38's "page does not load module files" check to allow exactly `LOAD_AS_FILES`.
 3. Media manifests (`app/media.js`) are needed in a workout offline: only move them once step A has been live for a while, and load them before the session screen can open.
+
+## Build credits (Netlify free plan)
+
+Every Netlify build costs credits, and they ran out on 26 Nov 2026. `netlify.toml` runs `tools/netlify_ignore.sh` before each build. It skips the build (exit 0) when:
+
+- the commits since the last build touch only `docs/`, `tests/`, `tools/`, `supabase/`, `*.md` or `.gitignore`;
+- or it is a Deploy Preview for a branch not named `release/*`.
+
+Anything unexpected builds: no previous build, an unknown commit, a manual "Trigger deploy" of the same commit. Gate 39 runs the script against a scratch repo.
+
+**How to release:**
+
+1. Push one `release/<date>` branch and open one PR. That is the only preview build.
+2. Test on the preview.
+3. Push `main` once.
+
+Fixes found during testing go onto the same branch; each push there is one more preview build.
