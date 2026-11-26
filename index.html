@@ -481,7 +481,7 @@ button.set-bub { font-family:inherit; color:inherit; }
 
 /* Warm-up sets */
 button.warmup-bub { font-family:inherit; }
-button.sess-row { width:100%; text-align:left; font-family:inherit; color:inherit; min-height:0 !important; }
+button.sess-row { width:100%; text-align:left; font-family:inherit; color:inherit; min-height:0 !important; flex-shrink:0; } /* rows must not shrink inside the max-height scroll list, or tall superset cards collapse and overlap the next rows */
 .warmup-bub { min-width:48px; height:52px; border-radius:12px; border:1.5px dashed var(--border); display:flex; flex-direction:column; align-items:center; justify-content:center; cursor:pointer; background:transparent; padding:0 4px; }
 .warmup-bub.done { border-style:solid; background:rgba(136,136,170,0.15); border-color:var(--text2); }
 .warmup-bub .sn { font-size:9px; font-weight:700; color:var(--text2); }
