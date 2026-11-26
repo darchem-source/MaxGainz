@@ -9179,8 +9179,24 @@ function applyCustomWeights() {
 }
 applyCustomWeights();
 
+// ULF / PPL without a Path: the day comes from history, not the calendar —
+// the day you've gone longest without, avoiding muscles hit in your last two
+// sessions (the same ranking a Path uses). A day already logged today stays
+// today's day, so Today shows it as done.
+const LEGACY_CYCLE = { ULF:['Upper','Lower','Full Body'], PPL:['Push A','Pull A','Legs A','Push B','Pull B','Legs B'] };
+function _legacyDayRanking(p){
+  const days = LEGACY_CYCLE[p];
+  try { const r = rankPathDayChoices(p, days); if(r.length) return r.map(x => x.day); } catch(e){}
+  const done = completedSessions.filter(s => s && !s.adhoc && !s.manualActivity && days.includes(s.day)).length;
+  return days.map((d, i) => days[(done + i) % days.length]);
+}
+function _legacyDayDoneToday(p){
+  const t = new Date().toDateString();
+  const hits = completedSessions.filter(s => s && !s.manualActivity && LEGACY_CYCLE[p].includes(s.day) && new Date(s.date).toDateString() === t);
+  return hits.length ? hits[hits.length - 1].day : null;
+}
 function getDayName(p){
-  if(p==='PPL'){const c=['Push A','Pull A','Legs A','Push B','Pull B','Legs B','Rest'];return c[new Date().getDay()%7];}
+  if(LEGACY_CYCLE[p]) return _legacyDayDoneToday(p) || _legacyDayRanking(p)[0];
   if(p==='HIIT'){
     const done=completedSessions.filter(s=>HIIT.some(h=>h.name===s.day)).length;
     return HIIT[done%HIIT.length]?.name||HIIT[0].name;
@@ -9188,8 +9204,9 @@ function getDayName(p){
   return['Lower','Upper','Full Body','Upper','Lower','Full Body','Upper'][new Date().getDay()];
 }
 function getNextDay(p){
-  if(p==='PPL'){const c=['Push A','Pull A','Legs A','Push B','Pull B','Legs B','Rest'];return c[(new Date().getDay()+1)%7];}
-  return['Lower','Upper','Full Body','Upper','Lower','Full Body','Upper'][(new Date().getDay()+1)%7];
+  const r = _legacyDayRanking(LEGACY_CYCLE[p] ? p : 'ULF');
+  // Once today's is logged it's already in the ranking; otherwise skip today's pick.
+  return _legacyDayDoneToday(LEGACY_CYCLE[p] ? p : 'ULF') ? r[0] : (r[1] || r[0]);
 }
 
 
@@ -27403,8 +27420,8 @@ function _pathDayGroups(programme, dayName){
 }
 
 // The full ranked list (used by the day picker); getNextPathDay returns its top.
-function rankPathDayChoices(programme){
-  const dayNames = _pathCycleDays(programme);
+function rankPathDayChoices(programme, daysOverride){
+  const dayNames = Array.isArray(daysOverride) && daysOverride.length ? daysOverride : _pathCycleDays(programme);
   if(!dayNames || !dayNames.length) return [];
   const daySet = new Set(dayNames);
   // sessions since each day was last done + the last 2 real sessions
@@ -32196,15 +32213,11 @@ function buildDashboardSummary(){
       };
     }
     if(todayProg === 'PPL' || todayProg === 'ULF'){
-      // Legacy programmes are fixed weekday tables (same tables as getDayName).
-      const tbl = todayProg === 'PPL'
-        ? ['Push A','Pull A','Legs A','Push B','Pull B','Legs B','Rest']
-        : ['Lower','Upper','Full Body','Upper','Lower','Full Body','Upper'];
+      // No calendar: the next days in the history-based order (as getDayName).
       return {
-        mode: 'weekday', programme: todayProg,
+        mode: 'rotation', programme: todayProg,
         name: todayProg === 'PPL' ? 'Push / Pull / Legs' : 'Upper / Lower / Full Body', coreKind: 'strength',
-        weekdays: tbl.map(l => ({ core: l !== 'Rest', label: l === 'Rest' ? null : l, addOn: null })),
-        coreQueue: [], addOnLabels: []
+        weekdays: null, coreQueue: _legacyDayRanking(todayProg).slice(0, 3), addOnLabels: []
       };
     }
     if(todayProg === 'HIIT'){
