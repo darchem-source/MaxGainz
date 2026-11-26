@@ -126,6 +126,19 @@ function _aiValidateFacts(task, f){
     if(!safeText(f.action, 200)) return 'recap action';
     return '';
   }
+  if(task === 'focus'){
+    if(!_aiIsObj(f, ['pick','ex','last','target','week','sessions4w','sessionsPrev4w','windowWeeks','daysSinceLast'])) return 'focus shape';
+    if(['lift','week','comeback','trend','steady','start'].indexOf(f.pick) === -1) return 'focus pick';
+    const lift = f.pick === 'lift';
+    if(lift ? f.ex !== '{EX}' : f.ex !== null) return 'focus ex';
+    const wr = (o) => _aiIsObj(o, ['weight','reps']) && _aiNum(o.weight, 0, 1000, false) && _aiNum(o.reps, 1, 100, true);
+    if(lift ? !(wr(f.last) && wr(f.target)) : (f.last !== null || f.target !== null)) return 'focus lift';
+    const W = f.week;
+    if(!_aiIsObj(W, ['done','planned','daysLeft']) || !_aiNum(W.done, 0, 50, true) || !_aiNum(W.planned, 1, 30, true) || !_aiNum(W.daysLeft, 0, 6, true)) return 'focus week';
+    if(!_aiNum(f.sessions4w, 0, 200, true) || !_aiNum(f.sessionsPrev4w, 0, 200, true) || f.windowWeeks !== 4) return 'focus counts';
+    if(f.daysSinceLast !== null && !_aiNum(f.daysSinceLast, 0, 3650, true)) return 'focus gap';
+    return '';
+  }
   return 'task';
 }
 // {ok, reason}: a model output is shown/saved only if this passes — the
@@ -200,6 +213,21 @@ function _aiCheckOutput(task, out, f){
       }
     }
     if(f.smallSample && (!out.mentionsSmallSample || !/\b(early|so far|few|small sample|limited|not enough|still building)\b|\bonly (?:\d+|one|two|three|four|five) sessions?\b/i.test(all))) return { ok:false, reason:'small sample' };
+    return { ok:true, reason:'' };
+  }
+  if(task === 'focus'){
+    if(!_aiIsObj(out, ['text']) || !str(out.text, 1, 140)) return { ok:false, reason:'schema' };
+    if(unsafe(out.text)) return { ok:false, reason:'medical' };
+    // {EX} only (and always) when the focus is a lift; no other braces.
+    const ph = out.text.split('{EX}');
+    if((f.ex ? ph.length < 2 : ph.length > 1) || /[{}]/.test(ph.join(''))) return { ok:false, reason:'placeholder' };
+    // Plain derivations: the session today would make, sessions still to go.
+    const W = f.week;
+    if(!_aiGrounded(out.text, _aiFactNumbers(f).concat([W.done + 1, Math.max(0, W.planned - W.done)])).ok) return { ok:false, reason:'ungrounded' };
+    if(f.pick === 'lift'){
+      const said = _aiNumbersIn(out.text);
+      if(said.indexOf(f.target.reps) === -1 || said.indexOf(f.target.weight) === -1) return { ok:false, reason:'missing target' };
+    }
     return { ok:true, reason:'' };
   }
   return { ok:false, reason:'task' };

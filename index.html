@@ -4055,6 +4055,19 @@ function _aiValidateFacts(task, f){
     if(!safeText(f.action, 200)) return 'recap action';
     return '';
   }
+  if(task === 'focus'){
+    if(!_aiIsObj(f, ['pick','ex','last','target','week','sessions4w','sessionsPrev4w','windowWeeks','daysSinceLast'])) return 'focus shape';
+    if(['lift','week','comeback','trend','steady','start'].indexOf(f.pick) === -1) return 'focus pick';
+    const lift = f.pick === 'lift';
+    if(lift ? f.ex !== '{EX}' : f.ex !== null) return 'focus ex';
+    const wr = (o) => _aiIsObj(o, ['weight','reps']) && _aiNum(o.weight, 0, 1000, false) && _aiNum(o.reps, 1, 100, true);
+    if(lift ? !(wr(f.last) && wr(f.target)) : (f.last !== null || f.target !== null)) return 'focus lift';
+    const W = f.week;
+    if(!_aiIsObj(W, ['done','planned','daysLeft']) || !_aiNum(W.done, 0, 50, true) || !_aiNum(W.planned, 1, 30, true) || !_aiNum(W.daysLeft, 0, 6, true)) return 'focus week';
+    if(!_aiNum(f.sessions4w, 0, 200, true) || !_aiNum(f.sessionsPrev4w, 0, 200, true) || f.windowWeeks !== 4) return 'focus counts';
+    if(f.daysSinceLast !== null && !_aiNum(f.daysSinceLast, 0, 3650, true)) return 'focus gap';
+    return '';
+  }
   return 'task';
 }
 // {ok, reason}: a model output is shown/saved only if this passes — the
@@ -4129,6 +4142,21 @@ function _aiCheckOutput(task, out, f){
       }
     }
     if(f.smallSample && (!out.mentionsSmallSample || !/\b(early|so far|few|small sample|limited|not enough|still building)\b|\bonly (?:\d+|one|two|three|four|five) sessions?\b/i.test(all))) return { ok:false, reason:'small sample' };
+    return { ok:true, reason:'' };
+  }
+  if(task === 'focus'){
+    if(!_aiIsObj(out, ['text']) || !str(out.text, 1, 140)) return { ok:false, reason:'schema' };
+    if(unsafe(out.text)) return { ok:false, reason:'medical' };
+    // {EX} only (and always) when the focus is a lift; no other braces.
+    const ph = out.text.split('{EX}');
+    if((f.ex ? ph.length < 2 : ph.length > 1) || /[{}]/.test(ph.join(''))) return { ok:false, reason:'placeholder' };
+    // Plain derivations: the session today would make, sessions still to go.
+    const W = f.week;
+    if(!_aiGrounded(out.text, _aiFactNumbers(f).concat([W.done + 1, Math.max(0, W.planned - W.done)])).ok) return { ok:false, reason:'ungrounded' };
+    if(f.pick === 'lift'){
+      const said = _aiNumbersIn(out.text);
+      if(said.indexOf(f.target.reps) === -1 || said.indexOf(f.target.weight) === -1) return { ok:false, reason:'missing target' };
+    }
     return { ok:true, reason:'' };
   }
   return { ok:false, reason:'task' };
@@ -9186,6 +9214,7 @@ function goTab(tab,el){
   const profileBtn = document.getElementById('nav-profile-btn');
   if(profileBtn) profileBtn.style.display = (tab === 'active') ? 'none' : 'flex';   // V2 hides it via CSS
 
+  if(tab!=='today') _coachHideAcked();
   if(tab==='progress')renderProgress();
   if(tab==='workout'){renderProgrammeFeed();}
   if(tab==='game')renderGame();
@@ -9523,6 +9552,8 @@ function _renderCoachCardInner(){
   const key = _coachKey(c);
   window._coachKeyNow = key;
   let cache = _coachCacheGet(key);
+  // "Got it" keeps the card (with Why?) until the user leaves Today; then it's gone for the day.
+  if(cache && cache.ack && cache.gone) return '';
   if(!cache){
     cache = { key, auditId:null, text:null, ack:false, why:false };
     _coachCachePut(cache);
@@ -9602,6 +9633,20 @@ function coachAccept(){
   _coachEvent('accepted', 'coach_accepted');
   renderToday();
   const b = document.querySelector('#coachCard .coach-btn'); if(b) b.focus();
+}
+// Leaving Today retires today's acknowledged ("Got it") tips; accepted ones keep their Undo.
+function _coachHideAcked(){
+  try {
+    const o = _coachCacheAll(), en = o.coachDay.entries;
+    let changed = false;
+    Object.keys(en).forEach(k => { const e = en[k]; if(e && e.ack && !e.gone){ e.gone = true; changed = true; } });
+    if(changed){
+      localStorage.setItem(AI_CACHE_KEY, JSON.stringify(o));
+      // Today isn't re-rendered on return, so take the card out now.
+      const card = document.getElementById('coachCard');
+      if(card && card.querySelector('.coach-done') && !card.querySelector('[onclick="coachUndo()"]')) card.remove();
+    }
+  } catch(e){}
 }
 function coachAdjust(){
   const c = _coachCurrent();
@@ -10675,8 +10720,15 @@ function renderTodayLegacy(){
 
   // Greeting is set by _renderGreeting() in the renderToday dispatcher
   // (shared with the path view — do not duplicate it here).
-  renderTodayToggle();
-  renderDayPicker();
+  // Programme chips (ULF / PPL / HIIT…) are not shown on Today; the programme
+  // is chosen in Plan. ULF/PPL day chips (Auto / Upper / Lower…) are hidden
+  // too, so the day is always the automatic pick. HIIT durations and custom
+  // sub-days keep their chips (the only way to choose there).
+  const _tw=document.getElementById('todayToggleWrap');
+  if(_tw){ _tw.style.display='none'; _tw.innerHTML=''; }
+  const _autoOnly = todayProg==='ULF' || todayProg==='PPL';
+  if(_autoOnly){ selectedDay=null; if(dayPickerEl){ dayPickerEl.style.display='none'; dayPickerEl.innerHTML=''; } }
+  else renderDayPicker();
   
   // Check if todayProg is a custom workout
   const customWk=customWorkouts.find(w=>w.name===todayProg);
@@ -25828,75 +25880,147 @@ function _renderWelcomeBackCard(){
     </div>`;
 }
 
-// Daily Focus — a deterministic, no-XP rotating prompt (safe "daily quest"
-// surrogate; a real reward-bearing quest needs a stored ledger, deferred).
-// Each entry: [emoji, title, subtitle, action, ctaLabel].
-// action drives the tap behaviour: 'note' → daily note modal, 'rpe' → enable
-// effort tracking, 'start' → launch/scroll to today's workout.
-const _DAILY_FOCUS = [
-  ['🎯','Chase a rep PR','Beat your top-set rep count on your first lift today.','start','Start workout'],
-  ['🔥','Finish strong','Tack a 6–10 min finisher onto the end of today\'s session.','start','Start workout'],
-  ['⏱','Mind the rest','Keep rest tight — aim to start each set within ~90s.','start','Start workout'],
-  ['📝','Leave a note','Jot how a lift felt — your future self will thank you.','note','Add note'],
-  ['🧘','Move well','Spend 5 min on mobility before your first heavy set.','start','Start workout'],
-  ['💧','Fuel up','Hydrate and get some protein in around today\'s session.','start','Start workout'],
-  ['📊','Log the effort','Try rating effort (RPE) on your top set today.','rpe','Enable RPE'],
-];
-function _renderDailyFocusCard(){
-  // Deterministic by date → same focus all day, rotates daily.
-  const now = new Date();
-  const dayIdx = Math.floor(new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() / 86400000);
-  const f = _DAILY_FOCUS[((dayIdx % _DAILY_FOCUS.length) + _DAILY_FOCUS.length) % _DAILY_FOCUS.length];
-  const action = f[3] || 'start';
-  let sub = f[2];
-  let ctaLabel = f[4] || '';
-  // For the note focus, surface today's saved note inline and flip the CTA.
-  if(action === 'note'){
-    const note = (typeof dailyNotes === 'object' && dailyNotes) ? dailyNotes[_localYMD(now)] : '';
-    if(note){
-      const safe = String(note).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-      sub = '📝 “' + safe.slice(0,90) + (safe.length > 90 ? '…' : '') + '”';
-      ctaLabel = 'Edit note';
+// Today's Focus — one line built from recent training (last sessions/weeks).
+// The app picks the angle and every number (_focusFacts, pure); with AI
+// coaching on (coach flag + consent) AI may reword it, shown only if it
+// passes _aiCheckOutput('focus') — same rules as the coach tip.
+const FOCUS_TITLES = { lift:['🎯','Rep PR target'], week:['📅','Weekly target'], comeback:['👋','Ease back in'],
+  trend:['📈','On the up'], steady:['🔥','Keep the rhythm'], start:['🚀','Get started'] };
+// Pure: facts for the focus line. opts = {nowMs, week:{done,planned,daysLeft},
+// daysSinceLast (number|null), lift:{weight, reps}|null (last top set of a lift on today's plan)}.
+function _focusFacts(sessions, opts){
+  const o = opts || {}, now = Number(o.nowMs), DAY = 864e5;
+  const gym = (sessions || []).filter(s => s && !s.manualActivity && isFinite(new Date(s.date).getTime()));
+  const inWin = (a, b) => gym.filter(s => { const t = new Date(s.date).getTime(); return t > now - b * DAY && t <= now - a * DAY; }).length;
+  const s4 = inWin(0, 28), p4 = inWin(28, 56);
+  const W = o.week || {};
+  const week = { done: Math.max(0, Math.min(50, Math.floor(Number(W.done) || 0))), planned: Math.max(1, Math.min(30, Math.floor(Number(W.planned) || 3))), daysLeft: Math.max(0, Math.min(6, Math.floor(Number(W.daysLeft) || 0))) };
+  const gap = typeof o.daysSinceLast === 'number' && isFinite(o.daysSinceLast) ? Math.max(0, Math.min(3650, Math.round(o.daysSinceLast))) : null;
+  const L = o.lift;
+  const liftOk = !!L && Number(L.weight) > 0 && Number(L.weight) <= 1000 && Number.isInteger(L.reps) && L.reps >= 1 && L.reps < 100;
+  let pick;
+  if(!gym.length) pick = 'start';
+  else if(gap !== null && gap >= 10) pick = 'comeback';
+  else if(liftOk) pick = 'lift';
+  else if(week.done < week.planned) pick = 'week';
+  else if(p4 > 0 && s4 > p4) pick = 'trend';
+  else pick = 'steady';
+  const lift = pick === 'lift';
+  return { pick, ex: lift ? '{EX}' : null,
+    last: lift ? { weight: Number(L.weight), reps: L.reps } : null,
+    target: lift ? { weight: Number(L.weight), reps: L.reps + 1 } : null,
+    week, sessions4w: s4, sessionsPrev4w: p4, windowWeeks: 4, daysSinceLast: gap };
+}
+// Pure: the app's own line for those facts ({EX} = the lift's name).
+function _focusText(f){
+  const W = f.week;
+  switch(f.pick){
+    case 'lift': return 'Last time {EX} was ' + f.last.reps + ' reps at ' + f.last.weight + ' kg — go for ' + f.target.reps + ' today.';
+    case 'week': return W.done + ' of ' + W.planned + ' sessions this week — today makes it ' + (W.done + 1) + '.';
+    case 'comeback': return f.daysSinceLast + ' days since your last session — ease back in, just show up.';
+    case 'trend': return f.sessions4w + ' sessions in the last 4 weeks, up from ' + f.sessionsPrev4w + ' — keep it rolling.';
+    case 'steady': return f.sessions4w + ' sessions in the last 4 weeks — today keeps the rhythm going.';
+    default: return 'Log your first workout — your focus builds from there.';
+  }
+}
+// Glue: the first main lift on today's plan logged in the last 4 weeks
+// (not the one the coach tip is already about).
+function _focusLiftPick(){
+  try {
+    const plan = _coachTodayPlan();
+    if(!plan || !Array.isArray(plan.exs)) return null;
+    let coachName = null;
+    try { const c = _coachCurrent(); if(c) coachName = c.name; } catch(e){}
+    for(const ex of plan.exs.slice(0, 6)){
+      if(!ex || ex.bw || ex.duration || isCoreCircuit(ex) || isTimedExercise(ex) || ex.name === coachName) continue;
+      const last = getLastSessionData(ex.name);
+      if(!last || !(Number(last.weight) > 0)) continue;
+      if(Date.now() - new Date(last.date).getTime() > 28 * 864e5) continue;
+      const reps = (last.reps || []).map(r => parseInt(r) || 0).filter(r => r > 0);
+      if(!reps.length) continue;
+      return { name: ex.name, weight: Number(last.weight), reps: Math.max.apply(null, reps) };
     }
+  } catch(e){}
+  return null;
+}
+function _focusCacheGet(day, key){
+  let o = null;
+  try { o = JSON.parse(localStorage.getItem(AI_CACHE_KEY) || 'null'); } catch(e){ o = null; }
+  const f = o && typeof o === 'object' ? o.focus : null;
+  return f && f.day === day && f.key === key ? f : null;
+}
+function _focusCachePut(entry){
+  let o = null;
+  try { o = JSON.parse(localStorage.getItem(AI_CACHE_KEY) || 'null'); } catch(e){ o = null; }
+  if(!o || typeof o !== 'object') o = {};
+  o.focus = entry;
+  try { localStorage.setItem(AI_CACHE_KEY, JSON.stringify(o)); } catch(e){}
+}
+async function _focusRequestWording(facts, key, name){
+  const r = await _aiCall('focus', facts, 'coach');
+  if(r && r.reason === 'flag') return;
+  const day = _aiDayKey(Date.now());
+  const entry = _focusCacheGet(day, key);
+  if(!entry) return;
+  if(r && r.ok && r.out && typeof r.out.text === 'string') entry.text = r.out.text;
+  _focusCachePut(entry);
+  if(entry.text && window._focusKeyNow === key){
+    const el = document.getElementById('focusText');
+    if(el) el.innerHTML = _coachAiHtml(entry.text, name || '');
+    const tag = document.getElementById('focusAiTag');
+    if(tag) tag.hidden = false;
   }
-  // "start"-type focus is now TIP-ONLY. The "Today's Path Workout" card owns
-  // the single Start action, so this card no longer duplicates it with its own
-  // "Start workout" button (or a hidden tap-to-start). Note/RPE focuses stay
-  // tappable with their CTA. When the day's workout is logged, give the start
-  // tip a small done flourish — but still no button.
-  const interactive = action !== 'start';
-  let focusDone = false;
-  if(action === 'start' && typeof _isTodayFocusWorkoutDone === 'function' && _isTodayFocusWorkoutDone()){
-    focusDone = true;
-    sub = '✅ Today\'s workout is logged — great work!';
+}
+function _todayGymSessionLogged(){
+  const t = new Date().toDateString();
+  return (completedSessions || []).some(s => s && !s.manualActivity && new Date(s.date).toDateString() === t);
+}
+function _renderDailyFocusCard(){
+  try { return _renderDailyFocusCardInner(); } catch(e){ return ''; }   // never break Today
+}
+function _renderDailyFocusCardInner(){
+  const now = new Date();
+  let icon, title, bodyHtml, aiWorded = false;
+  if(_todayGymSessionLogged() || (typeof _isTodayFocusWorkoutDone === 'function' && _isTodayFocusWorkoutDone())){
+    icon = '✅'; title = 'Done for today'; bodyHtml = esc('Today\'s workout is logged — great work!');
+  } else {
+    const lift = _focusLiftPick();
+    let B = null;
+    try { B = _weeklyBriefing(completedSessions, { nowMs: Date.now(), planned: _plannedPerWeek(typeof userPath !== 'undefined' ? userPath : null), balance: null }); } catch(e){ B = null; }
+    const facts = _focusFacts(completedSessions, { nowMs: Date.now(), week: B || {}, daysSinceLast: _daysSinceLastSession(), lift });
+    const name = facts.pick === 'lift' && lift ? lift.name : '';
+    [icon, title] = FOCUS_TITLES[facts.pick] || FOCUS_TITLES.steady;
+    const key = _aiHash(JSON.stringify([facts, name]));
+    window._focusKeyNow = key;
+    const day = _aiDayKey(Date.now());
+    let entry = _focusCacheGet(day, key);
+    if(!entry && !_aiValidateFacts('focus', facts)){
+      entry = { day, key, text: null };
+      _focusCachePut(entry);
+      _focusRequestWording(facts, key, name);
+    }
+    aiWorded = !!(entry && entry.text);
+    bodyHtml = _coachAiHtml(aiWorded ? entry.text : _focusText(facts), name);
   }
-  const _cardStyle = `margin:12px 16px 0;background:var(--surface2);border:0.5px solid var(--border);border-radius:14px;padding:13px 14px;display:flex;align-items:center;gap:12px;cursor:${interactive ? 'pointer' : 'default'};`;
   let html = `
-    <div ${interactive ? `onclick="_dailyFocusTap('${action}')" ` : ''}style="${_cardStyle}">
-      <div style="font-size:22px;flex-shrink:0;">${focusDone ? '✅' : f[0]}</div>
+    <div style="margin:12px 16px 0;background:var(--surface2);border:0.5px solid var(--border);border-radius:14px;padding:13px 14px;display:flex;align-items:center;gap:12px;">
+      <div style="font-size:22px;flex-shrink:0;" aria-hidden="true">${icon}</div>
       <div style="flex:1;min-width:0;">
-        <div style="font-size:10px;font-weight:800;color:var(--accent2);text-transform:uppercase;letter-spacing:1.5px;">Today's focus</div>
-        <div style="font-size:13px;font-weight:700;color:var(--text);margin-top:1px;">${f[1]}</div>
-        <div style="font-size:11px;color:var(--text2);margin-top:1px;line-height:1.35;">${sub}</div>
+        <div style="font-size:10px;font-weight:800;color:var(--accent2);text-transform:uppercase;letter-spacing:1.5px;">Today's focus <span id="focusAiTag" title="Numbers from your log; wording by AI" style="letter-spacing:0;text-transform:none;font-weight:600;color:var(--text2);"${aiWorded ? '' : ' hidden'}>· ✨ AI-worded</span></div>
+        <div style="font-size:13px;font-weight:700;color:var(--text);margin-top:1px;">${esc(title)}</div>
+        <div id="focusText" aria-live="polite" style="font-size:12px;color:var(--text2);margin-top:2px;line-height:1.4;">${bodyHtml}</div>
       </div>
-      ${interactive && ctaLabel
-        ? `<div style="flex-shrink:0;font-size:11px;font-weight:700;color:var(--accent);background:rgba(200,255,0,0.1);border-radius:8px;padding:6px 10px;white-space:nowrap;">${ctaLabel}</div>`
-        : ``}
     </div>`;
-  // Independent today's-note line so a saved note is readable on any day —
-  // not only when the rotating "note" focus happens to be showing (the note
-  // focus already previews it inline, so skip the duplicate there).
-  if(action !== 'note'){
-    const tNote = (typeof dailyNotes === 'object' && dailyNotes) ? dailyNotes[_localYMD(now)] : '';
-    if(tNote){
-      const safe = String(tNote).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-      html += `
+  // Today's saved note stays readable on the Today tab.
+  const tNote = (typeof dailyNotes === 'object' && dailyNotes) ? dailyNotes[_localYMD(now)] : '';
+  if(tNote){
+    const safe = esc(String(tNote));
+    html += `
     <div onclick="openDailyNote()" style="margin:8px 16px 0;background:var(--surface2);border:0.5px solid var(--border);border-radius:12px;padding:10px 12px;display:flex;align-items:center;gap:10px;cursor:pointer;">
       <div style="font-size:15px;flex-shrink:0;">📝</div>
       <div style="flex:1;min-width:0;font-size:12px;color:var(--text2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">“${safe.slice(0,80)}${safe.length > 80 ? '…' : ''}”</div>
       <div style="flex-shrink:0;color:var(--text2);font-size:14px;opacity:0.5;">›</div>
     </div>`;
-    }
   }
   return html;
 }
