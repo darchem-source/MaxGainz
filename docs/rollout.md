@@ -17,7 +17,7 @@ Bump `APP_VERSION` (format `YYYY.MM.DD`, optionally with a suffix) on every prod
 | `maxgainz_nav_v2` | Simplified navigation | **On** (since build 2026.11.25.2). Only a stored `'0'` keeps classic | Everyone; existing users get a one-time notice | Profile → Simplified navigation: Off, or "Use classic navigation" on the notice (stores `'0'`) | device | Phase 1 · UX | Default-on for everyone for 4 weeks with no rollback needed → delete the classic nav bar and this key |
 | `maxgainz_p5_profile` | Grouped Profile layout | **On** | Everyone | `?p5=0` (stores `'0'`) | device | Profile & settings | 4 weeks after rollout (25 Nov 2026) with no opt-outs → delete the old Profile layout and this key |
 | `maxgainz_p4_reminders` | Training-day reminders card | **On** (the reminder itself stays off until the user turns it on) | Everyone | `?p4=0` on a device; unset `PUSH_ENABLED` on the server to stop all sends | device + account | Phase 4 | 4 weeks after rollout (25 Nov 2026) → keep the server kill switch, delete this key |
-| `maxgainz_p3_offline` | Offline downloads | **Off** | Beta via `?p3=offline` | `?p3=0` | device | Phase 3 | After Priority 4 (offline coverage) ships → default on, then delete this key |
+| `maxgainz_p3_offline` | Offline downloads | **On** (since build 2026.11.26.18). Only a stored `'0'` turns it off | Everyone | `?p3=0` (stores `'0'`; a list like `?p3=share` leaves it on) | device | Phase 3 | 4 weeks after the default switch with no opt-outs needed → delete this key |
 | `maxgainz_p3_discover` | Programme finder | **Off** | Beta via `?p3=discover` | `?p3=0` | device | Phase 3 | Decide default-on once the Priority 3 accessibility pass covers the filters → then delete this key |
 | `maxgainz_p3_share` | Private share links | **Off** | Beta via `?p3=share` | `?p3=0` | device + account | Phase 3 | Decide default-on after 4 weeks of beta links with no privacy reports → then delete this key |
 | `maxgainz_ai_v1` | AI features (master) | **Off**. Switched on at sign-in for accounts in the `ai_beta` table (`supabase/ai_beta.sql`), marked `maxgainz_ai_cohort='beta'` | Controlled AI beta (accounts you add to `ai_beta`); `?ai=` for testing | `?ai=0` (stores `'0'`: never re-enrolled); remove the account from `ai_beta`; unset `AI_ENABLED` on the server to refuse every call | device + account consent | Phase 2 · AI | Priority 6 beta proves value → replace with an account-level cohort, then delete this key |
@@ -39,10 +39,10 @@ A new install with no URL parameters gets:
 - simplified navigation;
 - the grouped Profile;
 - the reminders card;
-- no Phase 3 features;
+- offline downloads (Plan → Offline media), but not the programme finder or share links;
 - no AI.
 
-Support code: `mg <build> nav:1d pf:1 p3:000 ai:0000- rem:10 sw:?`
+Support code: `mg <build> nav:1d pf:1 p3:100 ai:0000- rem:10 sw:?`
 
 ## Migration policy
 

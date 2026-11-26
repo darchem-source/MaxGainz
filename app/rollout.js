@@ -18,7 +18,7 @@
 // still decide behaviour; gate 26 runs them against this registry so the two
 // can never disagree. mode: 'optIn' = on only when the key is '1';
 // 'optOut' = on unless the key is '0'. requires = another entry that must be on.
-const APP_VERSION = '2026.11.26.17';   // bump on every production push (shown in Data health)
+const APP_VERSION = '2026.11.26.18';   // bump on every production push (shown in Data health)
 const ROLLOUT_REGISTRY = [
   { id:'nav_v2', key:'maxgainz_nav_v2', mode:'optOut', label:'Simplified navigation',
     audience:'Everyone since 25 Nov 2026 (existing users get a one-time notice)', killSwitch:"Profile → Simplified navigation: Off, or 'Use classic navigation' on the notice (stores '0')",
@@ -29,9 +29,9 @@ const ROLLOUT_REGISTRY = [
   { id:'p4_reminders', key:'maxgainz_p4_reminders', mode:'optOut', label:'Training-day reminders',
     audience:'Everyone (the reminder itself is off until the user turns it on)', killSwitch:"?p4=0 on a device; PUSH_ENABLED unset on the server stops all sends",
     scope:'device + account', owner:'Phase 4', removeWhen:'4 weeks after rollout (25 Nov 2026) → keep the server kill switch, delete this key' },
-  { id:'p3_offline', key:'maxgainz_p3_offline', mode:'optIn', label:'Offline downloads',
-    audience:'Beta testers via ?p3=offline', killSwitch:'?p3=0 (removes the key)',
-    scope:'device', owner:'Phase 3', removeWhen:'After Priority 4 (offline coverage) ships → default on, then delete this key' },
+  { id:'p3_offline', key:'maxgainz_p3_offline', mode:'optOut', label:'Offline downloads',
+    audience:'Everyone since build 2026.11.26.18 (Priority 4 coverage shipped)', killSwitch:"?p3=0 (stores '0')",
+    scope:'device', owner:'Phase 3', removeWhen:'4 weeks after the default switch with no opt-outs needed → delete this key' },
   { id:'p3_discover', key:'maxgainz_p3_discover', mode:'optIn', label:'Programme finder',
     audience:'Beta testers via ?p3=discover', killSwitch:'?p3=0 (removes the key)',
     scope:'device', owner:'Phase 3', removeWhen:'Decide default-on once accessibility pass (Priority 3) covers the filters → then delete this key' },
@@ -97,6 +97,8 @@ function _navMigrate(){
 
 // ═══ Phase 3 (offline, discovery, sharing) ═══════════════════════
 const P3_FLAG_KEYS = { offline:'maxgainz_p3_offline', discover:'maxgainz_p3_discover', share:'maxgainz_p3_share' };
+// Rolled out (on unless this device stored '0'). The others stay opt-in ('1').
+const P3_DEFAULT_ON = { offline:true };
 // Pure: rollout flags from a ?p3= query value. 'all'/'1' → every Phase 3
 // feature, '0'/'off' → none, 'offline,share' → those. null = no ?p3= present.
 function _p3FlagsFromQuery(search){
@@ -117,13 +119,23 @@ function _p3ApplyFlagQuery(){
   try { f = _p3FlagsFromQuery(location.search); } catch(e){ f = null; }
   if(!f) return;
   try {
-    Object.keys(P3_FLAG_KEYS).forEach(k => { if(f[k]) localStorage.setItem(P3_FLAG_KEYS[k], '1'); else localStorage.removeItem(P3_FLAG_KEYS[k]); });
+    // ?p3=0 turns everything off (a rolled-out feature stores the opt-out '0');
+    // a list like ?p3=share leaves rolled-out features as they are.
+    const allOff = Object.keys(P3_FLAG_KEYS).every(k => !f[k]);
+    Object.keys(P3_FLAG_KEYS).forEach(k => {
+      if(P3_DEFAULT_ON[k]){ if(f[k]) localStorage.removeItem(P3_FLAG_KEYS[k]); else if(allOff) localStorage.setItem(P3_FLAG_KEYS[k], '0'); }
+      else if(f[k]) localStorage.setItem(P3_FLAG_KEYS[k], '1'); else localStorage.removeItem(P3_FLAG_KEYS[k]);
+    });
     const rest = location.search.replace(/[?&]p3=[^&#]*/, '').replace(/^&/, '?');
     history.replaceState(null, '', location.pathname + (rest && rest !== '?' ? rest : '') + location.hash);
   } catch(e){}
 }
 function _p3FlagOn(name){
-  try { return !!P3_FLAG_KEYS[name] && localStorage.getItem(P3_FLAG_KEYS[name]) === '1'; } catch(e){ return false; }
+  if(!P3_FLAG_KEYS[name]) return false;
+  try {
+    const raw = localStorage.getItem(P3_FLAG_KEYS[name]);
+    return P3_DEFAULT_ON[name] ? raw !== '0' : raw === '1';
+  } catch(e){ return !!P3_DEFAULT_ON[name]; }
 }
 
 // ═══ Phase 4 (reminders) ═════════════════════════════════════════

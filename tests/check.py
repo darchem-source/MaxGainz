@@ -3798,7 +3798,7 @@ OFFLINE_FNS = ['isLibraryProgramme', 'getLibraryProgramme', '_p3FlagsFromQuery',
                '_exVideoBlockHtml', '_exVideoBlockHtmlNoV2', '_offlineCardInner', '_offlineKeyName', '_offlineOtherKeys', 'isCoreCircuit', 'isLibraryProgramme',
                'getLibraryId', 'getLibraryProgramme', '_aiStoreLoad', '_aiDayKey', 'esc']
 OFFLINE_CONSTS_OBJ = ['ULF_VARIANTS', 'ULF', 'PPL', 'EX_ROTATION_POOLS', 'EX_VIDEO_MAP', 'STRETCH_MEDIA_MAP',
-                      'HIIT_SERIES', 'EX_MEDIA_FILES', 'P3_FLAG_KEYS', 'EX_V2_ID_MAP', 'EX_GIF_MAP']
+                      'HIIT_SERIES', 'EX_MEDIA_FILES', 'P3_FLAG_KEYS', 'P3_DEFAULT_ON', 'EX_V2_ID_MAP', 'EX_GIF_MAP']
 OFFLINE_CONSTS_ARR = ['LIBRARY_PROGRAMMES', 'CORE_EXERCISES', 'HIIT', 'OFFLINE_FILE_SLOTS']
 OFFLINE_CONSTS_LINE = ['OFFLINE_JOB_KEY', 'MEDIA_CACHE_NAME', 'OFFLINE_STATE_KEY', 'OFFLINE_METRICS_KEY', 'OFFLINE_SESS_KEY',
                        'OFFLINE_HEADROOM', 'OFFLINE_CONCURRENCY', 'EX_MEDIA_BASE', 'EDB_GIF_BASE', 'AI_KEEP_DAYS']
@@ -3938,7 +3938,8 @@ ok('?p3=all', eqA(_p3FlagsFromQuery('?p3=all'), { offline:true, discover:true, s
 ok('?p3=offline', eqA(_p3FlagsFromQuery('?x=1&p3=offline'), { offline:true, discover:false, share:false }));
 ok('?p3=0', eqA(_p3FlagsFromQuery('?p3=0'), { offline:false, discover:false, share:false }));
 ok('no ?p3 → null', _p3FlagsFromQuery('?ai=all') === null && _p3FlagsFromQuery('?p3=bogus') === null);
-ok('flag off by default', _p3FlagOn('offline') === false);
+ok('offline downloads on by default (rolled out); the others stay opt-in', _p3FlagOn('offline') === true && _p3FlagOn('discover') === false && _p3FlagOn('share') === false);
+LS[P3_FLAG_KEYS.offline] = '0'; ok("a stored '0' turns offline off", _p3FlagOn('offline') === false); delete LS[P3_FLAG_KEYS.offline];
 // No active Path (completed, or never started): follow the Today programme.
 var _up = userPath, _tp = todayProg;
 userPath = { programme:'library:phul', status:'completed' }; todayProg = 'ULF'; ok('completed Path → Today programme', _offlineProgKey() === 'ULF');
@@ -4290,7 +4291,7 @@ DISC_FNS = ['_discKeys', '_progInfo', '_estSessionMin', '_progMatches', '_whyPro
             '_discSwitchHtml', '_discEntryHtml', '_discSwitchBlock', '_discPathName', '_progAllDays', '_discWhyHtml', 'recommendProgramme', '_stCatalogue', '_stProgEquip', '_stAnswersFrom',
             'isLibraryProgramme', 'getLibraryId', 'getLibraryProgramme', 'esc', '_p3FlagOn', '_offlineFmtMB']
 DISC_OBJS = ['HIIT_SERIES', 'PROGRAMME_META', 'DISC_LEVEL_LABEL', 'DISC_GOAL_LABEL', 'DISC_PROG_LABEL', 'DISC_EQUIP_LABEL',
-             'ULF_VARIANTS', 'PPL', 'P3_FLAG_KEYS']
+             'ULF_VARIANTS', 'PPL', 'P3_FLAG_KEYS', 'P3_DEFAULT_ON']
 DISC_ARRS = ['LIBRARY_PROGRAMMES', '_BUILTIN_STRENGTH', 'ST_DAYS', 'ST_MINUTES']
 
 DISC_STUBS = r"""
@@ -4524,6 +4525,7 @@ var LS = {}; var localStorage = { getItem: function(k){ return Object.prototype.
 var navigator = { onLine: true }; var location = { origin: 'https://app.test' };
 var document = { getElementById: function(){ return null; }, querySelector: function(){ return null; } };
 var P3_FLAG_KEYS = { offline:'maxgainz_p3_offline', discover:'maxgainz_p3_discover', share:'maxgainz_p3_share' };
+var P3_DEFAULT_ON = { offline:true };
 var CATALOGUE = { 'Bench Press':1, 'Squat':1, 'Deadlift':1, 'Barbell Row':1 };
 function _nlIsCatalogueName(n){ return !!CATALOGUE[n]; }
 var EX_ROTATION_POOLS = {}; var CORE_EXERCISES = [];
@@ -6179,20 +6181,20 @@ ROLLOUT_REGISTRY.forEach(function(e){
 });
 // a throwing storage (private mode) never breaks the snapshot
 var thrown = _rolloutSnapshot(ROLLOUT_REGISTRY, function(){ throw new Error('denied'); });
-if(!thrown.p5_profile || thrown.p5_profile.on !== true || thrown.nav_v2.on !== true || thrown.p3_offline.on !== false) P.push('snapshot with blocked storage must fall back to defaults');
+if(!thrown.p5_profile || thrown.p5_profile.on !== true || thrown.nav_v2.on !== true || thrown.p3_offline.on !== true || thrown.p3_share.on !== false) P.push('snapshot with blocked storage must fall back to defaults');
 // fresh device: what a new install gets (documented in docs/rollout.md)
 store = {};
 var fresh = _rolloutSnapshot(ROLLOUT_REGISTRY, function(k){ return localStorage.getItem(k); });
 var c = _configRows({ version:'2026.11.25', sw:false, snap:fresh, aiConsent:false, pushCap:'ok', pushOn:false });
 var txt = JSON.stringify(c.rows);
-['Simplified (Today · Plan · Progress · Profile) — default', 'Grouped sections — default', 'offline downloads off', 'AI rollout","off on this device', 'off — nothing is sent', 'available · supported · off', 'no service worker'].forEach(function(s){ if(txt.indexOf(s) === -1) P.push('fresh-device configuration should show ' + s + ': ' + txt); });
-if(c.code !== 'mg 2026.11.25 nav:1d pf:1 p3:000 ai:0000- rem:10 sw:0') P.push('fresh support code wrong: ' + c.code);
+['Simplified (Today · Plan · Progress · Profile) — default', 'Grouped sections — default', 'offline downloads on · programme finder off · private links off', 'AI rollout","off on this device', 'off — nothing is sent', 'available · supported · off', 'no service worker'].forEach(function(s){ if(txt.indexOf(s) === -1) P.push('fresh-device configuration should show ' + s + ': ' + txt); });
+if(c.code !== 'mg 2026.11.25 nav:1d pf:1 p3:100 ai:0000- rem:10 sw:0') P.push('fresh support code wrong: ' + c.code);
 store = { maxgainz_nav_v2:'0', maxgainz_ai_v1:'1', maxgainz_ai_recap:'1', maxgainz_p3_share:'1', maxgainz_p5_profile:'0' };
 var s2 = _rolloutSnapshot(ROLLOUT_REGISTRY, function(k){ return localStorage.getItem(k); });
 var c2 = _configRows({ version:'X', sw:true, snap:s2, aiConsent:true, pushCap:'denied', pushOn:true });
 var t2 = JSON.stringify(c2.rows);
 ['Classic — set on this device', 'Classic list — set on this device', 'private links on', 'coach off · typed sets off · recap on', 'on for this account', 'notifications blocked', 'offline shell active'].forEach(function(s){ if(t2.indexOf(s) === -1) P.push('configured device should show ' + s + ': ' + t2); });
-if(c2.code !== 'mg X nav:0s pf:0 p3:001 ai:1001c rem:11 sw:1') P.push('configured support code wrong: ' + c2.code);
+if(c2.code !== 'mg X nav:0s pf:0 p3:101 ai:1001c rem:11 sw:1') P.push('configured support code wrong: ' + c2.code);
 var c3 = _configRows({ version:'v', snap:{}, pushCap:'weird' });
 if(JSON.stringify(c3.rows).indexOf('weird') === -1) P.push('unknown capability must be shown as-is (escaped by the caller)');
 JSON.stringify(P);
@@ -6213,7 +6215,7 @@ def gate_rollout(html, js, doc=None):
             if f"'{st}'" not in caps and f"{st}:" not in caps: problems.append(f'reminder capability {st!r} has no Data health label')
     pieces = [ver or '', reg or '', extract_decl(js, '_rolloutOn') or '', extract_decl(js, '_rolloutSnapshot') or '', caps or '', extract_decl(js, '_configRows') or '',
               extract_const_line(js, 'NAV_V2_KEY') or '', extract_decl(js, '_navV2On') or '',
-              extract_const_line(js, 'P3_FLAG_KEYS') or '', extract_decl(js, '_p3FlagOn') or '',
+              extract_const_line(js, 'P3_FLAG_KEYS') or '', extract_const_line(js, 'P3_DEFAULT_ON') or '', extract_decl(js, '_p3FlagOn') or '',
               extract_const_line(js, 'P4_FLAG_KEYS') or '', extract_decl(js, '_p4FlagOn') or '',
               extract_const_line(js, 'P5_FLAG_KEYS') or '', extract_decl(js, '_p5FlagOn') or '',
               extract_const_line(js, 'AI_FLAG_KEYS') or '', extract_decl(js, '_aiFlagOn') or '']
@@ -6969,7 +6971,13 @@ ROLLOUT_REGISTRY.forEach(function(e){
 });
 // URL switches, exactly as the app uses them
 function Q(q, fn){ store = {}; location.search = q; fn(); return JSON.parse(JSON.stringify(store)); }
-eq('?p3=all / ?p3=0', [Q('?p3=all', _p3ApplyFlagQuery), Q('?p3=0', _p3ApplyFlagQuery)], [{ maxgainz_p3_offline:'1', maxgainz_p3_discover:'1', maxgainz_p3_share:'1' }, {}]);
+eq('?p3=all / ?p3=0', [Q('?p3=all', _p3ApplyFlagQuery), Q('?p3=0', _p3ApplyFlagQuery)], [{ maxgainz_p3_discover:'1', maxgainz_p3_share:'1' }, { maxgainz_p3_offline:'0' }]);
+store = { maxgainz_p3_offline:'0' }; location.search = '?p3=share'; _p3ApplyFlagQuery();
+eq('?p3=share keeps an offline opt-out and turns only sharing on', JSON.parse(JSON.stringify(store)), { maxgainz_p3_offline:'0', maxgainz_p3_share:'1' });
+store = {}; location.search = '?p3=share'; _p3ApplyFlagQuery();
+eq('?p3=share never switches offline off', _p3FlagOn('offline'), true);
+store = { maxgainz_p3_offline:'0' }; location.search = '?p3=offline'; _p3ApplyFlagQuery();
+eq('?p3=offline clears the opt-out', [store.maxgainz_p3_offline, _p3FlagOn('offline')], [undefined, true]);
 eq('?p4=0 stores the opt-out; ?p5=0 too', [Q('?p4=0', _p4ApplyFlagQuery), Q('?p5=0', _p5ApplyFlagQuery)], [{ maxgainz_p4_reminders:'0' }, { maxgainz_p5_profile:'0' }]);
 eq('?ai=coach → master + coach; ?ai=0 → stored opt-out', [Q('?ai=coach', _aiApplyFlagQuery), Q('?ai=0', _aiApplyFlagQuery)], [{ maxgainz_ai_v1:'1', maxgainz_ai_coach:'1' }, { maxgainz_ai_v1:'0' }]);
 eq('no query → nothing changes', Q('', _p3ApplyFlagQuery), {});
@@ -6979,7 +6987,7 @@ store = { maxgainz_nav_v2:'0' }; _navMigrate(); eq('nav migration respects an op
 eq('beta plan', [_aiBetaPlan(true, null, null), _aiBetaPlan(true, '0', null)], ['enrol', 'none']);
 // blocked storage never throws
 localStorage.getItem = function(){ throw new Error('denied'); };
-eq('blocked storage: defaults, no throw', [_p5FlagOn('profile'), _p4FlagOn('reminders'), _p3FlagOn('offline'), _aiFlagOn('master')], [true, true, false, false]);
+eq('blocked storage: defaults, no throw', [_p5FlagOn('profile'), _p4FlagOn('reminders'), _p3FlagOn('offline'), _p3FlagOn('share'), _aiFlagOn('master')], [true, true, true, false, false]);
 JSON.stringify(P);
 """
 MODULE_STUBS = r"""
