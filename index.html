@@ -2399,7 +2399,7 @@ details.pf-sec:not([open]){gap:0;}
 // still decide behaviour; gate 26 runs them against this registry so the two
 // can never disagree. mode: 'optIn' = on only when the key is '1';
 // 'optOut' = on unless the key is '0'. requires = another entry that must be on.
-const APP_VERSION = '2026.11.25.16';   // bump on every production push (shown in Data health)
+const APP_VERSION = '2026.11.26.17';   // bump on every production push (shown in Data health)
 const ROLLOUT_REGISTRY = [
   { id:'nav_v2', key:'maxgainz_nav_v2', mode:'optOut', label:'Simplified navigation',
     audience:'Everyone since 25 Nov 2026 (existing users get a one-time notice)', killSwitch:"Profile → Simplified navigation: Off, or 'Use classic navigation' on the notice (stores '0')",
@@ -14215,6 +14215,36 @@ function _initInteractiveA11y(){
 if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', _initInteractiveA11y);
 else _initInteractiveA11y();
 
+// ── Filter results, announced (Priority 3 follow-up) ──
+// A chip says "selected", but a screen reader also needs to hear what the
+// filter left: "12 exercises", "No programmes match". One polite status
+// region per place: inside the open dialog (aria-modal hides everything
+// outside it), else on the page. Debounced, so typing in a search box gives
+// one announcement, not one per key. Renderers record their counts in
+// _filterCounts; only the filter/search handlers announce.
+const _filterCounts = {};
+let _filterLiveT = null;
+// Pure: the sentence for a result count.
+function _filterCountText(n, one, many){
+  n = Number(n);
+  if(!(n >= 0)) return '';
+  return n === 0 ? 'No ' + many + ' match' : n + ' ' + (n === 1 ? one : many);
+}
+function _announceFilterCount(n, one, many){
+  const msg = _filterCountText(n, one, many);
+  if(!msg) return;
+  clearTimeout(_filterLiveT);
+  _filterLiveT = setTimeout(() => {
+    let host = null;
+    try { const top = _dlgTop(); host = top ? _dlgBox(top) : null; } catch(e){ host = null; }
+    host = host || document.body;
+    let el = host.querySelector(':scope > .filter-live');
+    if(!el){ el = document.createElement('div'); el.className = 'sr-only filter-live'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite'); host.appendChild(el); }
+    el.textContent = '';
+    setTimeout(() => { el.textContent = msg; }, 30);
+  }, 400);
+}
+
 // One polite announcement for screen readers (rest start/end, PRs). Clearing
 // first makes a repeated identical message re-announce.
 function _sessAnnounce(msg){
@@ -18499,11 +18529,13 @@ function setExPickerFilter(dim,val,el){
     }
   }
   renderExPickerList();
+  _announceFilterCount(_filterCounts.ex, 'exercise', 'exercises');
 }
 
 function filterExPicker(q){
   exPickerFilters.q=q;
   renderExPickerList();
+  _announceFilterCount(_filterCounts.ex, 'exercise', 'exercises');
 }
 
 function renderExPickerList(){
@@ -18531,6 +18563,7 @@ function renderExPickerList(){
   const dC=['','var(--green)','var(--accent)','var(--orange)','var(--red)'];
   const mgLabel={push:'Push',pull:'Pull',legs:'Legs & Glutes',core:'Core',fullbody:'Full Body'};
   document.getElementById('exPickerCount').textContent=list.length+' exercise'+(list.length!==1?'s':'');
+  _filterCounts.ex=list.length;
   document.getElementById('customExPickerList').innerHTML=list.map(ex=>{
     const mg=getExMuscleGroup(ex);
     const isHiit=ex.type==='hiit';
@@ -18916,7 +18949,15 @@ function _todayPinClean(v){
   return t || null;
 }
 // Pure: lift names that have a weighted entry, most recently used first.
-function _todayLiftNames(sessions){
+// lookup(name) → every spelling that shares one lift history (the app's
+// _exerciseLookupNames: "Hammer Curl" / "Hammer Curls"). Spellings in one
+// group collapse to a single entry, shown as the most recently used one.
+function _todayLiftKey(n, lookup){
+  let all = [n];
+  try { if(typeof lookup === 'function'){ const l = lookup(n); if(Array.isArray(l) && l.length) all = l; } } catch(e){ all = [n]; }
+  return all.map(String).sort().join('\u0000');
+}
+function _todayLiftNames(sessions, lookup){
   const seen = new Map();
   (Array.isArray(sessions) ? sessions : []).forEach(x => {
     if(!x || x.manualActivity) return;
@@ -18925,7 +18966,9 @@ function _todayLiftNames(sessions){
     Object.keys(x.setLog || {}).forEach(n => { if(x.setLog[n] && Number(x.setLog[n].weight) > 0) add(n); });
     (x.topLifts || []).forEach(l => { if(l && Number(l.weight) > 0) add(l.name); });
   });
-  return [...seen.entries()].sort((a, b) => b[1] - a[1]).map(e => e[0]);
+  const byKey = new Map();   // one entry per lift: its most recent spelling
+  [...seen.entries()].sort((a, b) => b[1] - a[1]).forEach(([n, t]) => { const k = _todayLiftKey(n, lookup); if(!byKey.has(k)) byKey.set(k, n); });
+  return [...byKey.values()];
 }
 // Pure. ctx: { nowMs, sessions, isCardio(s), liftHistory(name) → [{date, weight}] ascending,
 //   pin, goal, plan: null | { kind:'path', name, perWeek, startMs } | { kind:'custom', name, days:[...] } }
@@ -18964,7 +19007,7 @@ function _todayHeadline(ctx){
       sub: win.length ? win.length + ' session' + (win.length === 1 ? '' : 's') + ' · last 4 weeks' : 'None in the last 4 weeks' };
   }
   // 4) strongest recent improvement (a real PB: beats an earlier best)
-  const names = _todayLiftNames(gym);
+  const names = _todayLiftNames(gym, ctx.lookup);
   if(ctx.goal !== 'endurance'){
     let top = null;
     names.forEach(n => {
@@ -19027,7 +19070,7 @@ function _todayPlanCtx(){
 }
 function _todayMetricCtx(){
   const onb = (userProfile && userProfile.onboarding) || {};
-  return { nowMs:Date.now(), sessions:completedSessions, isCardio:_todayIsCardio, liftHistory:getLiftHistoryByName,
+  return { nowMs:Date.now(), sessions:completedSessions, isCardio:_todayIsCardio, liftHistory:getLiftHistoryByName, lookup:_exerciseLookupNames,
     pin:userProfile ? userProfile.todayPin : null, goal:onb.trainingGoal || null, plan:_todayPlanCtx() };
 }
 function renderTodayMetric(){
@@ -19048,8 +19091,12 @@ function renderTodayMetric(){
 let _tmOptions = [];   // lift names exactly as the picker last drew them (buttons pass an index)
 function openTodayMetricPicker(){
   const pin = _todayPinClean(userProfile && userProfile.todayPin);
-  _tmOptions = _todayLiftNames(completedSessions).slice(0, 12);
-  if(pin && _tmOptions.indexOf(pin) === -1) _tmOptions.unshift(pin);
+  _tmOptions = _todayLiftNames(completedSessions, _exerciseLookupNames).slice(0, 12);
+  // The pin may be saved under another spelling of a listed lift: that entry is the pin.
+  const pinKey = pin ? _todayLiftKey(pin, _exerciseLookupNames) : null;
+  const pinAt = pin ? _tmOptions.findIndex(n => _todayLiftKey(n, _exerciseLookupNames) === pinKey) : -1;
+  if(pin && pinAt === -1) _tmOptions.unshift(pin);
+  else if(pinAt > -1) _tmOptions[pinAt] = pin;
   const opt = (i, text, on) => `<button type="button" class="st-secondary" aria-pressed="${on}" onclick="pickTodayMetric(${i})" style="text-align:left;${on ? 'border-color:var(--accent);color:var(--accent);' : ''}">${on ? '✓ ' : ''}${esc(text)}</button>`;
   document.getElementById('todayMetricOpts').innerHTML = opt(-1, 'Automatic (recommended)', !pin)
     + (_tmOptions.length ? _tmOptions.map((n, i) => opt(i, n, n === pin)).join('') : `<p style="font-size:12px;color:var(--text2);margin:10px 0 0;">Log a weighted lift and you can pin it here.</p>`);
@@ -22625,15 +22672,18 @@ function setHIITTplFilter(val, el){
   document.querySelectorAll('#hiitTplFilter .chip').forEach(c=>c.classList.remove('active'));
   el.classList.add('active');
   renderHIITTemplates();
+  _announceFilterCount(_filterCounts.tpl, 'template', 'templates');
 }
 
 function renderHIITTemplates(){
   const wrap = document.getElementById('hiitTplList');
   if(!wrap) return;
   let list = HIIT_TEMPLATES.slice();
+  const _tplCount = () => { _filterCounts.tpl = list.length; };
   if(_hiitTplFilter !== 'all'){
     list = list.filter(t => (t.tags||[]).includes(_hiitTplFilter));
   }
+  _tplCount();
   if(!list.length){
     wrap.innerHTML = '<div style="text-align:center;padding:20px;color:var(--text2);font-size:13px;">No templates match that filter.</div>';
     return;
@@ -22727,6 +22777,7 @@ function setSwapFilter(val, el){
   document.querySelectorAll('#swapExFilter .chip').forEach(c=>c.classList.remove('active'));
   el.classList.add('active');
   renderSwapExList();
+  _announceFilterCount(_filterCounts.swap, 'alternative', 'alternatives');
 }
 
 function renderSwapExList(){
@@ -22798,6 +22849,7 @@ function renderSwapExList(){
   }
   document.getElementById('swapExCount').textContent =
     (primary.length + fallback.length) + ' alternative' + ((primary.length + fallback.length) !== 1 ? 's' : '');
+  _filterCounts.swap = primary.length + fallback.length;
   wrap.innerHTML = html;
 }
 
@@ -27617,6 +27669,13 @@ function _renderSwapRecs(focusGroup){
 function setAdhocSearch(q){
   _adhocSearch = (q || '').trim().toLowerCase();
   _renderAdhocList();
+  _announceAdhocCount();
+}
+// Workouts the list now shows (rows in collapsed sections are not drawn).
+function _announceAdhocCount(){
+  const root = document.getElementById('adhocContent');
+  _filterCounts.adhoc = root ? root.querySelectorAll('[onclick^="startAdhoc"]').length : 0;
+  _announceFilterCount(_filterCounts.adhoc, 'workout shown', 'workouts shown');
 }
 
 function setAdhocFilter(val, el){
@@ -27631,6 +27690,7 @@ function setAdhocFilter(val, el){
   }
   _syncAdhocFormatRowVisibility();
   _renderAdhocList();
+  _announceAdhocCount();
 }
 
 // New: HIIT format sub-chip handler. Picking a specific format also flips
@@ -27646,6 +27706,7 @@ function setAdhocHiitFormat(val, el){
     document.querySelectorAll('#adhocFilter .chip').forEach((c, i) => c.classList.toggle('active', i === 2));
   }
   _renderAdhocList();
+  _announceAdhocCount();
 }
 
 // Hide the HIIT format chip row entirely when strength is the active top
@@ -28848,6 +28909,7 @@ function setLibFilter(key, val){
   _libFilters[key] = val;
   renderLibraryFilters();
   renderLibraryCards();
+  _announceFilterCount(_filterCounts.lib, 'programme', 'programmes');
 }
 
 function renderLibraryFilters(){
@@ -28916,7 +28978,7 @@ function selectBuiltInStrength(prog){
 }
 
 function renderLibraryCards(){
-  if(_p3FlagOn('discover')){ document.getElementById('libCards').innerHTML = _discRenderCards(); return; }
+  if(_p3FlagOn('discover')){ document.getElementById('libCards').innerHTML = _discRenderCards(); _filterCounts.lib = _discList.length; return; }
   const matches = LIBRARY_PROGRAMMES.filter(p => {
     if(!_libGoalMatches(p.goal)) return false;
     if(_libFilters.level !== 'all' && !p.level.startsWith(_libFilters.level)) return false;
@@ -28933,6 +28995,7 @@ function renderLibraryCards(){
     return true;
   });
   const el = document.getElementById('libCards');
+  _filterCounts.lib = matches.length + builtIns.length;
   if(!matches.length && !builtIns.length){
     el.innerHTML = `<div style="text-align:center;padding:30px 16px;color:var(--text2);font-size:13px;">No programmes match those filters. <a onclick="setLibFilter('goal','all');setLibFilter('level','all');setLibFilter('days','all')" style="color:var(--accent);cursor:pointer;font-weight:700;">Clear all</a></div>`;
     return;
@@ -29241,6 +29304,7 @@ function discSetFilter(group, i){
   _discFilters[group] = opts[i].id;
   renderLibraryFilters();
   renderLibraryCards();
+  _announceFilterCount(_filterCounts.lib, 'programme', 'programmes');
   const b = document.querySelector('#libFilterChips button[onclick="discSetFilter(\'' + group + '\', ' + i + ')"]');
   if(b) b.focus();
 }
@@ -29297,7 +29361,7 @@ function _discRenderCards(){
       <button type="button" class="btn-p" ${_discCompare.length < 2 ? 'disabled' : ''} onclick="openProgrammeCompare()" style="padding:9px 14px;font-size:13px;">Compare</button></div>` : '';
   return cards + bar;
 }
-function discClearFilters(){ _discFilters = { goal:'all', level:'all', days:'all', equip:'all', minutes:'all' }; renderLibraryFilters(); renderLibraryCards(); }
+function discClearFilters(){ _discFilters = { goal:'all', level:'all', days:'all', equip:'all', minutes:'all' }; renderLibraryFilters(); renderLibraryCards(); _announceFilterCount(_filterCounts.lib, 'programme', 'programmes'); }
 function discToggleCompare(i){
   const k = _discList[i]; if(!k) return;
   const at = _discCompare.indexOf(k);

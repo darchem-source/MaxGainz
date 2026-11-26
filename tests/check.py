@@ -6307,13 +6307,20 @@ var HIIT = [{ name:'Tabata Blast' }], HIIT_SERIES_NAMES = new Set(['Series W1'])
 eq('app cardio rule: run/HIIT/series/custom HIIT yes; mobility and lifting no',
   [{ manualActivity:true, activityType:'run' }, { manualActivity:true, activityType:'mobility' }, { day:'Tabata Blast' }, { day:'Series W1' }, { day:'My Circuit' }, { day:'Upper' }, null].map(_todayIsCardio),
   [true, false, true, true, true, false, false]);
+var AL = function(n){ var g = [['Hammer Curl', 'Hammer Curls'], ['Push-Ups', 'Push-ups']]; for(var i = 0; i < g.length; i++) if(g[i].indexOf(n) !== -1) return g[i].slice(); return [n]; };
+var SA = [G(30, [['Hammer Curl', 12]]), G(10, [['Hammer Curls', 14], ['Squat', 80]]), G(2, [['Squat', 85]])];
+eq('aliased spellings collapse to one lift, shown as the most recent spelling', _todayLiftNames(SA, AL), ['Squat', 'Hammer Curls']);
+eq('without a lookup every spelling stays separate (old behaviour)', _todayLiftNames(SA), ['Squat', 'Hammer Curls', 'Hammer Curl']);
+eq('a throwing lookup never breaks the list', _todayLiftNames(SA, function(){ throw 1; }).length, 3);
+eq('different lifts never merge', _todayLiftNames([G(1, [['Bench Press', 60], ['Barbell Bench Press - Medium Grip', 60]])], AL).length, 2);
+eq('same key for both spellings, different for other lifts', [_todayLiftKey('Hammer Curl', AL) === _todayLiftKey('Hammer Curls', AL), _todayLiftKey('Squat', AL) === _todayLiftKey('Hammer Curl', AL)], [true, false]);
 eq('lift options: weighted only, most recent first', _todayLiftNames(S1.concat([G(1, [['Plank', 0]])])), ['Bench Press', 'Squat', 'Curl']);
 JSON.stringify(P);
 """
 
 def gate_today_metric(html, js):
     problems = []
-    fns = ['_todayPinClean', '_todayLiftNames', '_todayHeadline', '_todayIsCardio']
+    fns = ['_todayPinClean', '_todayLiftKey', '_todayLiftNames', '_todayHeadline', '_todayIsCardio']
     pieces = [extract_const_line(js, 'TODAY_WINDOW_DAYS') or ''] + [extract_decl(js, f) or '' for f in fns]
     if not all(pieces): problems.append('could not extract the Today headline functions')
     else:
@@ -6336,6 +6343,8 @@ def gate_today_metric(html, js):
     op = extract_decl(js, 'openTodayMetricPicker') or ''
     if 'aria-pressed="${on}"' not in op or 'onclick="pickTodayMetric(${i})"' not in op or "opt(-1, 'Automatic (recommended)', !pin)" not in op or '${esc(text)}' not in op:
         problems.append('picker options must be escaped, index-based buttons with aria-pressed, Automatic first')
+    if "_todayLiftNames(completedSessions, _exerciseLookupNames)" not in op or '_tmOptions[pinAt] = pin' not in op: problems.append('the picker must merge aliased spellings and treat a pin saved under another spelling as the pinned entry')
+    if 'lookup:_exerciseLookupNames' not in (extract_decl(js, '_todayMetricCtx') or '') or '_todayLiftNames(gym, ctx.lookup)' not in (extract_decl(js, '_todayHeadline') or ''): problems.append('the headline must use the same alias merging')
     pk = extract_decl(js, 'pickTodayMetric') or ''
     for need in ['userProfile.todayPin = name', 'delete userProfile.todayPin', 'saveLocalCache()', 'cloudSaveProfile()', 'closeTodayMetricPicker()']:
         if need not in pk: problems.append(f'pickTodayMetric must persist locally and to the account ({need})')
@@ -6597,6 +6606,24 @@ def gate_a11y_product(html, js):
         if not re.search(r'id="[A-Za-z0-9_]*Title"|<h[123]\b|class="modal-title|aria-label(?:ledby)?=', seg): unnamed.append(i)
     if len(ids) < 40: problems.append(f'only {len(ids)} overlays found (parser drift?)')
     for i in unnamed: problems.append(f'dialog #{i} has no name (add an id ending in Title to its heading, or aria-label)')
+    # filter results are announced (pure text + each handler announces after rendering)
+    ft = extract_decl(js, '_filterCountText') or ''
+    if ft:
+        out, _ = run_jxa(ft + "\nJSON.stringify([_filterCountText(0,'exercise','exercises'), _filterCountText(1,'exercise','exercises'), _filterCountText(12,'programme','programmes'), _filterCountText(undefined,'x','xs'), _filterCountText(-1,'x','xs')]);")
+        if out != json.dumps(['No exercises match', '1 exercise', '12 programmes', '', ''], separators=(',', ':')): problems.append('filter count text wrong: ' + out)
+    else: problems.append('_filterCountText missing')
+    an = extract_decl(js, '_announceFilterCount') or ''
+    for need in ['_dlgTop()', "setAttribute('role', 'status')", "setAttribute('aria-live', 'polite')", 'clearTimeout(_filterLiveT)', "querySelector(':scope > .filter-live')"]:
+        if need not in an: problems.append(f'filter announcer must speak inside the open dialog, politely, debounced ({need})')
+    for fn, call in [('setExPickerFilter', "_announceFilterCount(_filterCounts.ex, 'exercise', 'exercises')"), ('filterExPicker', "_announceFilterCount(_filterCounts.ex, 'exercise', 'exercises')"),
+                     ('setSwapFilter', "_announceFilterCount(_filterCounts.swap, 'alternative', 'alternatives')"), ('setHIITTplFilter', "_announceFilterCount(_filterCounts.tpl, 'template', 'templates')"),
+                     ('setAdhocFilter', '_announceAdhocCount()'), ('setAdhocHiitFormat', '_announceAdhocCount()'), ('setAdhocSearch', '_announceAdhocCount()'),
+                     ('setLibFilter', "_announceFilterCount(_filterCounts.lib, 'programme', 'programmes')"), ('discSetFilter', "_announceFilterCount(_filterCounts.lib, 'programme', 'programmes')"), ('discClearFilters', "_announceFilterCount(_filterCounts.lib, 'programme', 'programmes')")]:
+        src = extract_decl(js, fn) or ''
+        if call not in src: problems.append(f'{fn} does not announce its result count')
+        elif re.search(r'render[A-Za-z]*\(\)', src) and src.rfind(call) < max(m.start() for m in re.finditer(r'render[A-Za-z]*\(\)', src)): problems.append(f'{fn} announces before it renders (stale count)')
+    for fn, rec in [('renderExPickerList', '_filterCounts.ex=list.length'), ('renderSwapExList', '_filterCounts.swap = primary.length + fallback.length'), ('renderHIITTemplates', '_tplCount()'), ('renderLibraryCards', '_filterCounts.lib = matches.length + builtIns.length'), ('renderLibraryCards', '_filterCounts.lib = _discList.length')]:
+        if rec not in (extract_decl(js, fn) or ''): problems.append(f'{fn} must record its result count')
     if not problems:
         print(f'  ✓ {len(sites)} click sites: every non-native one keyboard-reachable ({counts["button"]} buttons, {counts["pressed"]} pressed-state chips, {counts["disclosure"]} disclosures, {counts["nav"]} classic-nav items); Enter/Space; style-only selections expose state; {len(ids)} overlays all named dialogs')
     for p in problems: print('  ✗ ' + p)
