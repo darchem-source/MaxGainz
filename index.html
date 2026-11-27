@@ -141,6 +141,9 @@ button.chip { font-family:inherit; }
    The chip nav in #progSubTabs toggles which container has .active. */
 [data-prog-tab] { display: none; }
 [data-prog-tab].active { display: block; }
+/* Tall enough that a short section can still sit right under the chip row
+   (setProgressSubTab scrolls the row to the top of the screen). */
+#s-progress [data-prog-tab].active { min-height: calc(100vh - 150px); min-height: calc(100dvh - 150px); }
 @keyframes csExpand { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
 .card { background: var(--surface); border: 0.5px solid var(--border); border-radius: 16px; margin: 0 16px 10px; overflow: hidden; }
 .btn-p { background: var(--accent); color: #000; border: none; border-radius: var(--radius-md); font-size: 15px; font-weight: 800; padding: var(--space-4); min-height: 48px; cursor: pointer; transition: all var(--dur-fast); }
@@ -23934,9 +23937,15 @@ function setProgressSubTab(tab, chipEl, skipPersist, liftKey){
     });
     if(target && typeof selLift === 'function') selLift(liftKey, target);
   }
-  // Scroll to top of the screen so the user sees the start of the new tab
-  const tc = document.querySelector('.tab-content');
-  if(tc) tc.scrollTop = 0;
+  // A user's switch brings the chip row to the top of the screen so the new
+  // section fills the view below it (never back up to the top of Progress).
+  // Restoring the saved tab on render (skipPersist) leaves the scroll alone.
+  if(skipPersist) return;
+  const tc = document.querySelector('.tab-content'), row = document.getElementById('progSubTabs');
+  if(tc && row){
+    // Instant: the panes swap instantly too, and a smooth scroll can be cut short.
+    tc.scrollTop = Math.max(0, row.getBoundingClientRect().top - tc.getBoundingClientRect().top + tc.scrollTop - 8);
+  }
 }
 
 // Map exercise names found in session history to the chip key used by the
