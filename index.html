@@ -143,7 +143,10 @@ button.chip { font-family:inherit; }
 [data-prog-tab].active { display: block; }
 /* Tall enough that a short section can still sit right under the chip row
    (setProgressSubTab scrolls the row to the top of the screen). */
-#s-progress [data-prog-tab].active { min-height: calc(100vh - 150px); min-height: calc(100dvh - 150px); }
+#s-progress [data-prog-tab].active { min-height: calc(100vh - 210px); min-height: calc(100dvh - 210px); }
+/* The chip row pins just under the sticky Progress header (its top is set to
+   the header's real height in setProgressSubTab), so it never scrolls away. */
+#progSubTabs { position: sticky; top: 58px; z-index: 45; background: var(--bg); padding-top: 8px; padding-bottom: 8px !important; margin-bottom: 4px !important; }
 @keyframes csExpand { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
 .card { background: var(--surface); border: 0.5px solid var(--border); border-radius: 16px; margin: 0 16px 10px; overflow: hidden; }
 .btn-p { background: var(--accent); color: #000; border: none; border-radius: var(--radius-md); font-size: 15px; font-weight: 800; padding: var(--space-4); min-height: 48px; cursor: pointer; transition: all var(--dur-fast); }
@@ -23940,11 +23943,20 @@ function setProgressSubTab(tab, chipEl, skipPersist, liftKey){
   // A user's switch brings the chip row to the top of the screen so the new
   // section fills the view below it (never back up to the top of Progress).
   // Restoring the saved tab on render (skipPersist) leaves the scroll alone.
-  if(skipPersist) return;
   const tc = document.querySelector('.tab-content'), row = document.getElementById('progSubTabs');
+  const hdr = document.querySelector('#s-progress .page-header');
+  const hdrH = (hdr && hdr.offsetHeight) || 0;
+  if(row && hdrH) row.style.top = hdrH + 'px';
+  if(skipPersist) return;
   if(tc && row){
-    // Instant: the panes swap instantly too, and a smooth scroll can be cut short.
-    tc.scrollTop = Math.max(0, row.getBoundingClientRect().top - tc.getBoundingClientRect().top + tc.scrollTop - 8);
+    // Measure where the row sits in the flow (not where it is pinned), then
+    // bring it to just under the sticky header. Instant, like the pane swap.
+    const pinned = row.style.position;
+    row.style.position = 'static';
+    const flowTop = row.getBoundingClientRect().top - tc.getBoundingClientRect().top + tc.scrollTop;
+    row.style.position = pinned;
+    const padTop = parseFloat(getComputedStyle(tc).paddingTop) || 0;
+    tc.scrollTop = Math.max(0, flowTop - padTop - hdrH);
   }
 }
 
