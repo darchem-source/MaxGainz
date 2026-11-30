@@ -1790,7 +1790,7 @@ def gate_media_fallback(js, html):
 # replaced function _sessRestSecs and the next render threw).
 # ─────────────────────────────────────────────────────────────────────────────
 PHASE1_FNS = ['_lastSetsFromLog', 'getLastSessionSets', '_fmtKg', '_setDeltaText',
-              '_nextOpenSetIdx', '_repeatSetValues', '_setWeightDefault', '_nextStepText']
+              '_nextOpenSetIdx', '_repeatSetValues', '_setWeightDefault', '_weightStepperState', '_nextStepText']
 
 PHASE1_ASSERTIONS = r"""
 var fails = [];
@@ -1869,6 +1869,16 @@ eq('editing a plain bodyweight set keeps no added load', _setWeightDefault(1, tr
 eq('bodyweight carries the added load (BW +10)', _setWeightDefault(1, false, {0:8}, {0:10}, 0, true), 10);
 eq('no planned weight passes through as given', _setWeightDefault(0, false, {}, {}, '', false), '');
 
+// ── − / + after a logged set (nextW) and the big weight control ──
+eq('a weight chosen with − / + beats the carry for open sets', _setWeightDefault(2, false, {0:5,1:5}, {0:95,1:95}, 92.5, false, 97.5), 97.5);
+eq('a chosen weight never rewrites a logged set', _setWeightDefault(1, true, {0:5,1:5}, {0:95,1:95}, 92.5, false, 97.5), 95);
+eq('a chosen "no added load" (0) is kept for bodyweight', _setWeightDefault(1, false, {0:8}, {0:10}, 10, true, 0), 0);
+eq('control before the first set shows the plan', _weightStepperState(4, [], {}, {}, 92.5, false), {mode:'plan', setIdx:0, w:92.5});
+eq('control after sets 1–2 at 95 shows set 3 at 95, not the 92.5 plan', _weightStepperState(4, [0,1], {0:5,1:5}, {0:95,1:95}, 92.5, false), {mode:'next', setIdx:2, w:95});
+eq('control follows − / +', _weightStepperState(4, [0,1], {0:5,1:5}, {0:95,1:95}, 92.5, false, 97.5), {mode:'next', setIdx:2, w:97.5});
+eq('control points at a skipped set first', _weightStepperState(4, [0,2], {0:5,2:4}, {0:95,2:97.5}, 92.5, false), {mode:'next', setIdx:1, w:95});
+eq('every set done → the last set\'s weight (a stale choice ignored)', _weightStepperState(3, [0,1,2], {0:5,1:5,2:4}, {0:95,1:95,2:97.5}, 92.5, false, 100), {mode:'done', setIdx:-1, w:97.5});
+
 // ── _nextStepText ──
 eq('next set line', _nextStepText({nextSetNo:3, totalSets:4, w:80, reps:'6–8', restSecs:90}), 'Next: set 3 of 4 · 80 kg × 6–8 after 90 s rest');
 eq('suggests a heavier weight when given', _nextStepText({nextSetNo:2, totalSets:3, w:80, reps:'6–8', suggestW:82.5}), 'Next: set 2 of 3 · 80 kg × 6–8 (or try 82.5 kg)');
@@ -1917,6 +1927,19 @@ renderBubbles(sessExs[0]); var mid = document.getElementById('setsRow').innerHTM
 out.lastLabel = fresh.indexOf('last 57.5×8') !== -1 && fresh.indexOf('last 60×8') !== -1;
 out.carryLabel = mid.indexOf('<span class="lt">62.5kg</span>') !== -1 && mid.indexOf('class="lt">last') === -1
   && mid.indexOf('62.5 kg, same as set 2') !== -1;
+// − / + after a logged set: the open chips and the "Next:" line show the
+// chosen weight; without a choice the line names the carried one.
+sessExs[0]._nextSetW = 65;
+renderBubbles(sessExs[0]); var chosen = document.getElementById('setsRow').innerHTML;
+window._setFb = { exIdx:0, setIdx:1, delta:{ text:'', dir:'up' }, next:'Next: set 3 of 3 · 62.5 kg × 3–5',
+  nextInfo:{ nextSetNo:3, totalSets:3, w:62.5, reps:'3–5', restSecs:90, bw:false, timed:false }, handoffTo:-1, handoffHead:'' };
+_renderSetFeedback(); var fbChosen = document.getElementById('setFeedback').innerHTML;
+delete sessExs[0]._nextSetW;
+_renderSetFeedback(); var fbCarry = document.getElementById('setFeedback').innerHTML;
+out.chosenLabel = chosen.indexOf('<span class="lt">65kg</span>') !== -1 && chosen.indexOf(', 65 kg') !== -1
+  && chosen.indexOf('kg, same as set') === -1;
+out.nextLine = fbChosen.indexOf('Next: set 3 of 3 · 65 kg × 3–5 after 90 s rest') !== -1
+  && fbCarry.indexOf('Next: set 3 of 3 · 62.5 kg × 3–5 after 90 s rest') !== -1;
 JSON.stringify(out);
 """
 
@@ -1952,12 +1975,12 @@ def gate_phase1_session(js):
         fails = ['phase-1 logic runner errored: ' + out[:300]]
     for f in fails: print('  ✗ ' + f)
     if fails: ok_all = False
-    else: print('  ✓ last-time per set, delta text, repeat-set values, set weight default and next-step copy hold (51 cases)')
+    else: print('  ✓ last-time per set, delta text, repeat-set values, set weight default, weight control and next-step copy hold (59 cases)')
 
     # Real renderers vs adversarial names
     rpieces = []
     for fn in PHASE1_FNS + ['esc', 'renderBubbles', '_currLastSets', '_lastSetLabel', '_repeatCandidate',
-                            '_updRepeatBtn', '_renderSetFeedback']:
+                            '_updRepeatBtn', '_renderSetFeedback', '_nextSetWeight']:
         src = extract_decl(js, fn)
         if not src:
             print(f'  ✗ could not extract function {fn}'); return False
@@ -1982,6 +2005,10 @@ def gate_phase1_session(js):
         rfails.append('before a set is logged, set bubbles do not show last time\'s per-set value ("last 57.5×8")')
     if not r.get('carryLabel'):
         rfails.append('after sets are logged, open set bubbles still show last time\'s value instead of the carried weight ("62.5kg", same as set 2)')
+    if not r.get('chosenLabel'):
+        rfails.append('a weight chosen with − / + after a logged set does not show on the open set bubbles ("65kg")')
+    if not r.get('nextLine'):
+        rfails.append('the "Next:" line does not name the next set\'s weight as it is now (the − / + choice, else the carried weight)')
     if rfails:
         for f in dict.fromkeys(rfails): print('  ✗ ' + f)
         ok_all = False
@@ -7311,6 +7338,16 @@ SESSION_MODULE_SCENARIOS = {
         && _setWeightDefault(1, false, { 0: 5 }, { 0: 0 }, 60, false) === 60
         && _setWeightDefault(0, false, {}, {}, 92.5, false) === 92.5;
     """,
+    'weight control: plan before set 1, next set after it (− / + win), last set when done': r"""
+      const plan = _weightStepperState(4, [], {}, {}, 92.5, false);
+      const next = _weightStepperState(4, [0, 1], { 0: 5, 1: 5 }, { 0: 95, 1: 95 }, 92.5, false);
+      const chosen = _weightStepperState(4, [0, 1], { 0: 5, 1: 5 }, { 0: 95, 1: 95 }, 92.5, false, 97.5);
+      const done = _weightStepperState(3, [0, 1, 2], { 0: 5, 1: 5, 2: 4 }, { 0: 95, 1: 95, 2: 97.5 }, 92.5, false, 100);
+      return JSON.stringify([plan, next, chosen, done]) === '[{"mode":"plan","setIdx":0,"w":92.5},{"mode":"next","setIdx":2,"w":95},{"mode":"next","setIdx":2,"w":97.5},{"mode":"done","setIdx":-1,"w":97.5}]'
+        && _setWeightDefault(2, false, { 0: 5, 1: 5 }, { 0: 95, 1: 95 }, 92.5, false, 97.5) === 97.5
+        && _setWeightDefault(1, true, { 0: 5, 1: 5 }, { 0: 95, 1: 95 }, 92.5, false, 97.5) === 95
+        && _setWeightDefault(1, false, { 0: 8 }, { 0: 10 }, 10, true, 0) === 0;
+    """,
     'next-step text and Epley 1RM': r"""
       return _nextStepText({ nextSetNo: 2, totalSets: 3, w: 80, reps: 8, restSecs: 90, suggestW: 82.5 }) === 'Next: set 2 of 3 · 80 kg × 8 (or try 82.5 kg) after 90 s rest'
         && _nextStepText({ nextSetNo: 3, totalSets: 3, w: 10, reps: 12, bw: true }) === 'Next: set 3 of 3 · BW +10 kg × 12'
@@ -7390,7 +7427,7 @@ def gate_session_module(html, js, root=None):
         problems += ['standalone ' + f for f in _run_jsc_scenarios(JSC_CONSOLE + src + '\n', SESSION_MODULE_SCENARIOS)]
     if not problems:
         print(f'  ✓ {m} bundled verbatim right after app/sync.js; no declaration duplicated in index.html; no DOM; '
-              f'loads on its own and passes {len(SESSION_MODULE_SCENARIOS)} standalone scenarios (state shape, last time, set delta, repeat set, set weight default, next step, 1RM, cooldown, trained groups; transitions: reset, set values, mark done, phase, saved record)')
+              f'loads on its own and passes {len(SESSION_MODULE_SCENARIOS)} standalone scenarios (state shape, last time, set delta, repeat set, set weight default, weight control, next step, 1RM, cooldown, trained groups; transitions: reset, set values, mark done, phase, saved record)')
     for p in problems: print('  ✗ ' + p)
     return not problems
 
