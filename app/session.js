@@ -9,10 +9,11 @@
 //
 // What is here: the declarations of the running workout's state (one place to
 // read its shape), and the session logic that needs no page — last-time sets,
-// set deltas, repeat-set values, next-step text, Epley 1RM, the cooldown
-// picker and the trained-groups query. Classic script: top-level declarations
-// are shared globals, exactly as before. Load time only runs the initialisers
-// below (literals); nothing here touches the DOM.
+// set deltas, repeat-set values, a set's default weight, next-step text,
+// Epley 1RM, the cooldown picker and the trained-groups query. Classic
+// script: top-level declarations are shared globals, exactly as before. Load
+// time only runs the initialisers below (literals); nothing here touches the
+// DOM.
 //
 // Slice 3b added the STATE TRANSITIONS the page calls (no DOM here):
 //   _resetSessionLog   — every start path (ULF, PPL, custom, HIIT)
@@ -140,6 +141,20 @@ function _repeatSetValues(setIdx, sessReps, sessWts, lastSets, plannedW, bw){
   const p = Array.isArray(lastSets) ? lastSets[setIdx] : null;
   if(p && Number(p.r) > 0) return { r: Number(p.r), w: Number(p.w) || 0, src: 'last', from: setIdx };
   return null;
+}
+
+// The weight the rep modal and swipe-to-log start set `setIdx` at — and the
+// weight an open set's chip shows once a set is logged, so the two agree.
+// A logged set keeps its own weight (bodyweight: its added load, even none):
+// editing it must not copy the set before it. An open set carries the latest
+// earlier set logged this session (what Repeat copies): set 3 follows a 95 kg
+// set 2 even when the plan said 92.5. Nothing to carry → the planned weight,
+// passed through as given.
+function _setWeightDefault(setIdx, isDone, sessReps, sessWts, plannedW, bw){
+  const own = Number((sessWts || {})[setIdx]);
+  if(isDone && (own > 0 || (bw && own === 0))) return own;
+  const c = _repeatSetValues(setIdx, sessReps, sessWts, null, plannedW, bw);
+  return c && c.w > 0 ? c.w : plannedW;
 }
 
 // The next-step line shown after a set. info = {nextSetNo, totalSets, w,

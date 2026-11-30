@@ -1790,7 +1790,7 @@ def gate_media_fallback(js, html):
 # replaced function _sessRestSecs and the next render threw).
 # ─────────────────────────────────────────────────────────────────────────────
 PHASE1_FNS = ['_lastSetsFromLog', 'getLastSessionSets', '_fmtKg', '_setDeltaText',
-              '_nextOpenSetIdx', '_repeatSetValues', '_nextStepText']
+              '_nextOpenSetIdx', '_repeatSetValues', '_setWeightDefault', '_nextStepText']
 
 PHASE1_ASSERTIONS = r"""
 var fails = [];
@@ -1858,6 +1858,17 @@ eq('bodyweight repeat keeps added load (BW +10)', _repeatSetValues(1, {0:8}, {0:
 eq('nothing to repeat → null', _repeatSetValues(0, {}, {}, null, 80, false), null);
 eq('no matching set last time → null', _repeatSetValues(3, {}, {}, LAST, 80, false), null);
 
+// ── _setWeightDefault (rep modal, swipe-to-log, open-set chip) ──
+// The reported case: plan 92.5 (rep-adjusted), sets 1–2 logged at 95 → set 3 is 95.
+eq('next open set carries this session\'s latest set, not the plan', _setWeightDefault(2, false, {0:5,1:5}, {0:95,1:95}, 92.5, false), 95);
+eq('an open set past a gap carries the latest logged set', _setWeightDefault(3, false, {0:5,1:5}, {0:95,1:95}, 92.5, false), 95);
+eq('editing a logged set keeps its own weight, not the set before it', _setWeightDefault(1, true, {0:5,1:5}, {0:90,1:95}, 92.5, false), 95);
+eq('nothing logged yet → the planned weight', _setWeightDefault(0, false, {}, {}, 92.5, false), 92.5);
+eq('a carried set without a weight falls back to the plan', _setWeightDefault(1, false, {0:5}, {0:0}, 60, false), 60);
+eq('editing a plain bodyweight set keeps no added load', _setWeightDefault(1, true, {0:8,1:10}, {0:10,1:0}, 10, true), 0);
+eq('bodyweight carries the added load (BW +10)', _setWeightDefault(1, false, {0:8}, {0:10}, 0, true), 10);
+eq('no planned weight passes through as given', _setWeightDefault(0, false, {}, {}, '', false), '');
+
 // ── _nextStepText ──
 eq('next set line', _nextStepText({nextSetNo:3, totalSets:4, w:80, reps:'6–8', restSecs:90}), 'Next: set 3 of 4 · 80 kg × 6–8 after 90 s rest');
 eq('suggests a heavier weight when given', _nextStepText({nextSetNo:2, totalSets:3, w:80, reps:'6–8', suggestW:82.5}), 'Next: set 2 of 3 · 80 kg × 6–8 (or try 82.5 kg)');
@@ -1896,7 +1907,16 @@ for(var i=0;i<EVIL.length;i++){
   window._setFb = { exIdx:99, setIdx:0, delta:{ text:'', dir:'' }, next:'', handoffTo:i, handoffHead:EVIL[i] };
   _renderSetFeedback(); out.feedback += document.getElementById('setFeedback').innerHTML;
 }
-out.lastLabel = (document.getElementById('setsRow').innerHTML.indexOf('last 57.5×8') !== -1);
+// Per-set hints: last time's numbers until a set of this exercise is logged;
+// after that an open set shows the weight carried from this session (sets 1–2
+// at 62.5 → set 3 says 62.5kg, never last time's "last 60×8").
+curIdx = 0; setsDone[0] = []; repsLogged[0] = {}; setWeights[0] = {};
+renderBubbles(sessExs[0]); var fresh = document.getElementById('setsRow').innerHTML;
+setsDone[0] = [0, 1]; repsLogged[0] = {0:5, 1:5}; setWeights[0] = {0:62.5, 1:62.5};
+renderBubbles(sessExs[0]); var mid = document.getElementById('setsRow').innerHTML;
+out.lastLabel = fresh.indexOf('last 57.5×8') !== -1 && fresh.indexOf('last 60×8') !== -1;
+out.carryLabel = mid.indexOf('<span class="lt">62.5kg</span>') !== -1 && mid.indexOf('class="lt">last') === -1
+  && mid.indexOf('62.5 kg, same as set 2') !== -1;
 JSON.stringify(out);
 """
 
@@ -1932,7 +1952,7 @@ def gate_phase1_session(js):
         fails = ['phase-1 logic runner errored: ' + out[:300]]
     for f in fails: print('  ✗ ' + f)
     if fails: ok_all = False
-    else: print('  ✓ last-time per set, delta text, repeat-set values and next-step copy hold (43 cases)')
+    else: print('  ✓ last-time per set, delta text, repeat-set values, set weight default and next-step copy hold (51 cases)')
 
     # Real renderers vs adversarial names
     rpieces = []
@@ -1959,7 +1979,9 @@ def gate_phase1_session(js):
             if not re.fullmatch(_SAFE_CALL + r'(?:;' + _SAFE_CALL + r')*;?', code.strip()):
                 rfails.append(f'{part}: on{attr}="{code[:60]}" is not index/dataset-passing')
     if not r.get('lastLabel'):
-        rfails.append('set bubbles do not show last time\'s per-set value ("last 57.5×8")')
+        rfails.append('before a set is logged, set bubbles do not show last time\'s per-set value ("last 57.5×8")')
+    if not r.get('carryLabel'):
+        rfails.append('after sets are logged, open set bubbles still show last time\'s value instead of the carried weight ("62.5kg", same as set 2)')
     if rfails:
         for f in dict.fromkeys(rfails): print('  ✗ ' + f)
         ok_all = False
@@ -7280,6 +7302,15 @@ SESSION_MODULE_SCENARIOS = {
         && JSON.stringify(l) === '{"r":8,"w":80,"src":"last","from":0}'
         && _repeatSetValues(0, {}, {}, [], 75, false) === null;
     """,
+    'set weight default: own when logged, carried from this session when open, else planned': r"""
+      return _setWeightDefault(2, false, { 0: 5, 1: 5 }, { 0: 95, 1: 95 }, 92.5, false) === 95
+        && _setWeightDefault(3, false, { 0: 5, 1: 5 }, { 0: 95, 1: 95 }, 92.5, false) === 95
+        && _setWeightDefault(1, true, { 0: 5, 1: 5 }, { 0: 90, 1: 95 }, 92.5, false) === 95
+        && _setWeightDefault(1, true, { 0: 8, 1: 10 }, { 0: 10, 1: 0 }, 10, true) === 0
+        && _setWeightDefault(1, false, { 0: 8 }, { 0: 10 }, 0, true) === 10
+        && _setWeightDefault(1, false, { 0: 5 }, { 0: 0 }, 60, false) === 60
+        && _setWeightDefault(0, false, {}, {}, 92.5, false) === 92.5;
+    """,
     'next-step text and Epley 1RM': r"""
       return _nextStepText({ nextSetNo: 2, totalSets: 3, w: 80, reps: 8, restSecs: 90, suggestW: 82.5 }) === 'Next: set 2 of 3 · 80 kg × 8 (or try 82.5 kg) after 90 s rest'
         && _nextStepText({ nextSetNo: 3, totalSets: 3, w: 10, reps: 12, bw: true }) === 'Next: set 3 of 3 · BW +10 kg × 12'
@@ -7359,7 +7390,7 @@ def gate_session_module(html, js, root=None):
         problems += ['standalone ' + f for f in _run_jsc_scenarios(JSC_CONSOLE + src + '\n', SESSION_MODULE_SCENARIOS)]
     if not problems:
         print(f'  ✓ {m} bundled verbatim right after app/sync.js; no declaration duplicated in index.html; no DOM; '
-              f'loads on its own and passes {len(SESSION_MODULE_SCENARIOS)} standalone scenarios (state shape, last time, set delta, repeat set, next step, 1RM, cooldown, trained groups; transitions: reset, set values, mark done, phase, saved record)')
+              f'loads on its own and passes {len(SESSION_MODULE_SCENARIOS)} standalone scenarios (state shape, last time, set delta, repeat set, set weight default, next step, 1RM, cooldown, trained groups; transitions: reset, set values, mark done, phase, saved record)')
     for p in problems: print('  ✗ ' + p)
     return not problems
 
