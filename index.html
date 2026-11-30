@@ -12315,9 +12315,21 @@ function startCircuitTimer(exerciseName, repsStr){
   document.getElementById('circuitTimerMod').classList.add('open');
 }
 
+// Starting work ends any rest still counting down. Without this, tapping
+// Start on a hold/timed set mid-rest left the rest timer running and its
+// "Rest complete!" alarm fired in the middle of the exercise.
+function _endRestForWorkStart(){
+  const w = document.getElementById('restWrap');
+  if((typeof restStartTime !== 'undefined' && restStartTime) || restInterval || (w && w.classList.contains('show'))){
+    stopRest();
+    stopTimer('rest');
+  }
+}
+
 function startCircuitTimerCountdown(){
   if(circuitTimerRunning) return;
   circuitTimerRunning = true;
+  _endRestForWorkStart();
   const startBtn = document.getElementById('circuitTimerStartBtn');
   startBtn.textContent = '⏱ Running…';
   startBtn.disabled = true;
@@ -13001,6 +13013,7 @@ function skipTwoPhase(){
 function startTimedSet(){
   if(timedSetRunning) return;
   timedSetRunning=true;
+  _endRestForWorkStart();
   document.getElementById('timedStartBtn').textContent='⏱ Running…';
   document.getElementById('timedStartBtn').disabled=true;
   clearInterval(exSetTimerInterval);
