@@ -9,11 +9,11 @@
 //
 // What is here: the declarations of the running workout's state (one place to
 // read its shape), and the session logic that needs no page — last-time sets,
-// set deltas, repeat-set values, a set's default weight, next-step text,
-// Epley 1RM, the cooldown picker and the trained-groups query. Classic
-// script: top-level declarations are shared globals, exactly as before. Load
-// time only runs the initialisers below (literals); nothing here touches the
-// DOM.
+// set deltas, repeat-set values, a set's default weight, what the weight
+// control shows, next-step text, Epley 1RM, the cooldown picker and the
+// trained-groups query. Classic script: top-level declarations are shared
+// globals, exactly as before. Load time only runs the initialisers below
+// (literals); nothing here touches the DOM.
 //
 // Slice 3b added the STATE TRANSITIONS the page calls (no DOM here):
 //   _resetSessionLog   — every start path (ULF, PPL, custom, HIIT)
@@ -146,15 +146,29 @@ function _repeatSetValues(setIdx, sessReps, sessWts, lastSets, plannedW, bw){
 // The weight the rep modal and swipe-to-log start set `setIdx` at — and the
 // weight an open set's chip shows once a set is logged, so the two agree.
 // A logged set keeps its own weight (bodyweight: its added load, even none):
-// editing it must not copy the set before it. An open set carries the latest
-// earlier set logged this session (what Repeat copies): set 3 follows a 95 kg
-// set 2 even when the plan said 92.5. Nothing to carry → the planned weight,
-// passed through as given.
-function _setWeightDefault(setIdx, isDone, sessReps, sessWts, plannedW, bw){
+// editing it must not copy the set before it. An open set uses `nextW` when
+// one was chosen with − / + since the last set was logged; otherwise it
+// carries the latest earlier set logged this session (what Repeat copies):
+// set 3 follows a 95 kg set 2 even when the plan said 92.5. Nothing to carry
+// → the planned weight, passed through as given.
+function _setWeightDefault(setIdx, isDone, sessReps, sessWts, plannedW, bw, nextW){
   const own = Number((sessWts || {})[setIdx]);
   if(isDone && (own > 0 || (bw && own === 0))) return own;
+  if(!isDone && typeof nextW === 'number' && nextW >= 0) return nextW;
   const c = _repeatSetValues(setIdx, sessReps, sessWts, null, plannedW, bw);
   return c && c.w > 0 ? c.w : plannedW;
+}
+
+// What the big weight control shows for one exercise. Before its first set:
+// the plan ('plan'; the page labels it recommended / adjusted / last session).
+// After it: the next open set and the weight that set will use ('next'; − / +
+// change it through nextW). Every set done: the last set's weight ('done').
+function _weightStepperState(sets, done, sessReps, sessWts, plannedW, bw, nextW){
+  const D = Array.isArray(done) ? done : [];
+  const open = _nextOpenSetIdx(D, sets);
+  if(!D.length) return { mode: 'plan', setIdx: open, w: plannedW };
+  if(open >= 0) return { mode: 'next', setIdx: open, w: _setWeightDefault(open, false, sessReps, sessWts, plannedW, bw, nextW) };
+  return { mode: 'done', setIdx: -1, w: _setWeightDefault(Math.max.apply(null, D) + 1, false, sessReps, sessWts, plannedW, bw, null) };
 }
 
 // The next-step line shown after a set. info = {nextSetNo, totalSets, w,

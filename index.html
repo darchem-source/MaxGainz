@@ -3598,11 +3598,11 @@ function _mergeSessions(localArr, cloudArr){
 //
 // What is here: the declarations of the running workout's state (one place to
 // read its shape), and the session logic that needs no page — last-time sets,
-// set deltas, repeat-set values, a set's default weight, next-step text,
-// Epley 1RM, the cooldown picker and the trained-groups query. Classic
-// script: top-level declarations are shared globals, exactly as before. Load
-// time only runs the initialisers below (literals); nothing here touches the
-// DOM.
+// set deltas, repeat-set values, a set's default weight, what the weight
+// control shows, next-step text, Epley 1RM, the cooldown picker and the
+// trained-groups query. Classic script: top-level declarations are shared
+// globals, exactly as before. Load time only runs the initialisers below
+// (literals); nothing here touches the DOM.
 //
 // Slice 3b added the STATE TRANSITIONS the page calls (no DOM here):
 //   _resetSessionLog   — every start path (ULF, PPL, custom, HIIT)
@@ -3735,15 +3735,29 @@ function _repeatSetValues(setIdx, sessReps, sessWts, lastSets, plannedW, bw){
 // The weight the rep modal and swipe-to-log start set `setIdx` at — and the
 // weight an open set's chip shows once a set is logged, so the two agree.
 // A logged set keeps its own weight (bodyweight: its added load, even none):
-// editing it must not copy the set before it. An open set carries the latest
-// earlier set logged this session (what Repeat copies): set 3 follows a 95 kg
-// set 2 even when the plan said 92.5. Nothing to carry → the planned weight,
-// passed through as given.
-function _setWeightDefault(setIdx, isDone, sessReps, sessWts, plannedW, bw){
+// editing it must not copy the set before it. An open set uses `nextW` when
+// one was chosen with − / + since the last set was logged; otherwise it
+// carries the latest earlier set logged this session (what Repeat copies):
+// set 3 follows a 95 kg set 2 even when the plan said 92.5. Nothing to carry
+// → the planned weight, passed through as given.
+function _setWeightDefault(setIdx, isDone, sessReps, sessWts, plannedW, bw, nextW){
   const own = Number((sessWts || {})[setIdx]);
   if(isDone && (own > 0 || (bw && own === 0))) return own;
+  if(!isDone && typeof nextW === 'number' && nextW >= 0) return nextW;
   const c = _repeatSetValues(setIdx, sessReps, sessWts, null, plannedW, bw);
   return c && c.w > 0 ? c.w : plannedW;
+}
+
+// What the big weight control shows for one exercise. Before its first set:
+// the plan ('plan'; the page labels it recommended / adjusted / last session).
+// After it: the next open set and the weight that set will use ('next'; − / +
+// change it through nextW). Every set done: the last set's weight ('done').
+function _weightStepperState(sets, done, sessReps, sessWts, plannedW, bw, nextW){
+  const D = Array.isArray(done) ? done : [];
+  const open = _nextOpenSetIdx(D, sets);
+  if(!D.length) return { mode: 'plan', setIdx: open, w: plannedW };
+  if(open >= 0) return { mode: 'next', setIdx: open, w: _setWeightDefault(open, false, sessReps, sessWts, plannedW, bw, nextW) };
+  return { mode: 'done', setIdx: -1, w: _setWeightDefault(Math.max.apply(null, D) + 1, false, sessReps, sessWts, plannedW, bw, null) };
 }
 
 // The next-step line shown after a set. info = {nextSetNo, totalSets, w,
@@ -11449,22 +11463,11 @@ function updateSessUI(){
   // Show exercise note if any
   renderExerciseNote();
 
-  // Weight display — show recommended based on history
+  // Weight display — before the first set: the plan, from history (below).
+  // After it: the next set's weight, which − / + change (_renderNextSetWeight).
   const doneCount=(setsDone[curIdx]||[]).length;
-  const sw=setWeights[curIdx]||{};
   if(doneCount>0){
-    // Show average of sets done so far — always editable mid-session
-    _setWeightAdjEditable(true);
-    const wt = ex.weight || 0;
-    const swVals=Object.values(sw).filter(Boolean);
-    const avg=swVals.length?Math.round((swVals.reduce((a,b)=>a+b,0)/swVals.length)*10)/10:wt;
-    if(ex.bw){
-      document.getElementById('currWt').textContent=avg>0?'BW +'+avg:'BW';
-      document.getElementById('currWtUnit').textContent='avg';
-    } else {
-      document.getElementById('currWt').textContent=avg;
-      document.getElementById('currWtUnit').textContent=(getEquipType(ex)==='dumbbell'?'kg/hand':'kg')+' avg';
-    }
+    _renderNextSetWeight();
   } else if(ex.bw){
     // Bodyweight exercises — always editable (for BW+ modifier)
     _setWeightAdjEditable(true);
@@ -11785,7 +11788,8 @@ function setEquip(type){
   document.getElementById('eq-dumbbell').classList.toggle('active',type==='dumbbell');
   document.getElementById('eq-barbell').setAttribute('aria-pressed', String(type==='barbell'));
   document.getElementById('eq-dumbbell').setAttribute('aria-pressed', String(type==='dumbbell'));
-  document.getElementById('currWtUnit').textContent=type==='dumbbell'?'kg/hand':'kg';
+  // After a set the label also names the set ("kg/hand for set 3").
+  if(!_renderNextSetWeight()) document.getElementById('currWtUnit').textContent=type==='dumbbell'?'kg/hand':'kg';
 }
 
 // ── WEIGHT SUGGESTION ──
@@ -12040,6 +12044,49 @@ function _setWeightAdjEditable(editable){
   });
 }
 
+// The weight exercise i's next open set will use right now, or null before
+// its first set and once every set is done. Same value as the big weight
+// control, the set chips, Log set and swipe-to-log (app/session.js).
+function _nextSetWeight(i){
+  const ex = sessExs[i];
+  if(!ex) return null;
+  const st = _weightStepperState(ex.sets, setsDone[i], repsLogged[i], setWeights[i], ex.weight, !!ex.bw, ex._nextSetW);
+  return st.mode === 'next' ? st.w : null;
+}
+
+// After a set of the current exercise is logged, the big weight shows the
+// NEXT set's weight ("95 kg for set 3") and − / + change it. With every set
+// done it shows the last set's weight, locked. Before the first set it draws
+// nothing and returns false: updateSessUI shows the plan then.
+function _renderNextSetWeight(){
+  const ex = sessExs[curIdx];
+  if(!ex) return false;
+  const st = _weightStepperState(ex.sets, setsDone[curIdx], repsLogged[curIdx], setWeights[curIdx], ex.weight, !!ex.bw, ex._nextSetW);
+  if(st.mode === 'plan') return false;
+  const w = Number(st.w) || 0;
+  const unit = (getEquipType(ex) === 'dumbbell' || equipOverride[curIdx] === 'dumbbell') ? 'kg/hand' : 'kg';
+  const when = st.mode === 'next' ? 'for set ' + (st.setIdx + 1) : 'last set';
+  _setWeightAdjEditable(st.mode === 'next');
+  document.getElementById('currWt').textContent = ex.bw ? (w > 0 ? 'BW +' + _fmtKg(w) : 'BW') : (w > 0 ? _fmtKg(w) : '–');
+  document.getElementById('currWtUnit').textContent = ex.bw ? when : unit + ' ' + when;
+  return true;
+}
+
+// Re-draw everything that names the next set's weight, after a set is logged
+// or − / + changes it: the big weight and its plate guide, the set chips, the
+// "Next:" line, the coach's Apply button and the AI coach line.
+function _refreshNextSetWeight(){
+  const ex = sessExs[curIdx];
+  if(!ex) return;
+  _renderNextSetWeight();
+  renderBubbles(ex);
+  _renderSetFeedback();
+  renderLastTimeRef(ex);
+  if(typeof _renderCoachApplied === 'function') _renderCoachApplied();
+  showWeightSuggestion(ex);
+  renderMiniPlateViz();
+}
+
 // Render "Last time" reference panel for current exercise.
 // Shows: ⏱ Last time · X days ago · weight × reps · 📈 coach hint with optional Apply button
 function renderLastTimeRef(ex){
@@ -12108,9 +12155,12 @@ function renderLastTimeRef(ex){
     else if(_st.rule === 'H_repShift'){ _c = (_st.suggested < _st.current ? '#ff8c42' : 'var(--accent)'); _icon = (_st.suggested < _st.current ? '📉' : '📈'); }
     else { _c='var(--accent2)'; _icon='⏸'; }
     // Apply only for genuine weight changes (increase / deload) — never for
-    // advisory holds, plateau tactics, or rep-shift explanations.
+    // advisory holds, plateau tactics, or rep-shift explanations. Once a set
+    // is logged, Apply sets the NEXT set's weight, so compare with that (and
+    // with every set done there is nothing to apply it to).
+    const _applyTo = (setsDone[curIdx] || []).length ? _nextSetWeight(curIdx) : ex.weight;
     const _showApply = (_st.action === 'increase' || _st.action === 'deload')
-      && typeof _st.suggested === 'number' && _st.suggested !== ex.weight;
+      && typeof _st.suggested === 'number' && _applyTo !== null && _st.suggested !== _applyTo;
     const _aBg = _st.action === 'deload' ? 'rgba(255,140,66,0.15)' : 'rgba(200,255,0,0.15)';
     const _aBd = _st.action === 'deload' ? 'rgba(255,140,66,0.45)' : 'rgba(200,255,0,0.45)';
     cueHtml = `<div style="margin-top:6px;font-size:12px;color:${_c};display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -12152,6 +12202,9 @@ function applyPreSessionSuggestion(newWeight){
   // Mark as user-applied so updateSessUI() won't overwrite this weight from
   // editInfo (lastWeight / repAdjustedWeight / suggestedWeight) on the next render.
   ex._userApplied = true;
+  // After a set is logged the plan no longer drives the next set: like − / +,
+  // Apply sets the next set's weight (cleared when that set is logged).
+  if((setsDone[curIdx] || []).length) ex._nextSetW = newWeight;
   // Refresh weight display + lastTime panel + nextBtn enable state
   if(typeof updateSessUI === 'function') updateSessUI();
   if(typeof haptic === 'function') haptic(20);
@@ -14037,11 +14090,14 @@ function _recordSetFeedback(exIdx, setIdx, restSecs){
     if(handoffTo === exIdx) handoffTo = -1;
     if(handoffTo !== -1 && sessExs[handoffTo]) nextExName = sessExs[handoffTo].name;
   }
-  const next = _nextStepText(nextOpen >= 0 ? {
+  // nextInfo is kept so the line can name the next set's weight as it is when
+  // drawn (− / + after this set change it) — see _renderSetFeedback.
+  const nextInfo = nextOpen >= 0 ? {
     nextSetNo: nextOpen + 1, totalSets: ex.sets, w: cur.w || ex.weight, reps: ex.reps,
     restSecs: restSecs || 0, bw: !!ex.bw, timed, suggestW: _suggestNextWeight(ex, exIdx)
-  } : { nextExName });
-  window._setFb = { exIdx, setIdx, delta, next, handoffTo, handoffHead: '✓ ' + ex.name + ' complete' };
+  } : null;
+  const next = _nextStepText(nextInfo || { nextExName });
+  window._setFb = { exIdx, setIdx, delta, next, nextInfo, handoffTo, handoffHead: '✓ ' + ex.name + ' complete' };
 }
 
 function _renderSetFeedback(){
@@ -14054,8 +14110,15 @@ function _renderSetFeedback(){
   }
   const onNext = fb.exIdx !== curIdx;
   const head = onNext ? (fb.handoffHead || 'Last exercise done') : ('Set ' + (fb.setIdx + 1) + ' logged');
+  // "Next: set 3 of 4 · 97.5 kg × 3–5": the weight the next set will use NOW,
+  // the same one the big weight control shows.
+  let next = fb.next;
+  if(!onNext && fb.nextInfo && !fb.nextInfo.timed){
+    const nw = _nextSetWeight(curIdx);
+    if(nw !== null) next = _nextStepText(Object.assign({}, fb.nextInfo, { w: nw }));
+  }
   el.innerHTML = `<div class="fb-delta ${esc(onNext ? '' : fb.delta.dir)}">${esc(head)}${!onNext && fb.delta.text ? ' · ' + esc(fb.delta.text) : ''}</div>`
-    + (onNext ? '' : `<div class="fb-next">${esc(fb.next)}</div>`);
+    + (onNext ? '' : `<div class="fb-next">${esc(next)}</div>`);
   el.style.display = 'block';
 }
 
@@ -14388,15 +14451,17 @@ function renderBubbles(ex){
   const curOpen=_nextOpenSetIdx(done, ex.sets);
   document.getElementById('setsRow').innerHTML=Array.from({length:ex.sets},(_,i)=>{
     const isDone=done.includes(i), isCur=!isDone&&i===curOpen, lr=reps[i], sw_=sw[i];
-    // Once a set is logged, an open set shows the weight it carries from this
-    // session (what the rep modal, swipe and Repeat use), not last time's
-    // numbers: "last 90×5" beside two sets at 95 kg read as the previous set.
-    const carry=(!isDone&&!timed)?_repeatSetValues(i, reps, sw, null, ex.weight, !!ex.bw):null;
-    const carryW=carry&&carry.w>0?carry.w:0;
+    // Once a set is logged, an open set shows the weight it will use — chosen
+    // with − / + since that set (ex._nextSetW), else carried from this session
+    // (what the rep modal and swipe use) — not last time's numbers: "last
+    // 90×5" beside two sets at 95 kg read as the previous set.
+    const chosen=(!isDone&&!timed&&done.length&&typeof ex._nextSetW==='number')?ex._nextSetW:null;
+    const carry=(!isDone&&!timed&&chosen===null)?_repeatSetValues(i, reps, sw, null, ex.weight, !!ex.bw):null;
+    const carryW=chosen!==null?chosen:(carry&&carry.w>0?carry.w:0);
     const carryTxt=carryW?(ex.bw?'+':'')+_fmtKg(carryW)+'kg':'';
     const lt=last&&last.sets[i];
     const ltTxt=carryW?'':_lastSetLabel(lt, ex.bw||timed, timed);
-    const hint=carryW?', '+(ex.bw?'body weight plus ':'')+_fmtKg(carryW)+' kg, same as set '+(carry.from+1):(ltTxt?', last time '+ltTxt:'');
+    const hint=carryW?', '+(ex.bw?'body weight plus ':'')+_fmtKg(carryW)+' kg'+(carry?', same as set '+(carry.from+1):''):(ltTxt?', last time '+ltTxt:'');
     const label='Set '+(i+1)+(isDone?(', done'+(lr?', '+lr+(timed?' seconds':' reps'):'')+(sw_?' at '+sw_+' kg':'')):(isCur?', next':''))+', target '+(ex.reps||'')+hint;
     return`<button type="button" class="set-bub ${isDone?'done':''} ${isCur?'cur':''}" data-set-idx="${i}" onclick="openRepInput(${i})" aria-label="${esc(label)}">
       <span class="sn">SET ${i+1}</span>
@@ -14446,7 +14511,7 @@ function quickLogSet(setIdx){
   else { defaultReps=hi; }
   // Weight: same default as openRepInput (app/session.js)
   const isDone=(setsDone[curIdx]||[]).includes(setIdx);
-  const sw=_setWeightDefault(setIdx, isDone, repsLogged[curIdx], setWeights[curIdx], ex.weight, !!ex.bw)||0;
+  const sw=_setWeightDefault(setIdx, isDone, repsLogged[curIdx], setWeights[curIdx], ex.weight, !!ex.bw, ex._nextSetW)||0;
   _recordSetValues(curIdx, setIdx, defaultReps, sw);
   // PR check — swipe-to-log used to skip it entirely (Phase 1 fix).
   _checkSetPR(curIdx, sw);
@@ -14757,8 +14822,8 @@ function initCurrCardLongPress(){
   }, { exclude: 'button:not(.curr-name-btn), input, textarea, select, .set-bub, .wadj-btn' }); // name is a button now; keep long-press on it
 }
 
-function addSett(){const ex=sessExs[curIdx];ex.sets=Math.min(ex.sets+1,10);document.getElementById('setCountLbl').textContent=ex.sets+' sets planned';document.getElementById('currMeta').textContent=ex.sets+' sets · '+ex.reps+(ex._recoveryPick?' · 🌿 recovery pick':ex._rotated?' · 🔄 variation':'')+(ex.note?' · '+ex.note:'');renderBubbles(ex);updNextBtn();}
-function removeSett(){const ex=sessExs[curIdx];if(ex.sets<=1)return;ex.sets--;document.getElementById('setCountLbl').textContent=ex.sets+' sets planned';document.getElementById('currMeta').textContent=ex.sets+' sets · '+ex.reps+(ex._recoveryPick?' · 🌿 recovery pick':ex._rotated?' · 🔄 variation':'')+(ex.note?' · '+ex.note:'');renderBubbles(ex);updNextBtn();}
+function addSett(){const ex=sessExs[curIdx];ex.sets=Math.min(ex.sets+1,10);document.getElementById('setCountLbl').textContent=ex.sets+' sets planned';document.getElementById('currMeta').textContent=ex.sets+' sets · '+ex.reps+(ex._recoveryPick?' · 🌿 recovery pick':ex._rotated?' · 🔄 variation':'')+(ex.note?' · '+ex.note:'');_renderNextSetWeight();renderBubbles(ex);updNextBtn();}
+function removeSett(){const ex=sessExs[curIdx];if(ex.sets<=1)return;ex.sets--;document.getElementById('setCountLbl').textContent=ex.sets+' sets planned';document.getElementById('currMeta').textContent=ex.sets+' sets · '+ex.reps+(ex._recoveryPick?' · 🌿 recovery pick':ex._rotated?' · 🔄 variation':'')+(ex.note?' · '+ex.note:'');_renderNextSetWeight();renderBubbles(ex);updNextBtn();}
 
 // ── REP INPUT (with set weight edit + correction of past sets) ──
 function openRepInput(setIdx){
@@ -14803,9 +14868,10 @@ function openRepInput(setIdx){
   document.getElementById('repCustom').style.display='';
   const _rlBtn=document.getElementById('repLogBtn'); if(_rlBtn){ _rlBtn.textContent='Log ✓'; _rlBtn.style.flex=''; }
   // Per-set weight: a logged set keeps its own (editing it used to copy the
-  // set before it); an open set carries the latest set logged this session —
-  // the weight its chip shows — else the planned weight (app/session.js).
-  const sw=_setWeightDefault(setIdx, isDone, repsLogged[curIdx], setWeights[curIdx], ex.weight, !!ex.bw);
+  // set before it); an open set uses the weight chosen with − / + since the
+  // last set, else carries the latest set logged this session — the weight
+  // its chip shows — else the planned weight (app/session.js).
+  const sw=_setWeightDefault(setIdx, isDone, repsLogged[curIdx], setWeights[curIdx], ex.weight, !!ex.bw, ex._nextSetW);
   document.getElementById('setWtVal').textContent=sw;
 
   // Optional RPE chip row — only when the user has enabled effort tracking.
@@ -14880,6 +14946,9 @@ function markSet(i){
   const isNew=_markSetDone(curIdx, i, Date.now());
   if(isNew){
     const ex = sessExs[curIdx];
+    // A weight chosen with − / + was for this set; the next one carries the
+    // set just logged (app/session.js _setWeightDefault).
+    if(ex) delete ex._nextSetW;
     const reps = (repsLogged[curIdx] || {})[i];
     const weight = (setWeights[curIdx] || {})[i] || ex?.weight || 0;
     bus.emit('set:logged', { exerciseIdx: curIdx, exerciseName: ex?.name, setIdx: i, weight, reps });
@@ -14893,8 +14962,9 @@ function markSet(i){
     const _willRest = !ssId && !allDone && !window._restStoppedManually;
     _recordSetFeedback(curIdx, i, _willRest ? _restSecsFor(ex) : 0);
   }
-  renderBubbles(sessExs[curIdx]);renderQueue();updNextBtn();_renderSetFeedback();
-  
+  // Chips, "Next:" line, big weight (now the next set's) and plate guide.
+  _refreshNextSetWeight();renderQueue();updNextBtn();
+
   // ── NEW SUPERSET LOGIC ──
   if(ssId){
     // console.log('[SUPERSET CHECK] ✓ IN SUPERSET! ssId:', ssId);
@@ -15113,10 +15183,18 @@ function adjW(d){
   if(!_weightEditable) return; // read-only guard
   const ex=sessExs[curIdx];
   const steps=getWeightSteps(ex,equipOverride[curIdx]);
-  const cur=ex.weight||0;
+  // After a set is logged, − / + change the NEXT set's weight, stepping from
+  // the weight shown (carried from the last set), not the pre-session plan.
+  const next=(setsDone[curIdx]||[]).length?_nextSetWeight(curIdx):null;
+  const cur=next!==null?(Number(next)||0):(ex.weight||0);
   ex.weight=stepWeight(cur,d,steps);
   // Manual +/- is a user override — keep updateSessUI() from clobbering it later
   ex._userApplied = true;
+  if(next!==null){
+    ex._nextSetW=ex.weight;   // used by the next set logged, then cleared (markSet)
+    _refreshNextSetWeight();
+    return;
+  }
   if(ex.bw){
     document.getElementById('currWt').textContent=ex.weight>0?'BW +'+ex.weight:'BW';
     document.getElementById('currWtUnit').textContent='';
