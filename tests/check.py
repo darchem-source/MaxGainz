@@ -1790,7 +1790,7 @@ def gate_media_fallback(js, html):
 # replaced function _sessRestSecs and the next render threw).
 # ─────────────────────────────────────────────────────────────────────────────
 PHASE1_FNS = ['_lastSetsFromLog', 'getLastSessionSets', '_fmtKg', '_setDeltaText',
-              '_nextOpenSetIdx', '_repeatSetValues', '_setWeightDefault', '_weightStepperState', '_nextStepText']
+              '_nextOpenSetIdx', '_repeatSetValues', '_setWeightDefault', '_weightStepperState', '_nextStepText', '_coachCueShown']
 
 PHASE1_ASSERTIONS = r"""
 var fails = [];
@@ -1878,6 +1878,15 @@ eq('control after sets 1–2 at 95 shows set 3 at 95, not the 92.5 plan', _weigh
 eq('control follows − / +', _weightStepperState(4, [0,1], {0:5,1:5}, {0:95,1:95}, 92.5, false, 97.5), {mode:'next', setIdx:2, w:97.5});
 eq('control points at a skipped set first', _weightStepperState(4, [0,2], {0:5,2:4}, {0:95,2:97.5}, 92.5, false), {mode:'next', setIdx:1, w:95});
 eq('every set done → the last set\'s weight (a stale choice ignored)', _weightStepperState(3, [0,1,2], {0:5,1:5,2:4}, {0:95,1:95,2:97.5}, 92.5, false, 100), {mode:'done', setIdx:-1, w:97.5});
+
+// ── LAST TIME coach line steps aside once a set is logged ──
+var REP = {rule:'H_repShift', action:'hold', plateau:{detected:false}}, PAUSE = {rule:'C_stalled', action:'hold', plateau:{detected:true, tactic:'rep_pr'}};
+ok('coach line shows before the first set', _coachCueShown(REP, 0) === true);
+ok('starting-weight tip ("92.5kg matches your last effort") hides after a set', _coachCueShown(REP, 2) === false);
+ok('increase tip (with Apply) hides after a set', _coachCueShown({rule:'A_topRange', action:'increase', plateau:{detected:false}}, 1) === false);
+ok('plateau tactic for this workout stays after a set', _coachCueShown(PAUSE, 1) === true);
+ok('plateau deload (a starting weight) hides after a set', _coachCueShown({rule:'C_stalled', action:'deload', plateau:{detected:true}}, 1) === false);
+ok('first / untracked / fallthrough never show', !_coachCueShown({rule:'first'}, 0) && !_coachCueShown({rule:'untracked'}, 0) && !_coachCueShown({rule:'fallthrough'}, 0));
 
 // ── _nextStepText ──
 eq('next set line', _nextStepText({nextSetNo:3, totalSets:4, w:80, reps:'6–8', restSecs:90}), 'Next: set 3 of 4 · 80 kg × 6–8 after 90 s rest');
@@ -1975,7 +1984,7 @@ def gate_phase1_session(js):
         fails = ['phase-1 logic runner errored: ' + out[:300]]
     for f in fails: print('  ✗ ' + f)
     if fails: ok_all = False
-    else: print('  ✓ last-time per set, delta text, repeat-set values, set weight default, weight control and next-step copy hold (59 cases)')
+    else: print('  ✓ last-time per set, delta text, repeat-set values, set weight default, weight control, coach line after a set and next-step copy hold (65 cases)')
 
     # Real renderers vs adversarial names
     rpieces = []

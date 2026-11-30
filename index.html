@@ -12087,6 +12087,18 @@ function _refreshNextSetWeight(){
   renderMiniPlateViz();
 }
 
+// Pure: does the LAST TIME panel show the coach line? 'first' / 'untracked' /
+// generic 'fallthrough' never do. Once a set of the exercise is logged, the
+// tip steps aside: it was about the starting weight ("92.5kg matches your
+// last effort" beside sets at 95), and the weight control now shows the next
+// set. Plateau tactics stay (a pause rep, back-off sets — advice for this
+// workout), except the deload, which is a starting weight too.
+function _coachCueShown(st, setsLogged){
+  if(!st || st.rule === 'first' || st.rule === 'untracked' || st.rule === 'fallthrough') return false;
+  if(!(setsLogged > 0)) return true;
+  return !!(st.plateau && st.plateau.detected) && st.action !== 'deload';
+}
+
 // Render "Last time" reference panel for current exercise.
 // Shows: ⏱ Last time · X days ago · weight × reps · 📈 coach hint with optional Apply button
 function renderLastTimeRef(ex){
@@ -12146,7 +12158,7 @@ function renderLastTimeRef(ex){
   let cueHtml = '';
   // 'first' / 'untracked' / generic 'fallthrough' → no cue line (the panel still
   // shows the last-time data), matching the prior behaviour.
-  if(_st.rule !== 'first' && _st.rule !== 'untracked' && _st.rule !== 'fallthrough'){
+  if(_coachCueShown(_st, (setsDone[curIdx] || []).length)){
     let _c, _icon;
     if(_st.action === 'increase'){ _c='var(--accent)'; _icon='📈'; }
     else if(_st.action === 'deload'){ _c='#ff8c42'; _icon='📉'; }
