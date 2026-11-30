@@ -3598,10 +3598,11 @@ function _mergeSessions(localArr, cloudArr){
 //
 // What is here: the declarations of the running workout's state (one place to
 // read its shape), and the session logic that needs no page — last-time sets,
-// set deltas, repeat-set values, next-step text, Epley 1RM, the cooldown
-// picker and the trained-groups query. Classic script: top-level declarations
-// are shared globals, exactly as before. Load time only runs the initialisers
-// below (literals); nothing here touches the DOM.
+// set deltas, repeat-set values, a set's default weight, next-step text,
+// Epley 1RM, the cooldown picker and the trained-groups query. Classic
+// script: top-level declarations are shared globals, exactly as before. Load
+// time only runs the initialisers below (literals); nothing here touches the
+// DOM.
 //
 // Slice 3b added the STATE TRANSITIONS the page calls (no DOM here):
 //   _resetSessionLog   — every start path (ULF, PPL, custom, HIIT)
@@ -3729,6 +3730,20 @@ function _repeatSetValues(setIdx, sessReps, sessWts, lastSets, plannedW, bw){
   const p = Array.isArray(lastSets) ? lastSets[setIdx] : null;
   if(p && Number(p.r) > 0) return { r: Number(p.r), w: Number(p.w) || 0, src: 'last', from: setIdx };
   return null;
+}
+
+// The weight the rep modal and swipe-to-log start set `setIdx` at — and the
+// weight an open set's chip shows once a set is logged, so the two agree.
+// A logged set keeps its own weight (bodyweight: its added load, even none):
+// editing it must not copy the set before it. An open set carries the latest
+// earlier set logged this session (what Repeat copies): set 3 follows a 95 kg
+// set 2 even when the plan said 92.5. Nothing to carry → the planned weight,
+// passed through as given.
+function _setWeightDefault(setIdx, isDone, sessReps, sessWts, plannedW, bw){
+  const own = Number((sessWts || {})[setIdx]);
+  if(isDone && (own > 0 || (bw && own === 0))) return own;
+  const c = _repeatSetValues(setIdx, sessReps, sessWts, null, plannedW, bw);
+  return c && c.w > 0 ? c.w : plannedW;
 }
 
 // The next-step line shown after a set. info = {nextSetNo, totalSets, w,
@@ -14360,13 +14375,20 @@ function renderBubbles(ex){
   const curOpen=_nextOpenSetIdx(done, ex.sets);
   document.getElementById('setsRow').innerHTML=Array.from({length:ex.sets},(_,i)=>{
     const isDone=done.includes(i), isCur=!isDone&&i===curOpen, lr=reps[i], sw_=sw[i];
+    // Once a set is logged, an open set shows the weight it carries from this
+    // session (what the rep modal, swipe and Repeat use), not last time's
+    // numbers: "last 90×5" beside two sets at 95 kg read as the previous set.
+    const carry=(!isDone&&!timed)?_repeatSetValues(i, reps, sw, null, ex.weight, !!ex.bw):null;
+    const carryW=carry&&carry.w>0?carry.w:0;
+    const carryTxt=carryW?(ex.bw?'+':'')+_fmtKg(carryW)+'kg':'';
     const lt=last&&last.sets[i];
-    const ltTxt=_lastSetLabel(lt, ex.bw||timed, timed);
-    const label='Set '+(i+1)+(isDone?(', done'+(lr?', '+lr+(timed?' seconds':' reps'):'')+(sw_?' at '+sw_+' kg':'')):(isCur?', next':''))+', target '+(ex.reps||'')+(ltTxt?', last time '+ltTxt:'');
+    const ltTxt=carryW?'':_lastSetLabel(lt, ex.bw||timed, timed);
+    const hint=carryW?', '+(ex.bw?'body weight plus ':'')+_fmtKg(carryW)+' kg, same as set '+(carry.from+1):(ltTxt?', last time '+ltTxt:'');
+    const label='Set '+(i+1)+(isDone?(', done'+(lr?', '+lr+(timed?' seconds':' reps'):'')+(sw_?' at '+sw_+' kg':'')):(isCur?', next':''))+', target '+(ex.reps||'')+hint;
     return`<button type="button" class="set-bub ${isDone?'done':''} ${isCur?'cur':''}" data-set-idx="${i}" onclick="openRepInput(${i})" aria-label="${esc(label)}">
       <span class="sn">SET ${i+1}</span>
       <span class="${isDone&&lr?'rv':'sr'}">${isDone&&lr?esc(lr)+(timed?'s':'r'):isDone?'✓':esc(ex.reps)}</span>
-      ${isDone&&sw_?`<span class="set-wt-badge">${esc(sw_)}kg</span>`:(ltTxt?`<span class="lt">last ${esc(ltTxt)}</span>`:'')}
+      ${isDone&&sw_?`<span class="set-wt-badge">${esc(sw_)}kg</span>`:(carryTxt?`<span class="lt">${esc(carryTxt)}</span>`:(ltTxt?`<span class="lt">last ${esc(ltTxt)}</span>`:''))}
     </button>`;
   }).join('');
 }
@@ -14409,8 +14431,9 @@ function quickLogSet(setIdx){
   if(existing!==undefined){ defaultReps=existing; }
   else if(setIdx>0){ const last=(repsLogged[curIdx]||{})[setIdx-1]; defaultReps=last!==undefined?last:hi; }
   else { defaultReps=hi; }
-  // Weight: same fallback as openRepInput
-  const sw=(setWeights[curIdx]||{})[setIdx-1]||(setWeights[curIdx]||{})[setIdx]||ex.weight||0;
+  // Weight: same default as openRepInput (app/session.js)
+  const isDone=(setsDone[curIdx]||[]).includes(setIdx);
+  const sw=_setWeightDefault(setIdx, isDone, repsLogged[curIdx], setWeights[curIdx], ex.weight, !!ex.bw)||0;
   _recordSetValues(curIdx, setIdx, defaultReps, sw);
   // PR check — swipe-to-log used to skip it entirely (Phase 1 fix).
   _checkSetPR(curIdx, sw);
@@ -14766,15 +14789,10 @@ function openRepInput(setIdx){
   // modal element is shared between the two flows.
   document.getElementById('repCustom').style.display='';
   const _rlBtn=document.getElementById('repLogBtn'); if(_rlBtn){ _rlBtn.textContent='Log ✓'; _rlBtn.style.flex=''; }
-  // Per-set weight: use last completed set's weight, fall back to exercise weight
-  let sw;
-  if(setIdx>0){
-    // If this is not the first set, use the weight from the previous set
-    sw=(setWeights[curIdx]||{})[setIdx-1]||(setWeights[curIdx]||{})[setIdx]||ex.weight;
-  }else{
-    // First set uses exercise weight or custom weight
-    sw=(setWeights[curIdx]||{})[setIdx]||ex.weight;
-  }
+  // Per-set weight: a logged set keeps its own (editing it used to copy the
+  // set before it); an open set carries the latest set logged this session —
+  // the weight its chip shows — else the planned weight (app/session.js).
+  const sw=_setWeightDefault(setIdx, isDone, repsLogged[curIdx], setWeights[curIdx], ex.weight, !!ex.bw);
   document.getElementById('setWtVal').textContent=sw;
 
   // Optional RPE chip row — only when the user has enabled effort tracking.
