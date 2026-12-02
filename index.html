@@ -16484,6 +16484,10 @@ function renderSessionExerciseList(){
   }
 
   // ── Regular strength session ──
+  // Rows are collected with a rank and stably sorted: the exercise in
+  // progress sits at the top, untouched/partly-done ones keep plan order,
+  // completed ones sink to the bottom out of the way.
+  const rows = []; // {rank, html}
   let html = '';
   const processedIndices = new Set();
 
@@ -16506,7 +16510,7 @@ function renderSessionExerciseList(){
 
         // Round progress: use min sets across group (reflects the true completed rounds)
         const _ssMinDone = Math.min(...group.exerciseIndices.map(idx => (setsDone[idx]||[]).length));
-        html += `<button type="button" class="sess-row" style="padding:8px 10px;background:${bg};border:${border};border-radius:8px;font-size:11px;cursor:pointer;" onclick="jumpToSuperset(this.dataset.gid)" data-gid="${esc(group.id)}" aria-label="Superset, round ${_ssMinDone} of ${group.sets}${allDone?', done':''}${isActive?', in progress':''}">
+        html = `<button type="button" class="sess-row" style="padding:8px 10px;background:${bg};border:${border};border-radius:8px;font-size:11px;cursor:pointer;" onclick="jumpToSuperset(this.dataset.gid)" data-gid="${esc(group.id)}" aria-label="Superset, round ${_ssMinDone} of ${group.sets}${allDone?', done':''}${isActive?', in progress':''}">
           <span style="display:block;color:${hColor};font-weight:700;margin-bottom:4px;">⚡ Superset${badge} ${allDone ? '<span style="float:right;color:var(--green);">✓ Done</span>' : `<span style="float:right;color:var(--text2);">Round ${_ssMinDone}/${group.sets}</span>`}</span>
           ${group.exerciseIndices.map((idx,pos) => {
             const done = (setsDone[idx]||[]).length;
@@ -16529,6 +16533,7 @@ function renderSessionExerciseList(){
             </span>`;
           }).join('')}
         </button>`;
+        rows.push({rank: isActive ? 0 : allDone ? 2 : 1, html});
       }
     } else {
       processedIndices.add(i);
@@ -16546,14 +16551,22 @@ function renderSessionExerciseList(){
       const setsLbl= isDone   ? `${done} sets ✓` : done > 0 ? `${done}/${total}` : `0/${total}`;
       const opacity= isDone   ? '0.45' : '1';
 
-      html += `<button type="button" class="sess-row" style="padding:8px 10px;background:${bg};border:${border};border-radius:8px;font-size:12px;cursor:pointer;display:flex;align-items:center;justify-content:space-between;opacity:${opacity};" onclick="jumpTo(${i})" aria-label="${esc(ex.name)}, ${done} of ${total} sets${isDone?', done':''}${isActive?', in progress':''}"${isActive?' aria-current="step"':''}>
+      html = `<button type="button" class="sess-row" style="padding:8px 10px;background:${bg};border:${border};border-radius:8px;font-size:12px;cursor:pointer;display:flex;align-items:center;justify-content:space-between;opacity:${opacity};" onclick="jumpTo(${i})" aria-label="${esc(ex.name)}, ${done} of ${total} sets${isDone?', done':''}${isActive?', in progress':''}"${isActive?' aria-current="step"':''}>
         <span style="color:${color};font-weight:${isActive?'700':isDone?'500':'400'};">${icon} ${esc(ex.name)}${badge}</span>
         <span style="font-size:10px;color:${isDone?'var(--green)':'var(--text2)'};">${setsLbl}</span>
       </button>`;
+      rows.push({rank: isActive ? 0 : isDone ? 2 : 1, html});
     }
   });
 
+  html = rows.map((r, k) => ({...r, k}))
+    .sort((a, b) => a.rank - b.rank || a.k - b.k)
+    .map(r => r.html).join('');
+  const _prevActive = listDiv.dataset.activeIdx;
   listDiv.innerHTML = html || '<div style="color:var(--text2);font-size:11px;text-align:center;">All exercises complete ✓</div>';
+  // The list scrolls (max-height); when the active exercise changes, bring
+  // the top (where the in-progress row now lives) back into view.
+  if(_prevActive !== String(curIdx)){ listDiv.scrollTop = 0; listDiv.dataset.activeIdx = String(curIdx); }
 }
 
 // ── FINISH SESSION + OPTIONAL COOLDOWN ──
