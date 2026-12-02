@@ -14835,7 +14835,12 @@ function initCurrCardLongPress(){
 }
 
 function addSett(){const ex=sessExs[curIdx];ex.sets=Math.min(ex.sets+1,10);document.getElementById('setCountLbl').textContent=ex.sets+' sets planned';document.getElementById('currMeta').textContent=ex.sets+' sets · '+ex.reps+(ex._recoveryPick?' · 🌿 recovery pick':ex._rotated?' · 🔄 variation':'')+(ex.note?' · '+ex.note:'');_renderNextSetWeight();renderBubbles(ex);updNextBtn();}
-function removeSett(){const ex=sessExs[curIdx];if(ex.sets<=1)return;ex.sets--;document.getElementById('setCountLbl').textContent=ex.sets+' sets planned';document.getElementById('currMeta').textContent=ex.sets+' sets · '+ex.reps+(ex._recoveryPick?' · 🌿 recovery pick':ex._rotated?' · 🔄 variation':'')+(ex.note?' · '+ex.note:'');_renderNextSetWeight();renderBubbles(ex);updNextBtn();}
+function removeSett(){const ex=sessExs[curIdx];if(ex.sets<=1)return;ex.sets--;document.getElementById('setCountLbl').textContent=ex.sets+' sets planned';document.getElementById('currMeta').textContent=ex.sets+' sets · '+ex.reps+(ex._recoveryPick?' · 🌿 recovery pick':ex._rotated?' · 🔄 variation':'')+(ex.note?' · '+ex.note:'');_renderNextSetWeight();renderBubbles(ex);updNextBtn();
+  // Dropping the last planned set can finish the exercise (3 of 4 logged → 3
+  // planned): treat that exactly like logging the final set — "exercise
+  // complete" prompt, then on to the next one. Supersets finish per round.
+  const done=(setsDone[curIdx]||[]).length;
+  if(done>0&&done===ex.sets&&!supersets[curIdx]){renderQueue();setTimeout(()=>showCelebrate(),300);}}
 
 // ── REP INPUT (with set weight edit + correction of past sets) ──
 function openRepInput(setIdx){
