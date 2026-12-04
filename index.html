@@ -438,6 +438,51 @@ button.chip { font-family:inherit; }
 .sess-more-body { margin-top:12px; padding-top:12px; border-top:0.5px solid var(--border); }
 .sess-more-body[hidden] { display:none !important; }
 .more-lbl { font-size:11px; color:var(--text2); font-weight:700; text-transform:uppercase; letter-spacing:1px; margin-bottom:6px; }
+/* Workout screen v2: weight + reps side by side, quick actions, session menu */
+#wgtAdjWrap { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-bottom:12px; }
+#wgtAdjWrap .entry-cell { background:var(--surface2); border-radius:14px; padding:8px 4px 4px; min-width:0; }
+#wgtAdjWrap .entry-lbl { font-size:11px; font-weight:700; color:var(--text2); text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding:0 6px; margin:0; }
+#wgtAdjWrap .wadj { width:100%; padding:0; background:transparent; }
+#wgtAdjWrap .wadj-btn { width:44px; flex-shrink:0; }
+#wgtAdjWrap .wadj-val { flex:1; min-width:0; font-size:24px; white-space:nowrap; }
+#wgtAdjWrap .wadj-val.long { font-size:17px; }
+#wgtAdjWrap .entry-cell[hidden] { display:none; }
+#wgtAdjWrap.one-col { grid-template-columns:minmax(0,1fr); }
+.sess-quick { display:flex; gap:8px; margin-top:4px; }
+.sq-btn { flex:1; min-width:0; min-height:56px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; background:var(--surface2); border:0.5px solid var(--border); border-radius:12px; font-family:inherit; font-size:12px; font-weight:700; color:var(--text); cursor:pointer; padding:6px 4px; }
+.sq-btn svg { width:19px; height:19px; flex-shrink:0; }
+.sq-btn:active { transform:scale(0.96); transition: transform 80ms var(--ease-snap); }
+.sq-btn.sq-ss { color:var(--purple); background:rgba(157,123,255,0.12); border-color:rgba(157,123,255,0.45); }
+.sq-btn.has-note { color:var(--orange, #ff8c42); border-color:rgba(255,160,0,0.45); }
+.sq-btn[aria-expanded="true"] { border-color:var(--accent); color:var(--accent); }
+.sess-menu-btn { width:44px; height:36px; flex-shrink:0; display:none; align-items:center; justify-content:center; background:var(--surface); border:0.5px solid var(--border); border-radius:18px; color:var(--text); font-family:inherit; font-size:20px; font-weight:900; line-height:1; cursor:pointer; margin-left:6px; padding:0 0 6px; }
+#s-active.sess-strength .sess-menu-btn { display:flex; }
+.sess-menu { position:absolute; right:12px; top:calc(100% + 4px); z-index:60; width:250px; background:var(--surface2); border:0.5px solid rgba(255,255,255,0.14); border-radius:16px; padding:6px; box-shadow:var(--shadow-lg); display:flex; flex-direction:column; }
+.sess-menu[hidden] { display:none; }
+.sess-menu button { min-height:48px; text-align:left; padding:0 14px; background:none; border:none; border-radius:10px; color:var(--text); font-family:inherit; font-size:15px; font-weight:600; cursor:pointer; }
+.sess-menu button:active { background:var(--surface3); }
+.sess-menu .sm-finish { color:var(--green); font-weight:800; }
+.sess-menu .sm-cancel { color:var(--red); border-top:0.5px solid var(--border); border-radius:0 0 10px 10px; }
+/* Strength sessions: Finish / Cancel live in the menu; Finish returns once every exercise is done. */
+#s-active.sess-strength #mainCancelBtn { display:none !important; }
+#s-active.sess-strength:not(.sess-all-done) #mainFinishBtn { display:none !important; }
+.rest-adj { background:var(--surface3); border:none; color:var(--text); border-radius:8px; padding:6px 0; width:44px; font-family:inherit; font-size:12px; font-weight:700; cursor:pointer; flex-shrink:0; }
+.ss-round-row { display:flex; align-items:center; gap:8px; padding:5px 0; font-size:12px; color:var(--text); }
+.ss-round-row .ss-letter { width:22px; height:22px; border-radius:7px; background:var(--surface3); color:var(--text); font-size:11px; font-weight:800; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+.ss-round-row.now { font-weight:800; }
+.ss-round-row.now .ss-letter { background:var(--purple); color:#000; }
+.ss-round-row.done .ss-letter { background:var(--green); color:#000; }
+.ss-round-row .ss-name { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.ss-round-row .ss-state { font-size:11px; font-weight:700; color:var(--text2); flex-shrink:0; }
+.ss-round-row.done .ss-state { color:var(--green); }
+.ss-round-row.now .ss-state { color:var(--purple); }
+.ss-pick { width:100%; text-align:left; padding:10px 12px; min-height:52px; background:var(--surface); border:0.5px solid var(--border); border-radius:10px; cursor:pointer; display:flex; align-items:center; gap:10px; font-family:inherit; color:var(--text); }
+.ss-pick .ss-pick-main { flex:1; min-width:0; }
+.ss-pick .ss-pick-name { font-weight:700; font-size:13px; }
+.ss-pick .ss-pick-sub { font-size:11px; color:var(--text2); margin-top:2px; }
+.ss-ov { font-size:10px; font-weight:800; text-transform:uppercase; letter-spacing:0.5px; flex-shrink:0; }
+.ss-ov.none { color:var(--green); } .ss-ov.some { color:var(--orange, #ff8c42); } .ss-ov.same { color:var(--red); }
+.ss-group-lbl { font-size:10px; font-weight:800; text-transform:uppercase; letter-spacing:1px; margin:8px 0 2px; }
 .more-btn { min-height:44px; background:transparent; border:0.5px solid var(--border); border-radius:10px; padding:8px 14px; font-family:inherit; font-size:12px; font-weight:700; color:var(--text2); cursor:pointer; }
 button.dp-chip { font-family:inherit; }
 button.rep-btn { font-family:inherit; color:var(--text); width:100%; }
@@ -746,6 +791,12 @@ details.pf-sec:not([open]){gap:0;}
             <span style="color:var(--accent);font-weight:700;font-size:11px;margin-left:auto;margin-right:6px;flex-shrink:0;" id="progPct">0%</span>
           </div>
           <div class="timer-pill" id="sessTimer">0:00</div>
+          <button type="button" id="sessMenuBtn" class="sess-menu-btn" aria-expanded="false" aria-controls="sessMenu" aria-label="Session menu: finish, add exercise, cancel" onclick="toggleSessMenu()"><span aria-hidden="true">…</span></button>
+        </div>
+        <div id="sessMenu" class="sess-menu" hidden>
+          <button type="button" class="sm-finish" onclick="sessMenuDo('finish')">Finish &amp; save session</button>
+          <button type="button" onclick="sessMenuDo('add')">Add exercise</button>
+          <button type="button" class="sm-cancel" onclick="sessMenuDo('cancel')">Cancel &amp; discard session</button>
         </div>
         <!-- Scroll-driven exercise name reveal.
              Positioned absolutely (out of flow) so toggling its visibility
@@ -792,8 +843,11 @@ details.pf-sec:not([open]){gap:0;}
         <div id="exNoteDisplay" style="display:none;margin:0 0 12px;padding:10px 12px;background:rgba(255,160,0,0.08);border:0.5px solid rgba(255,160,0,0.25);border-radius:10px;font-size:12px;color:var(--text);"></div>
         <!-- Superset info (shown when in a superset) -->
         <div id="supersetInfo" style="display:none;margin-bottom:10px;padding:8px;background:rgba(157,123,255,0.1);border-radius:8px;border:0.5px solid rgba(157,123,255,0.3);">
-          <div style="font-size:10px;color:var(--text2);font-weight:700;text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;">Superset Exercises:</div>
-          <div id="supersetExList" style="display:flex;flex-direction:column;gap:4px;"></div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <div id="supersetRoundLbl" style="flex:1;font-size:11px;color:var(--purple);font-weight:800;text-transform:uppercase;letter-spacing:1px;">Superset</div>
+            <button type="button" onclick="unlinkSuperset()" style="background:transparent;border:none;color:var(--text2);font-family:inherit;font-size:12px;font-weight:700;cursor:pointer;padding:0 4px;">Unlink</button>
+          </div>
+          <div id="supersetExList" style="display:flex;flex-direction:column;"></div>
         </div>
         <!-- Timed exercise countdown (shown for interval exercises) -->
         <div id="timedSetWrap" style="display:none;margin-bottom:12px;">
@@ -807,20 +861,41 @@ details.pf-sec:not([open]){gap:0;}
           </div>
         </div>
         <!-- Cable power mode toggle removed -->
-        <div id="wgtAdjWrap" style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
-          <div class="wadj" style="margin-bottom:0;">
-            <button class="wadj-btn" id="wAdjMinus" onclick="adjW(-1)" aria-label="Decrease weight">−</button>
-            <div class="wadj-val" id="currWt">80</div>
-            <div class="wadj-unit" id="currWtUnit">kg</div>
-            <button class="wadj-btn" id="wAdjPlus" onclick="adjW(1)" aria-label="Increase weight">+</button>
+        <div id="wgtAdjWrap">
+          <div class="entry-cell">
+            <div class="entry-lbl wadj-unit" id="currWtUnit">kg</div>
+            <div class="wadj">
+              <button class="wadj-btn" id="wAdjMinus" onclick="adjW(-1)" aria-label="Decrease weight">−</button>
+              <div class="wadj-val" id="currWt">80</div>
+              <button class="wadj-btn" id="wAdjPlus" onclick="adjW(1)" aria-label="Increase weight">+</button>
+            </div>
+          </div>
+          <div class="entry-cell" id="repAdjCell">
+            <div class="entry-lbl" id="currRepsLbl">reps</div>
+            <div class="wadj">
+              <button class="wadj-btn" id="rAdjMinus" onclick="adjR(-1)" aria-label="Decrease reps">−</button>
+              <div class="wadj-val" id="currReps">8</div>
+              <button class="wadj-btn" id="rAdjPlus" onclick="adjR(1)" aria-label="Increase reps">+</button>
+            </div>
           </div>
         </div>
         <!-- Weight suggestion banner (first-time hint before set 1 only; mid-session feedback lives in #setFeedback) -->
         <div id="wtSuggest" class="wt-suggest" style="display:none;"></div>
+        <!-- Set controls: planned set count, right above the chips -->
+        <div class="set-controls">
+          <div class="sc-label" id="setCountLbl">4 sets planned</div>
+          <button class="sc-btn" onclick="removeSett()" aria-label="Remove a set">−</button>
+          <button class="sc-btn" onclick="addSett()" aria-label="Add a set">+</button>
+        </div>
         <div class="sets-row" id="warmupRow" style="display:none;margin-bottom:8px;"></div>
         <div class="sets-row" id="setsRow" role="group" aria-label="Sets"></div>
-        <!-- Progressive disclosure: everything that isn't "log the next set" lives behind More. -->
-        <button type="button" id="sessMoreBtn" class="sess-more-btn" aria-expanded="false" aria-controls="sessMoreBody" onclick="toggleSessMore()"><span>More options</span><span class="sess-more-sub" id="sessMoreSub">Plates, warm-up, swap, rest</span><span class="chev" aria-hidden="true">▾</span></button>
+        <!-- Quick actions: the things used mid-exercise are one tap away; the rest sits behind More. -->
+        <div class="sess-quick" id="sessQuick">
+          <button type="button" id="supersetPickerBtn" class="sq-btn sq-ss" onclick="openSupersetPicker()"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"></path><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"></path></svg><span>Superset</span></button>
+          <button type="button" id="sessSwapBtn" class="sq-btn" onclick="openSwap(curIdx)"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h14l-3-3M20 16H6l3 3"></path></svg><span>Swap</span></button>
+          <button type="button" id="exNoteBtn" class="sq-btn" onclick="openExerciseNote()"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"></path></svg><span id="exNoteBtnLbl">Note</span></button>
+          <button type="button" id="sessMoreBtn" class="sq-btn" aria-expanded="false" aria-controls="sessMoreBody" onclick="toggleSessMore()"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 12h3M11 12h9M4 17h12"></path><circle cx="16" cy="7" r="2"></circle><circle cx="9" cy="12" r="2"></circle><circle cx="18" cy="17" r="2"></circle></svg><span>More</span></button>
+        </div>
         <div id="sessMoreBody" class="sess-more-body" hidden>
           <!-- Equipment toggle (shown for ambiguous exercises) -->
           <div id="equipToggle" style="display:none;margin-bottom:12px;">
@@ -842,21 +917,9 @@ details.pf-sec:not([open]){gap:0;}
             <div class="more-lbl" id="restLenLbl">Rest between sets</div>
             <div id="restLenChips" style="display:flex;gap:6px;flex-wrap:wrap;" role="group" aria-labelledby="restLenLbl"></div>
           </div>
-          <!-- Set controls -->
-          <div class="set-controls">
-            <button class="sc-btn" onclick="removeSett()" aria-label="Remove a set">−</button>
-            <div class="sc-label" id="setCountLbl">4 sets planned</div>
-            <button class="sc-btn" onclick="addSett()" aria-label="Add a set">+</button>
-          </div>
           <!-- Warm-up toggle (guided warm-up stays in the #warmupBanner above the card) -->
           <div style="margin-bottom:8px;display:flex;gap:6px;flex-wrap:wrap;">
             <button onclick="toggleWarmup()" id="warmupBtn" class="more-btn">+ Warm-up sets</button>
-            <!-- Superset link button -->
-            <button id="supersetPickerBtn" onclick="openSupersetPicker()" class="more-btn" style="color:var(--purple);border-color:rgba(157,123,255,0.4);">⚡ Link as superset</button>
-          </div>
-          <div style="display:flex;gap:8px;margin-bottom:8px;">
-            <button class="more-btn" onclick="openSwap(curIdx)" style="flex:1;">⇄ Swap exercise</button>
-            <button class="more-btn" onclick="openExerciseNote()" id="exNoteBtn" style="flex:1;">✏️ Note</button>
           </div>
           <!-- Session exercise management -->
           <div id="sessEditRow" style="display:none;flex-direction:row;gap:8px;margin-bottom:4px;">
@@ -871,8 +934,10 @@ details.pf-sec:not([open]){gap:0;}
         <div id="setFeedback" class="set-feedback" role="status" aria-live="polite" aria-atomic="true" style="display:none;"></div>
         <div class="rest-bar-wrap" id="restWrap">
           <div><div style="font-size:10px;color:var(--text2);font-weight:700;text-transform:uppercase;letter-spacing:1px;" id="restLabel">Rest</div><div class="rest-num" id="restNum" aria-hidden="true">90</div></div>
-          <div style="flex:1;"><div class="rest-track"><div class="rest-fill" id="restFill" style="width:100%;"></div></div><div style="font-size:11px;color:var(--text2);margin-top:4px;">← Swipe to skip →</div></div>
-          <button onclick="skipRest()" style="background:var(--surface3);border:none;color:var(--text2);border-radius:8px;padding:6px 12px;font-size:12px;cursor:pointer;">Skip rest</button>
+          <div style="flex:1;"><div class="rest-track"><div class="rest-fill" id="restFill" style="width:100%;"></div></div><div style="font-size:11px;color:var(--text2);margin-top:4px;">Swipe to skip</div></div>
+          <button type="button" class="rest-adj" onclick="adjRest(-15)" aria-label="15 seconds less rest">−15</button>
+          <button type="button" class="rest-adj" onclick="adjRest(15)" aria-label="15 seconds more rest">+15</button>
+          <button onclick="skipRest()" style="background:var(--surface3);border:none;color:var(--text);border-radius:8px;padding:6px 10px;font-size:12px;font-weight:700;cursor:pointer;flex-shrink:0;">Skip</button>
         </div>
         <div class="act-row">
           <button type="button" class="btn-repeat" id="repeatSetBtn" onclick="repeatPrevSet()" style="display:none;"></button>
@@ -2277,7 +2342,7 @@ details.pf-sec:not([open]){gap:0;}
   <div class="modal">
     <div class="modal-handle"></div>
     <div id="supersetTitle" style="font-size:19px;font-weight:800;margin-bottom:4px;">Create Superset</div>
-    <div style="font-size:13px;color:var(--text2);margin-bottom:16px;">Select 2+ exercises. Order shown below.</div>
+    <div style="font-size:13px;color:var(--text2);margin-bottom:16px;">Pairings that work a different muscle come first, so neither lift costs the other reps.</div>
     
     <!-- Selected exercises in order -->
     <div id="supersetSelected" style="margin-bottom:20px;padding:12px;background:var(--surface2);border-radius:10px;border:0.5px solid var(--border);min-height:60px;">
@@ -2289,11 +2354,12 @@ details.pf-sec:not([open]){gap:0;}
     <div style="margin-bottom:16px;">
       <div style="font-size:11px;font-weight:700;color:var(--text2);text-transform:uppercase;margin-bottom:8px;letter-spacing:1px;">Add Exercises</div>
       <div id="supersetList" style="max-height:35vh;overflow-y:auto;display:flex;flex-direction:column;gap:6px;"></div>
+      <button type="button" onclick="supersetAddNew()" style="width:100%;margin-top:8px;min-height:44px;background:transparent;border:1px dashed var(--border);border-radius:10px;color:var(--text);font-family:inherit;font-size:13px;font-weight:700;cursor:pointer;">+ Something not in today's session</button>
     </div>
 
     <!-- Set count selector -->
     <div style="margin-bottom:16px;padding:12px;background:var(--surface2);border-radius:10px;border:0.5px solid var(--border);">
-      <div style="font-size:12px;font-weight:700;color:var(--text2);margin-bottom:8px;">Sets per Exercise</div>
+      <div style="font-size:12px;font-weight:700;color:var(--text2);margin-bottom:8px;">Rounds (sets of each exercise)</div>
       <div style="display:flex;gap:8px;align-items:center;">
         <button onclick="supersetBuilder.sets=Math.max(1,supersetBuilder.sets-1);renderSupersetBuilder()" style="width:40px;height:40px;background:var(--surface);border:0.5px solid var(--border);border-radius:8px;font-size:18px;cursor:pointer;font-weight:700;">−</button>
         <div style="flex:1;text-align:center;font-size:24px;font-weight:800;color:var(--accent);" id="supersetSetCount">3</div>
@@ -11569,6 +11635,7 @@ function updateSessUI(){
   }
 
   renderBubbles(ex); renderQueue(); updNextBtn(); _renderSetFeedback(); renderRestLenPicker();
+  _sessChromeSync(); _sessMenuSet(false);
   // Core circuit override
   if (isCoreCircuit(ex)) renderCoreCircuit(ex);
   // Timed exercise override — only show after session has started
@@ -11587,7 +11654,7 @@ function updateSessUI(){
     }
   } else {
     if(timedWrap) timedWrap.style.display='none';
-    if(wgtWrap) wgtWrap.style.display='flex';
+    if(wgtWrap) wgtWrap.style.display='';
   }
   renderMiniPlateViz();
   const plateBtn = document.getElementById('plateCalcTrigger');
@@ -11601,9 +11668,12 @@ function updateSessUI(){
     if(group && supersetInfoDiv){
       supersetInfoDiv.style.display = 'block';
       const exList = document.getElementById('supersetExList');
+      const _ssRoundNo = Math.min(group.completedRounds + 1, group.sets);
+      const _ssLbl = document.getElementById('supersetRoundLbl');
+      if(_ssLbl) _ssLbl.textContent = 'Superset · round ' + _ssRoundNo + ' of ' + group.sets;
       exList.innerHTML = group.exerciseIndices.map((idx, pos) => {
-        const isCurrentEx = idx === curIdx ? '▶ ' : '   ';
-        return `<div style="font-size:11px;color:var(--text);padding:4px 0;${idx === curIdx ? 'color:var(--accent);font-weight:700;' : ''}">${isCurrentEx}${pos + 1}. ${esc(sessExs[idx].name)}</div>`;
+        const st = _ssMemberState(group, idx, curIdx, setsDone, repsLogged, setWeights);
+        return `<div class="ss-round-row ${esc(st.cls)}"><span class="ss-letter" aria-hidden="true">${esc(String.fromCharCode(65 + pos))}</span><span class="ss-name">${esc(sessExs[idx].name)}</span><span class="ss-state">${esc(st.text)}</span></div>`;
       }).join('');
     }
   } else if(supersetInfoDiv){
@@ -11629,7 +11699,8 @@ function updateSessUI(){
     if(supersetBtn) supersetBtn.style.display = 'none';
     if(sessEditRow) sessEditRow.style.display = 'none';
   } else {
-    if(supersetBtn) supersetBtn.style.display = 'block';
+    // Already linked: the superset card above has Unlink, so the quick action steps aside.
+    if(supersetBtn) supersetBtn.style.display = ssId ? 'none' : '';
     if(sessEditRow) sessEditRow.style.display = 'flex';
   }
 
@@ -13980,8 +14051,180 @@ function updNextBtn(){
     return;
   }
   if(done>=ex.sets){nb.textContent='Next exercise →';nb.style.background='var(--accent2)';}
-  else{nb.textContent='Log set ✓';nb.style.background='var(--accent)';}
+  else{nb.textContent=(typeof _logBtnLabel==='function'?_logBtnLabel():'')||'Log set ✓';nb.style.background='var(--accent)';}
   _updRepeatBtn();
+  if(typeof _renderRepsStepper==='function') _renderRepsStepper();
+}
+
+// ── Workout screen v2: reps on screen, one-tap log ─────────────────────────
+// One-tap logging applies to plain weight × reps sets. With effort tracking
+// on, the set sheet still opens (it asks for RPE), prefilled from the steppers.
+function _oneTapActive(ex){
+  if(!ex || hiitState || isCoreCircuit(ex) || isTimedExercise(ex) || ex.duration) return false;
+  if(typeof userPreferences !== 'undefined' && userPreferences && userPreferences.trackRPE && !ex.bw) return false;
+  return true;
+}
+// Reps the next open set of exercise i will log: the stepper's value if it
+// was changed, else what Repeat would copy (the last set this session, else
+// the same set last time), else the top of the rep range.
+function _nextSetReps(i){
+  const ex = sessExs[i];
+  if(!ex) return null;
+  const open = _nextOpenSetIdx(setsDone[i], ex.sets);
+  if(open < 0) return null;
+  if(typeof ex._nextReps === 'number' && ex._nextReps > 0) return ex._nextReps;
+  const last = _currLastSets(ex);
+  const v = _repeatSetValues(open, repsLogged[i], setWeights[i], last ? last.sets : null, ex.weight, !!ex.bw);
+  if(v && Number(v.r) > 0) return Number(v.r);
+  const parts = String(ex.reps || '').split('–');
+  const lo = parseInt(parts[0]) || 5;
+  return parseInt(parts[1]) || lo || 12;
+}
+// Weight the next open set of exercise i will log (same source as the rep sheet).
+function _nextSetLogWeight(i){
+  const ex = sessExs[i];
+  if(!ex) return 0;
+  const open = _nextOpenSetIdx(setsDone[i], ex.sets);
+  if(open < 0) return 0;
+  return Number(_setWeightDefault(open, false, repsLogged[i], setWeights[i], ex.weight, !!ex.bw, ex._nextSetW)) || 0;
+}
+function _logBtnLabel(){
+  const ex = sessExs[curIdx];
+  if(!ex || !_oneTapActive(ex)) return '';
+  const open = _nextOpenSetIdx(setsDone[curIdx], ex.sets), r = _nextSetReps(curIdx);
+  if(open < 0 || !(r > 0)) return '';
+  const w = _nextSetLogWeight(curIdx);
+  const what = w > 0 ? (ex.bw ? 'BW +' : '') + _fmtKg(w) + ' kg × ' + r : r + ' reps';
+  return 'Log set ' + (open + 1) + ' · ' + what;
+}
+function _renderRepsStepper(){
+  const cell = document.getElementById('repAdjCell'), wrap = document.getElementById('wgtAdjWrap');
+  const ex = sessExs[curIdx];
+  if(!cell || !ex) return;
+  const plain = !hiitState && !isCoreCircuit(ex) && !isTimedExercise(ex) && !ex.duration;
+  cell.hidden = !plain;
+  if(wrap && wrap.classList) wrap.classList.toggle('one-col', !plain);
+  const wtEl = document.getElementById('currWt');
+  if(wtEl && wtEl.classList) wtEl.classList.toggle('long', String(wtEl.textContent || '').length > 5);
+  if(!plain) return;
+  const r = _nextSetReps(curIdx), locked = r === null;
+  const last = (repsLogged[curIdx] || {})[(setsDone[curIdx] || []).length - 1];
+  document.getElementById('currReps').textContent = locked ? (last || '–') : r;
+  document.getElementById('currRepsLbl').textContent = 'reps · target ' + (ex.reps || '');
+  ['rAdjMinus','rAdjPlus'].forEach(id => { const b = document.getElementById(id); if(!b) return;
+    b.disabled = locked; b.style.opacity = locked ? '0.3' : ''; b.style.cursor = locked ? 'not-allowed' : 'pointer'; });
+}
+function adjR(d){
+  const ex = sessExs[curIdx];
+  const cur = _nextSetReps(curIdx);
+  if(!ex || cur === null) return;
+  ex._nextReps = Math.max(1, Math.min(100, cur + d));
+  updNextBtn();
+}
+// Log the next open set straight from the on-screen weight + reps.
+function _oneTapLog(setIdx){
+  const ex = sessExs[curIdx];
+  if(!_oneTapActive(ex)) return false;
+  const reps = _nextSetReps(curIdx);
+  if(!(reps > 0)) return false;
+  const sw = _nextSetLogWeight(curIdx) || ex.weight || 0;
+  _recordSetValues(curIdx, setIdx, reps, sw);
+  _checkSetPR(curIdx, (setWeights[curIdx] || {})[setIdx]);
+  const restIsRunning = (restSec > 0) || (typeof restStartTime !== 'undefined' && restStartTime !== null);
+  if(restIsRunning) stopRest();
+  window._restStoppedManually = false;
+  markSet(setIdx);
+  return true;
+}
+
+// ── Workout screen v2: session menu (Finish / Add / Cancel) ────────────────
+function _sessMenuSet(open){
+  const btn = document.getElementById('sessMenuBtn'), menu = document.getElementById('sessMenu');
+  if(!btn || !menu) return;
+  if(!open && menu.contains && menu.contains(document.activeElement)) btn.focus();
+  menu.hidden = !open;
+  btn.setAttribute('aria-expanded', String(!!open));
+}
+function toggleSessMenu(){
+  const menu = document.getElementById('sessMenu');
+  if(!menu) return;
+  _sessMenuSet(menu.hidden);
+  if(!window._sessMenuOutside){
+    window._sessMenuOutside = true;
+    document.addEventListener('click', function(e){
+      const m = document.getElementById('sessMenu');
+      if(!m || m.hidden) return;
+      if(e.target.closest && e.target.closest('#sessMenu, #sessMenuBtn')) return;
+      _sessMenuSet(false);
+    });
+    document.addEventListener('keydown', function(e){ if(e.key === 'Escape') _sessMenuSet(false); });
+  }
+}
+function sessMenuDo(what){
+  _sessMenuSet(false);
+  if(what === 'finish') confirmFinishSession();
+  else if(what === 'add') sessAddExercise();
+  else if(what === 'cancel') cancelSession();
+}
+// Strength sessions keep Finish / Cancel in the menu; the big Finish button
+// comes back once every exercise is done. HIIT formats keep their own buttons.
+function _sessChromeSync(){
+  const root = document.getElementById('s-active');
+  if(!root || !root.classList) return;
+  const strength = !hiitState && !HIIT.some(h => h.name === sessDay);
+  const allDone = strength && sessExs.length > 0 && sessExs.every((e, i) => (setsDone[i] || []).length >= (e.duration ? 1 : (e.sets || 1)));
+  root.classList.toggle('sess-strength', strength);
+  root.classList.toggle('sess-all-done', allDone);
+}
+
+// ── Workout screen v2: rest −15 / +15 ──────────────────────────────────────
+function adjRest(d){
+  if(!restStartTime) return;
+  const elapsed = Math.floor((Date.now() - restStartTime) / 1000);
+  const left = restTotalSecs - elapsed + d;
+  if(left <= 0){ skipRest(); return; }
+  restTotalSecs = elapsed + left;
+  clearTimeout(restInterval); restInterval = null;
+  updateRestTimer();
+}
+
+// ── Workout screen v2: superset pairing by muscle overlap ──────────────────
+// 'same' = same main muscle, 'some' = a shared working muscle, 'none' = no
+// shared muscle, 'unknown' = one of them has no muscle data.
+function _ssOverlap(a, b){
+  if(!a || !b || !a.length || !b.length) return 'unknown';
+  if(a[0] === b[0]) return 'same';
+  return a.some(m => b.indexOf(m) !== -1) ? 'some' : 'none';
+}
+// Worst overlap between a candidate and every exercise already picked.
+function _ssOverlapWith(candMuscles, pickedMusclesList){
+  const rank = { none:0, unknown:1, some:2, same:3 };
+  let worst = 'none';
+  (pickedMusclesList || []).forEach(pm => { const o = _ssOverlap(candMuscles, pm); if(rank[o] > rank[worst]) worst = o; });
+  return (pickedMusclesList && pickedMusclesList.length) ? worst : 'unknown';
+}
+function _ssMuscleLabel(m){ return m ? (m.charAt(0).toUpperCase() + m.slice(1)).replace(/_/g, ' ') : ''; }
+// One member's line in the superset card: done this round / now / up next.
+function _ssMemberState(group, idx, cur, done, reps, wts){
+  const round = group.completedRounds;
+  const n = (done[idx] || []).length;
+  if(n > round){
+    const r = (reps[idx] || {})[round], w = Number((wts[idx] || {})[round]) || 0;
+    return { cls:'done', text: r ? ((w > 0 ? _fmtKg(w) + ' × ' : '') + r + ' · done') : 'Done' };
+  }
+  return idx === cur ? { cls:'now', text:'Now' } : { cls:'', text:'Up next' };
+}
+function unlinkSuperset(){
+  const ssId = supersets[curIdx];
+  if(!ssId) return;
+  supersetGroups = supersetGroups.filter(g => g.id !== ssId);
+  Object.keys(supersets).forEach(k => { if(supersets[k] === ssId) delete supersets[k]; });
+  showToast('Superset unlinked — sets logged so far are kept');
+  updateSessUI();
+}
+function supersetAddNew(){
+  cancelSuperset();
+  sessAddExercise();
 }
 
 // ── Phase 1: Repeat previous set ───────────────────────────────────────────
@@ -14010,7 +14253,7 @@ function _updRepeatBtn(){
   b.innerHTML = `↻ Repeat<small>${esc(what)}</small>`;
   b.setAttribute('aria-label', 'Repeat: log set ' + (v.setIdx + 1) + ' as ' + what + ' (' + src.toLowerCase() + ')');
   b.title = src;
-  b.style.display = '';
+  b.style.display = (typeof _oneTapActive === 'function' && _oneTapActive(ex)) ? 'none' : '';
 }
 
 function repeatPrevSet(){
@@ -14872,6 +15115,8 @@ function openRepInput(setIdx){
   let defaultReps;
   if(existing !== undefined){
     defaultReps = existing;
+  } else if(typeof ex._nextReps === 'number' && setIdx === _nextOpenSetIdx(setsDone[curIdx], ex.sets)){
+    defaultReps = ex._nextReps;   // chosen on the workout screen's reps stepper
   } else if(setIdx > 0){
     const lastLogged = (repsLogged[curIdx]||{})[setIdx-1];
     defaultReps = lastLogged !== undefined ? lastLogged : hi;
@@ -14965,7 +15210,7 @@ function markSet(i){
     const ex = sessExs[curIdx];
     // A weight chosen with − / + was for this set; the next one carries the
     // set just logged (app/session.js _setWeightDefault).
-    if(ex) delete ex._nextSetW;
+    if(ex){ delete ex._nextSetW; delete ex._nextReps; }
     const reps = (repsLogged[curIdx] || {})[i];
     const weight = (setWeights[curIdx] || {})[i] || ex?.weight || 0;
     bus.emit('set:logged', { exerciseIdx: curIdx, exerciseName: ex?.name, setIdx: i, weight, reps });
@@ -15100,7 +15345,7 @@ function advance(){
     return;
   }
   
-  if(done<ex.sets){openRepInput(done);return;}
+  if(done<ex.sets){ if(!_oneTapLog(done)) openRepInput(done); return; }
   stopRest();
   window._restStoppedManually = false; // navigation stop — don't suppress rest on the next exercise
   dismissCelebrate();
@@ -15210,6 +15455,7 @@ function adjW(d){
   if(next!==null){
     ex._nextSetW=ex.weight;   // used by the next set logged, then cleared (markSet)
     _refreshNextSetWeight();
+    updNextBtn();
     return;
   }
   if(ex.bw){
@@ -15220,6 +15466,7 @@ function adjW(d){
   }
   showWeightSuggestion(ex);
   renderMiniPlateViz();
+  updNextBtn();
 }
 
 // ── HIIT/TABATA SYSTEM GLOBALS ──
@@ -16161,9 +16408,10 @@ function celebrateNext(){
 
 function openSupersetPicker(){
   // Start with current exercise selected
+  // Rounds default to this exercise's planned sets (sets already logged count as finished rounds).
   supersetBuilder = {
     exercises: [curIdx],
-    sets: 3
+    sets: Math.max(1, Number(sessExs[curIdx] && sessExs[curIdx].sets) || 3)
   };
   renderSupersetBuilder();
   document.getElementById('supersetMod').classList.add('open');
@@ -16207,12 +16455,27 @@ function renderSupersetBuilder(){
   
   // Available exercises
   if(available.length > 0){
-    html += available.map(item => `
-      <div onclick="addToSuperset(${item.idx})" style="padding:10px 12px;background:var(--surface);border:0.5px solid var(--border);border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;transition:all 0.2s;">
-        <span style="font-weight:700;font-size:13px;">${item.idx + 1}. ${esc(item.ex.name)}</span>
-        <span style="font-size:18px;color:var(--accent);">+</span>
-      </div>
-    `).join('');
+    // Rank by muscle overlap with what is already picked: different muscle first.
+    const pickedM = supersetBuilder.exercises.map(i => resolveExerciseMuscles(sessExs[i].name));
+    const order = { none:0, unknown:1, some:2, same:3 };
+    const ovText = { none:'No overlap', some:'Some overlap', same:'Same muscle', unknown:'' };
+    const grpText = { none:'Best · different muscle', unknown:'Other exercises', some:'Will cost you reps', same:'Will cost you reps' };
+    const ranked = available.map(item => {
+      const m = resolveExerciseMuscles(item.ex.name);
+      return Object.assign({ m, ov: _ssOverlapWith(m, pickedM) }, item);
+    }).sort((a, b) => (order[a.ov] - order[b.ov]) || (a.idx - b.idx));
+    let lastGrp = '';
+    html += ranked.map(item => {
+      const grp = grpText[item.ov];
+      const head = grp !== lastGrp ? `<div class="ss-group-lbl" style="color:${item.ov === 'none' ? 'var(--green)' : item.ov === 'unknown' ? 'var(--text2)' : 'var(--orange, #ff8c42)'};">${esc(grp)}</div>` : '';
+      lastGrp = grp;
+      const sub = [_ssMuscleLabel(item.m[0]), item.ex.sets + ' × ' + (item.ex.reps || '')].filter(Boolean).join(' · ');
+      return head + `<button type="button" class="ss-pick" onclick="addToSuperset(${item.idx})">
+        <span class="ss-pick-main"><span class="ss-pick-name">${esc(item.ex.name)}</span><span class="ss-pick-sub" style="display:block;">${esc(sub)}</span></span>
+        ${ovText[item.ov] ? `<span class="ss-ov ${esc(item.ov)}">${esc(ovText[item.ov])}</span>` : ''}
+        <span aria-hidden="true" style="font-size:18px;color:var(--accent);">+</span>
+      </button>`;
+    }).join('');
   }
   
   // Completed exercises section
@@ -16241,7 +16504,7 @@ function renderSupersetBuilder(){
   btn.disabled = supersetBuilder.exercises.length < 2;
   btn.textContent = supersetBuilder.exercises.length < 2
     ? 'Create Superset (select 2+)'
-    : `Create Superset (${supersetBuilder.exercises.length} exercises × ${supersetBuilder.sets} sets)`;
+    : `Start superset (${supersetBuilder.exercises.length} exercises × ${supersetBuilder.sets} rounds)`;
 }
 
 function addToSuperset(idx){
@@ -16282,6 +16545,11 @@ function confirmSuperset(){
     // console.log('[SUPERSET]   Updated', sessExs[idx].name, 'to', supersetBuilder.sets, 'sets');
   });
   
+  // Linked mid-exercise: sets already logged count as this round, so start on
+  // the member that still owes its set (otherwise the lift you just did repeats).
+  const _ssBehind = group.exerciseIndices.find(i => (setsDone[i] || []).length <= group.completedRounds);
+  if(_ssBehind !== undefined && (setsDone[curIdx] || []).length > group.completedRounds) curIdx = _ssBehind;
+
   // Close modal and refresh UI
   cancelSuperset();
   updateSessUI();
@@ -16449,7 +16717,7 @@ function jumpToSuperset(groupId){
   jumpTo(nextIdx !== undefined ? nextIdx : group.exerciseIndices[0]);
 }
 
-function renderQueue(){ renderSessionExerciseList(); } // redirect old call-sites
+function renderQueue(){ renderSessionExerciseList(); if(typeof _sessChromeSync==='function') _sessChromeSync(); } // redirect old call-sites
 
 function renderSessionExerciseList(){
   const listDiv = document.getElementById('sessExList');
@@ -22568,10 +22836,10 @@ function renderExerciseNote(){
   if(note){
     display.style.display = 'block';
     display.innerHTML = `<span style="color:#ffaa00;font-weight:700;">📝 Note:</span> ${esc(note)}`;
-    if(btn){ btn.style.background = 'rgba(255,160,0,0.2)'; btn.textContent = '✏️ Edit note'; }
+    if(btn){ if(btn.classList) btn.classList.add('has-note'); const l = document.getElementById('exNoteBtnLbl'); if(l) l.textContent = 'Edit note'; }
   } else {
     display.style.display = 'none';
-    if(btn){ btn.style.background = ''; btn.textContent = '✏️ Note'; }
+    if(btn){ if(btn.classList) btn.classList.remove('has-note'); const l = document.getElementById('exNoteBtnLbl'); if(l) l.textContent = 'Note'; }
   }
 }
 
