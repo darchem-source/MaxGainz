@@ -12,7 +12,7 @@ const PROFILE_ICONS = [
   {id:"icon3_bolt",label:"Bolt",svg:'<path stroke="%A%" d="M110 38L62 108h34l-8 54 50-72h-34z"/>'},
   {id:"icon4_burst",label:"Burst",svg:'<circle stroke="%A%" cx="100" cy="100" r="22"/><path stroke="%T%" d="M100 44v18M100 138v18M44 100h18M138 100h18"/><path stroke="%B%" d="M126.9 73.1l12.7-12.7M60.4 139.6l12.7-12.7M73.1 73.1L60.4 60.4M139.6 139.6l-12.7-12.7"/>'},
   {id:"icon5_kettlebell",label:"Kettlebell",svg:'<path stroke="%T%" d="M80 88C70 50 130 50 120 88"/><circle stroke="%A%" cx="100" cy="120" r="36"/><path stroke="%B%" d="M88 120h24"/>'},
-  {id:"icon6_flex",label:"Flex",svg:'<path stroke="%A%" d="M128 144H46v-32h26c8-20 34-26 48-10l-8-28M128 144c22 0 30-20 22-38l-12-36"/><circle stroke="%A%" cx="124" cy="58" r="15"/><path stroke="%T%" d="M84 114c8-8 20-8 28 0"/>'},
+  {id:"icon6_flex",label:"Flame",svg:'<path stroke="%A%" d="M100 40c12 26 42 42 42 76 0 26-18 44-42 44s-42-18-42-44c0-18 10-30 20-40 2 14 10 20 16 20-4-20-2-40 6-56z"/><path stroke="%T%" d="M100 160c-12 0-20-10-20-22s12-18 20-32c8 14 20 20 20 32s-8 22-20 22z"/>'},   // id kept from the old "Flex" picture so earlier choices still resolve
   {id:"icon7_dumbbell",label:"Dumbbell",svg:'<path stroke="%T%" d="M72 100h56"/><rect stroke="%A%" x="52" y="74" width="20" height="52" rx="6"/><rect stroke="%A%" x="128" y="74" width="20" height="52" rx="6"/><path stroke="%B%" d="M38 88v24M162 88v24"/>'},
   {id:"icon8_chevron",label:"Chevron",svg:'<path stroke="%A%" d="M60 82l40-32 40 32"/><path stroke="%T%" d="M60 116l40-32 40 32"/><path stroke="%B%" d="M60 150l40-32 40 32"/>'},
 ];
