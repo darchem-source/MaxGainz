@@ -159,6 +159,25 @@ html[data-theme="nocturne"] .nl-sets li,
 html[data-theme="nocturne"] .pf-caption { font-weight: 500; }
 /* Nocturne nav: line icons instead of filled ones */
 html[data-theme="nocturne"] .nav-item2 svg [fill="currentColor"] { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.plan-row { display:flex; align-items:center; padding:11px 16px; gap:12px; border-top:0.5px solid var(--border); }
+.plan-row.plan-first { border-top:none; }
+.plan-num { width:24px; height:24px; border-radius:8px; background:var(--surface3); display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:700; color:var(--text2); flex-shrink:0; }
+.plan-body { flex:1; min-width:0; }
+.plan-name { font-size:13px; font-weight:600; }
+.plan-meta { font-size:11px; color:var(--text2); }
+.plan-wt { font-size:13px; font-weight:700; color:var(--text2); }
+/* Nocturne: the plan list is a timeline - a fading rail with a dot per exercise, the first one lit */
+html[data-theme="nocturne"] #todayList:has(> .plan-tl) { background:transparent; border:none; border-radius:0; overflow:visible; margin:0 20px 14px; }
+html[data-theme="nocturne"] .plan-tl { position:relative; }
+html[data-theme="nocturne"] .plan-tl::before { content:''; position:absolute; left:4px; top:10px; bottom:10px; width:2px; background:linear-gradient(to bottom, transparent, #3f424d 24px, #3f424d calc(100% - 24px), transparent); }
+html[data-theme="nocturne"] .plan-row { align-items:flex-start; gap:14px; padding:7px 0; border-top:none; position:relative; }
+html[data-theme="nocturne"] .plan-num { width:10px; height:10px; border-radius:50%; background:var(--surface2); box-shadow:0 0 0 1px #4a4e60; margin-top:4px; font-size:0; }
+html[data-theme="nocturne"] .plan-first .plan-num { background:var(--accent); box-shadow:0 0 10px rgba(var(--accent-rgb),0.6); }
+html[data-theme="nocturne"] .plan-name { font-size:14px; font-weight:500; color:#b2b6ca; }
+html[data-theme="nocturne"] .plan-first .plan-name { color:var(--text); }
+html[data-theme="nocturne"] .plan-meta { font-size:12px; margin-top:1px; }
+html[data-theme="nocturne"] .plan-wt { font-weight:400; color:#b2b6ca; margin-top:2px; }
+html[data-theme="nocturne"] .plan-first .plan-wt { font-weight:500; color:var(--purple); }
 .app { max-width: 420px; margin: 0 auto; height: 100vh; height: 100dvh; display: flex; flex-direction: column; background: var(--bg); opacity: 1; z-index: 1; }
 .app.hidden { display: none !important; }
 .tab-content { flex: 1; overflow-y: auto; padding-top: env(safe-area-inset-top, 0px); padding-bottom: calc(90px + env(safe-area-inset-bottom, 0px)); padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); min-height: 0; }
@@ -10657,12 +10676,7 @@ function renderTodayCustom(wk){
       <button onclick="openActivityLog()" style="width:100%;margin-top:8px;background:var(--surface2);border:0.5px solid var(--border);border-radius:12px;font-size:13px;font-weight:600;color:var(--text2);padding:10px;cursor:pointer;">+ Log a different activity</button>
     </div>`;
   document.getElementById('todayListLabel').textContent="TODAY'S PLAN — "+sub.name.toUpperCase();
-  document.getElementById('todayList').innerHTML=sub.exercises.map((ex,i)=>`
-    <div style="display:flex;align-items:center;padding:11px 16px;border-top:${i?'0.5px solid var(--border)':'none'};gap:12px;">
-      <div style="width:24px;height:24px;border-radius:8px;background:var(--surface3);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--text2);flex-shrink:0;">${i+1}</div>
-      <div style="flex:1;"><div style="font-size:13px;font-weight:600;">${esc(ex.name)}</div><div style="font-size:11px;color:var(--text2);">${esc(ex.sets)} sets · ${esc(ex.reps)}</div></div>
-      <div style="font-size:13px;font-weight:700;color:var(--text2);">${ex.weight?esc(ex.weight)+'kg':ex.bw?'BW':'–'}</div>
-    </div>`).join('');
+  document.getElementById('todayList').innerHTML=_planListHtml(sub.exercises.map((ex,i)=>_planRowHtml(i, esc(ex.name), `${esc(ex.sets)} sets · ${esc(ex.reps)}`, ex.weight?esc(ex.weight)+'kg':ex.bw?'BW':'–')));
 }
 
 function startCustomWorkoutByName(name){
@@ -10737,12 +10751,7 @@ function renderTodayHIIT(){
     }).join('');
   } else if(workout.exercises){
     // Old format - show exercises
-    exercisesList = workout.exercises.map((ex,i)=>`
-      <div style="display:flex;align-items:center;padding:10px 16px;border-top:${i?'0.5px solid var(--border)':'none'};gap:12px;">
-        <div style="width:24px;height:24px;border-radius:8px;background:var(--surface3);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--text2);flex-shrink:0;">${i+1}</div>
-        <div style="flex:1;"><div style="font-size:13px;font-weight:600;">${esc(ex.name)}</div><div style="font-size:11px;color:var(--text2);">${esc(ex.sets)} × ${esc(ex.reps)}</div></div>
-        ${isTimedRep(ex.reps)?'<span style="font-size:18px;">⏱</span>':''}
-      </div>`).join('');
+    exercisesList = _planListHtml(workout.exercises.map((ex,i)=>_planRowHtml(i, esc(ex.name), `${esc(ex.sets)} × ${esc(ex.reps)}`, isTimedRep(ex.reps)?'<span style="font-size:18px;">⏱</span>':'')));
   }
   
   document.getElementById('todayList').innerHTML = exercisesList;
@@ -11043,12 +11052,7 @@ function renderTodayLegacy(){
     document.getElementById('todayListLabel').textContent="TODAY'S PLAN";
   }
 
-  document.getElementById('todayList').innerHTML=exs.map((ex,i)=>`
-    <div style="display:flex;align-items:center;padding:11px 16px;border-top:${i?'0.5px solid var(--border)':'none'};gap:12px;">
-      <div style="width:24px;height:24px;border-radius:8px;background:var(--surface3);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--text2);flex-shrink:0;">${i+1}</div>
-      <div style="flex:1;"><div style="font-size:13px;font-weight:600;">${ex.name}</div><div style="font-size:11px;color:var(--text2);">${ex.sets} sets · ${ex.reps}${ex.type?' · '+ex.type:''}</div></div>
-      <div style="font-size:13px;font-weight:700;color:var(--text2);">${ex.weight?ex.weight+'kg':ex.bw?'BW':'–'}</div>
-    </div>`).join('');
+  document.getElementById('todayList').innerHTML=_planListHtml(exs.map((ex,i)=>_planRowHtml(i, ex.name, `${ex.sets} sets · ${ex.reps}${ex.type?' · '+ex.type:''}`, ex.weight?ex.weight+'kg':ex.bw?'BW':'–')));
 
   renderStreakBar();
   // Week session count from real data
@@ -11056,6 +11060,13 @@ function renderTodayLegacy(){
   const now=new Date(); const wStart=new Date(now); wStart.setDate(now.getDate()-di); wStart.setHours(0,0,0,0);
   document.getElementById('weekSessCount').textContent=completedSessions.filter(s=>s.date>=wStart).length;
 }
+
+// One row of the Today plan list. Themes restyle it through the .plan-* classes
+// (Nocturne draws it as a timeline). name/meta/right arrive already escaped.
+function _planRowHtml(i, name, meta, right){
+  return `<div class="plan-row${i?'':' plan-first'}"><div class="plan-num">${i+1}</div><div class="plan-body"><div class="plan-name">${name}</div><div class="plan-meta">${meta}</div></div>${right?`<div class="plan-wt">${right}</div>`:''}</div>`;
+}
+function _planListHtml(rows){ return rows.length ? '<div class="plan-tl">'+rows.join('')+'</div>' : ''; }
 
 function renderStreakBar(){
   const dl=['M','T','W','T','F','S','S'];
