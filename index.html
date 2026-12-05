@@ -517,6 +517,8 @@ html[data-theme="nocturne"] .rest-ring-fill { stroke:var(--accent); filter:drop-
    layout shift). Width of the inner fill drains as restSec counts down. */
 .rest-full { position:fixed; top:0; bottom:0; left:50%; transform:translateX(-50%); width:100%; max-width:420px; z-index:250; display:flex; flex-direction:column; background:radial-gradient(circle at 50% 38%, var(--surface2) 0%, var(--bg) 62%); color:var(--text); padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom); overflow-y:auto; }
 .rest-full[hidden] { display:none; }
+/* While the rest view is open, the new-PB banner drops below its top bar so "Workout" stays reachable. */
+.rest-full:not([hidden]) ~ .pr-alert { top:calc(env(safe-area-inset-top) + 64px); }
 .rf-top { display:flex; align-items:center; justify-content:space-between; padding:14px 16px 0; }
 .rf-back { display:inline-flex; align-items:center; gap:6px; min-height:44px; padding:0 8px; background:none; border:0; font:inherit; font-size:14px; font-weight:600; color:var(--text2); cursor:pointer; }
 .rf-tag { font-size:11px; font-weight:700; letter-spacing:1.5px; text-transform:uppercase; color:var(--accent); padding-right:12px; }
@@ -16247,7 +16249,11 @@ function _restOfSet(total){
 // ── Full-screen rest view ────────────────────────────────────────────────
 // Opens with each rest unless the user sent it back to the workout ("Workout"
 // stores restFullView='0'); tapping the small ring brings it back and clears that.
-function _restFullWanted(){ try{ return localStorage.getItem('restFullView') !== '0'; }catch(e){ return true; } }
+function _restFullWanted(){
+  // HIIT sessions run their own circuit screen and timers; a full-screen rest would sit on top of it.
+  try{ if(typeof HIIT !== 'undefined' && typeof sessDay !== 'undefined' && HIIT.some(h => h.name === sessDay)) return false; }catch(e){}
+  try{ return localStorage.getItem('restFullView') !== '0'; }catch(e){ return true; }
+}
 function _restFullFill(){
   const set = (id, t) => { const el=document.getElementById(id); if(el) el.textContent = t; };
   const unitEl = document.getElementById('currWtUnit');
@@ -16273,9 +16279,26 @@ function _restFullFill(){
   set('restFullLogged', logged);
   const lw = document.getElementById('restFullLoggedWrap'); if(lw) lw.style.visibility = logged ? '' : 'hidden';
   // Up next: the next set of this exercise, else the first set of the next one.
-  const cur = exs[idx], done = doneOf(idx).length;
   let name = '', wtTxt = '', sub = '';
-  if(cur && done < (Number(cur.sets) || 0)){
+  // In a superset the next lift is the member that is furthest behind (the first one when
+  // a round has just finished), not necessarily the one on screen.
+  const ssGroup = (typeof supersets !== 'undefined' && supersets[idx] && typeof supersetGroups !== 'undefined')
+    ? supersetGroups.find(g => g.id === supersets[idx]) : null;
+  let ssNext = -1;
+  if(ssGroup && Array.isArray(ssGroup.exerciseIndices)){
+    ssGroup.exerciseIndices.forEach(i => {
+      if(exs[i] && doneOf(i).length < (Number(exs[i].sets) || 0) && (ssNext < 0 || doneOf(i).length < doneOf(ssNext).length)) ssNext = i;
+    });
+  }
+  const cur = exs[idx], done = doneOf(idx).length;
+  if(ssNext >= 0 && ssNext !== idx){
+    const nx = exs[ssNext], nd = doneOf(ssNext);
+    const lastW = nd.length && typeof setWeights !== 'undefined' && setWeights[ssNext] ? setWeights[ssNext][nd[nd.length-1]] : null;
+    const w = Number(nx._nextSetW) > 0 ? nx._nextSetW : (Number(lastW) > 0 ? lastW : nx.weight);
+    name = nx.name + ' · set ' + (nd.length + 1);
+    wtTxt = Number(w) > 0 ? w + ' ' + unit : (nx.bw ? 'BW' : '');
+    sub = 'Superset round ' + (nd.length + 1) + ' of ' + (Number(nx.sets) || ssGroup.sets) + (nx.reps ? ' · target ' + nx.reps : '') + '.';
+  } else if(cur && done < (Number(cur.sets) || 0)){
     name = cur.name + ' · set ' + (done + 1);
     const wEl = document.getElementById('currWt'), wrap = document.getElementById('wgtAdjWrap');
     const shown = wEl && wrap && wrap.style.display !== 'none' ? wEl.textContent.trim() : '';
