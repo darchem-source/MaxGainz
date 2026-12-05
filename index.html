@@ -427,7 +427,6 @@ html[data-theme="nocturne"] .pth-week.nq-only { display:grid !important; grid-te
 .pth-day.done .pth-l { color:var(--green); }
 .pth-day.today { border-color:var(--accent); box-shadow:0 0 12px rgba(var(--accent-rgb),0.35); }
 .pth-day.today .pth-d { color:var(--accent); }
-html[data-theme="nocturne"] .pth-cap { padding:10px 22px 0; font-size:12px; color:var(--text2); }
 html[data-theme="nocturne"] .pth-empty { padding:22px 22px 0 !important; text-align:left !important; }
 html[data-theme="nocturne"] .plan-links { margin:18px 22px 24px; padding-top:16px; background:var(--nq-rule) top / 100% 1px no-repeat; }
 html[data-theme="nocturne"] .plan-links .more-lbl { letter-spacing:0.1em; font-weight:500; margin-bottom:2px; }
@@ -29675,7 +29674,6 @@ function _renderPathTabActive() {
     </div>
 
     <div class="nq-only pth-week" role="img" aria-label="This week, Monday to Sunday">${weekGridHtml}</div>
-    <div class="nq-only pth-cap">Green is done, the lit day is today.</div>
 
     <!-- Stats row -->
     <div style="display:flex;gap:8px;padding:16px 16px 0;">
@@ -31491,10 +31489,45 @@ function _loadProfileIcons(){
   });
   return _profileIconsLoad;
 }
+// The old pictures were fixed orange PNGs; a stored copy of one starts like this.
+const _PROFILE_ICON_OLD_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAADICAYAAACtWK6eAAAABmJLR0QA/wD/AP+gvaeT';
+// Draws one icon as an SVG image in the active theme's colours.
+function _profileIconSrc(icon){
+  let a = '#9184d9', b = '#8fc7d9', t = '#e9e9ed', bg = '#1d2030';
+  try {
+    const cs = getComputedStyle(document.documentElement);
+    const pick = (name, d) => { const v = cs.getPropertyValue(name).trim(); return /^#[0-9a-fA-F]{3,8}$/.test(v) ? v : d; };
+    a = pick('--accent', a); b = pick('--accent2', b); t = pick('--text', t); bg = pick('--surface', bg);
+  } catch(e){}
+  const body = String(icon.svg || '').replace(/%A%/g, a).replace(/%B%/g, b).replace(/%T%/g, t);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><defs><radialGradient id="g" cx="50%" cy="46%" r="62%"><stop offset="0" stop-color="${a}" stop-opacity="0.24"/><stop offset="1" stop-color="${a}" stop-opacity="0"/></radialGradient></defs><rect width="200" height="200" fill="${bg}"/><rect width="200" height="200" fill="url(#g)"/><g fill="none" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">${body}</g></svg>`;
+  return 'data:image/svg+xml,' + encodeURIComponent(svg).replace(/[()'!*]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase());
+}
+// Keeps a chosen icon in step with the theme (and swaps an old orange copy for the new
+// drawing). A photo the user uploaded is never touched.
+function _profileIconRefresh(){
+  try {
+    if(!userProfile || !userProfile.iconId) return;
+    const cur = String(userProfile.photoData || '');
+    if(cur && cur.indexOf('data:image/svg+xml,') !== 0 && cur.indexOf(_PROFILE_ICON_OLD_PNG) !== 0) return;
+    if(!_profileIconsReady()){ _loadProfileIcons().then(ok => { if(ok) updateProfileButton(); }); return; }
+    const icon = PROFILE_ICONS.find(i => i.id === userProfile.iconId);
+    if(!icon) return;
+    const src = _profileIconSrc(icon);
+    if(src !== cur){ userProfile.photoData = src; if(typeof saveLocalCache === 'function') saveLocalCache(); }
+  } catch(e){}
+}
+function _profileIconThemeSync(){
+  try {
+    updateProfileButton();
+    _pfHdrAvatarSync();
+    if(_profileIconsReady() && document.getElementById('avatarGrid') && document.getElementById('avatarGrid').children.length) _renderProfileIconGrid();
+  } catch(e){}
+}
 function _profileIconButtonHtml(icon){
   const isSelected = userProfile.iconId === icon.id;
   return `<button onclick="selectProfileIcon('${icon.id}')" style="width:100%;aspect-ratio:1;border-radius:16px;border:2px solid ${isSelected?'var(--accent)':'var(--border)'};background:var(--surface);cursor:pointer;transition:all 0.2s;padding:0;overflow:hidden;${isSelected?'box-shadow:0 0 14px var(--accent);':''}">
-      <img src="${icon.src}" style="width:100%;height:100%;display:block;border-radius:14px;" alt="${icon.label}">
+      <img src="${_profileIconSrc(icon)}" style="width:100%;height:100%;display:block;border-radius:14px;" alt="${esc(icon.label)}">
     </button>`;
 }
 function _renderProfileIconGrid(){
@@ -31799,7 +31832,7 @@ function selectProfileIcon(iconId){
   const icon = PROFILE_ICONS.find(i => i.id === iconId);
   if(!icon) return;
   userProfile.iconId = iconId;
-  userProfile.photoData = icon.src;
+  userProfile.photoData = _profileIconSrc(icon);
   userProfile.avatar = null;
   saveLocalCache();
   cloudSaveProfile();
@@ -31823,6 +31856,7 @@ function handlePhotoUpload(event){
   const reader=new FileReader();
   reader.onload=(e)=>{
     userProfile.photoData=e.target.result;
+    userProfile.iconId=null;   // a photo replaces the chosen icon
     userProfile.avatar=null;
     saveLocalCache();
     cloudSaveProfile();
@@ -31835,8 +31869,9 @@ function handlePhotoUpload(event){
 function updateProfileButton(){
   const btn=document.getElementById('nav-profile-btn');
   if(!btn) return;
+  _profileIconRefresh();
   if(userProfile.photoData){
-    btn.style.backgroundImage=`url(${userProfile.photoData})`;
+    btn.style.backgroundImage=`url("${String(userProfile.photoData).replace(/["\\\n]/g,'')}")`;
     btn.style.backgroundSize='cover';
     btn.style.backgroundPosition='center';
     btn.textContent='';
@@ -31912,7 +31947,7 @@ function applyTheme(id) {
   _emojiLineMode(t.id === 'nocturne');
   localStorage.setItem('appTheme', t.id);
   if(typeof _progLayoutSync === 'function') _progLayoutSync();
-  if(typeof _pfHdrAvatarSync === 'function') _pfHdrAvatarSync();
+  if(typeof _profileIconThemeSync === 'function') _profileIconThemeSync();
   // Read by the early script in <head> on the next launch (opening animation colours).
   try{ localStorage.setItem('appThemeVars', JSON.stringify(Object.assign({ '--accent':t.accent, '--accent2':t.accent2, '--accent-rgb':t.rgb, '--accent2-rgb':t.rgb2 }, t.vars || {}))); }catch(e){}
   renderThemeSwatches();
