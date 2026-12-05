@@ -10776,8 +10776,8 @@ function renderTodayHIIT(){
   document.getElementById('todayHeroWrap').innerHTML=`
     <div class="hero">
       <div style="display:flex;gap:6px;margin-bottom:8px;">
-        <span style="font-size:10px;font-weight:700;padding:3px 8px;border-radius:6px;background:var(--accent)22;color:var(--accent);">HIIT</span>
-        <span style="font-size:10px;font-weight:700;padding:3px 8px;border-radius:6px;background:${diffColors[workout.diff]}22;color:${diffColors[workout.diff]};">${diffLabels[workout.diff]}</span>
+        <span style="font-size:10px;font-weight:700;padding:3px 8px;border-radius:6px;background:color-mix(in srgb, var(--accent) 13%, transparent);color:var(--accent);">HIIT</span>
+        <span style="font-size:10px;font-weight:700;padding:3px 8px;border-radius:6px;background:${_tint(diffColors[workout.diff],13)};color:${diffColors[workout.diff]};">${diffLabels[workout.diff]}</span>
         <span style="font-size:10px;font-weight:700;padding:3px 8px;border-radius:6px;background:var(--surface2);color:var(--text2);">⏱ ${esc(workout.duration)}min</span>
       </div>
       <div class="hero-name">${esc(workout.name)}</div>
@@ -13071,14 +13071,14 @@ function setupTimedExercise(ex){
         const inclineStr = ex.incline ? `<div style="font-size:16px;font-weight:700;color:var(--accent2);">📐 ${ex.incline} incline</div>` : '';
         const zoneColor = zone ? zone.color : 'var(--accent2)';
         const zoneBadge = zone ? `
-          <div style="display:flex;align-items:center;gap:8px;background:${zone.color}1a;border:1.5px solid ${zone.color}55;border-radius:12px;padding:8px 20px;">
+          <div style="display:flex;align-items:center;gap:8px;background:${_tint(zone.color,10)};border:1.5px solid ${_tint(zone.color,33)};border-radius:12px;padding:8px 20px;">
             <span style="font-size:20px;">${zone.emoji}</span>
             <span style="font-size:16px;font-weight:800;color:${zone.color};letter-spacing:0.5px;">${zone.zone}</span>
             <span style="font-size:13px;color:var(--text2);border-left:1px solid var(--border);padding-left:10px;">${zone.rpe} effort</span>
           </div>` : '';
         const barHtml = progressBar.replace('COLOR_PLACEHOLDER', zoneColor);
         display.innerHTML = `
-          <div style="display:flex;flex-direction:column;align-items:center;background:var(--surface2);border-radius:20px;padding:22px 16px 18px;gap:10px;margin:0 0 8px;border:1.5px solid ${zoneColor}33;">
+          <div style="display:flex;flex-direction:column;align-items:center;background:var(--surface2);border-radius:20px;padding:22px 16px 18px;gap:10px;margin:0 0 8px;border:1.5px solid ${_tint(zoneColor,20)};">
             <div style="font-size:11px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:2px;">🏃 TREADMILL · BLOCK ${blockNumLabel}</div>
             ${zoneBadge}
             <div style="font-size:min(52px,12vw);font-weight:900;color:var(--text);text-align:center;line-height:1.05;margin:2px 0;">${esc(ex.name)}</div>
@@ -18228,6 +18228,9 @@ function _resolveSummerSeriesExercises(exs, tier){
   return exs.map(ex => _resolveSummerSeriesExercise(ex, tier));
 }
 
+// A translucent version of any CSS colour. Appending hex alpha ("#ff8c4222") only works on
+// #rrggbb, so tints of theme tokens (var(--x)) go through color-mix instead.
+function _tint(c, pct){ return 'color-mix(in srgb, ' + c + ' ' + pct + '%, transparent)'; }
 const HIIT_FORMAT_COLORS={
   'Tabata':'var(--accent)',
   "Garry's Style":'var(--red)',
@@ -18236,7 +18239,7 @@ const HIIT_FORMAT_COLORS={
   'EMOM':'var(--orange)',
   'Circuit':'var(--green)',
   'Complex':'#ff8cdd',
-  'Core/Timed':'#ff8c42',
+  'Core/Timed':'var(--orange)',
   'Pyramid':'var(--text2)',
   'For Time':'var(--red)'
 };
@@ -18900,10 +18903,10 @@ function _renderHIITStudioCards(){
      <div class="swipe-actions"><span class="ico">🗑</span> Delete</div>
      <div class="swipe-card day-card" data-swipe-delete="hiit:${ci}" style="margin:0;border-radius:10px;">
       <div class="day-head" onclick="togDay('${k}')">
-        <div class="day-icon" style="background:${fc}22;font-size:22px;color:${fc};">${_hiitIconFor(w)}</div>
+        <div class="day-icon" style="background:${_tint(fc,13)};font-size:22px;color:${fc};">${_hiitIconFor(w)}</div>
         <div style="flex:1;"><div style="font-size:14px;font-weight:700;">${esc(w.name)}</div>
           <div style="display:flex;gap:5px;margin-top:2px;flex-wrap:wrap;">
-            <span style="font-size:9px;font-weight:700;padding:2px 6px;border-radius:4px;background:${fc}22;color:${fc};">${esc(w.format)}</span>
+            <span style="font-size:9px;font-weight:700;padding:2px 6px;border-radius:4px;background:${_tint(fc,13)};color:${fc};">${esc(w.format)}</span>
             <span style="font-size:9px;font-weight:700;padding:2px 6px;border-radius:4px;background:var(--surface);color:var(--text2);">${esc(w.duration)}m</span>
             <span style="font-size:9px;font-weight:700;padding:2px 6px;border-radius:4px;background:rgba(var(--accent-rgb),0.15);color:var(--accent);">CUSTOM</span>
           </div>
@@ -18931,12 +18934,12 @@ function _renderHIITStudioCards(){
       : (w.exercises || []).map(ex => `<div style="display:flex;align-items:center;padding:6px 0;border-bottom:0.5px solid var(--border);gap:8px;"><div style="flex:1;font-size:13px;font-weight:600;">${esc(ex.name)}</div><div style="font-size:12px;color:var(--accent);">${esc(ex.sets)}×${esc(ex.reps)}</div></div>`);
     return `<div class="day-card" style="margin:0 0 6px;border-radius:10px;">
       <div class="day-head" onclick="togDay('${k}')">
-        <div class="day-icon" style="background:${fc}22;font-size:22px;color:${fc};">${_hiitIconFor(w)}</div>
+        <div class="day-icon" style="background:${_tint(fc,13)};font-size:22px;color:${fc};">${_hiitIconFor(w)}</div>
         <div style="flex:1;"><div style="font-size:14px;font-weight:700;">${esc(w.name)}</div>
           <div style="display:flex;gap:5px;margin-top:2px;flex-wrap:wrap;">
-            <span style="font-size:9px;font-weight:700;padding:2px 6px;border-radius:4px;background:${fc}22;color:${fc};">${esc(w.format)}</span>
+            <span style="font-size:9px;font-weight:700;padding:2px 6px;border-radius:4px;background:${_tint(fc,13)};color:${fc};">${esc(w.format)}</span>
             <span style="font-size:9px;font-weight:700;padding:2px 6px;border-radius:4px;background:var(--surface);color:var(--text2);">${esc(w.duration)}m</span>
-            <span style="font-size:9px;font-weight:700;padding:2px 6px;border-radius:4px;background:${diffColors[w.diff]}22;color:${diffColors[w.diff]};">${diffLabels[w.diff]}</span>
+            <span style="font-size:9px;font-weight:700;padding:2px 6px;border-radius:4px;background:${_tint(diffColors[w.diff],13)};color:${diffColors[w.diff]};">${diffLabels[w.diff]}</span>
           </div>
         </div>
         <div style="color:var(--text2);font-size:13px;" id="arr-${k}">▼</div>
@@ -18959,10 +18962,10 @@ function _renderHIITStudioCards(){
     ).join('');
     return `<div class="day-card" style="margin:0 0 6px;border-radius:10px;">
       <div class="day-head" onclick="togDay('${k}')">
-        <div class="day-icon" style="background:${fc}22;font-size:22px;color:${fc};">${_hiitIconFor(t)}</div>
+        <div class="day-icon" style="background:${_tint(fc,13)};font-size:22px;color:${fc};">${_hiitIconFor(t)}</div>
         <div style="flex:1;"><div style="font-size:14px;font-weight:700;">${esc(t.name)}</div>
           <div style="display:flex;gap:5px;margin-top:2px;flex-wrap:wrap;">
-            <span style="font-size:9px;font-weight:700;padding:2px 6px;border-radius:4px;background:${fc}22;color:${fc};">${t.format}</span>
+            <span style="font-size:9px;font-weight:700;padding:2px 6px;border-radius:4px;background:${_tint(fc,13)};color:${fc};">${t.format}</span>
             <span style="font-size:9px;font-weight:700;padding:2px 6px;border-radius:4px;background:var(--surface);color:var(--text2);">${t.duration}m</span>
             <span style="font-size:9px;font-weight:700;padding:2px 6px;border-radius:4px;background:rgba(123,77,255,0.15);color:var(--purple);">📚 TEMPLATE</span>
           </div>
@@ -19389,12 +19392,12 @@ function renderExPickerList(){
       <div style="flex:1;min-width:0;">
         <div style="font-size:14px;font-weight:700;">${esc(ex.name)}</div>
         <div style="display:flex;align-items:center;gap:5px;margin-top:3px;flex-wrap:wrap;">
-          <span style="font-size:10px;font-weight:700;color:${typeColor};background:${typeColor}22;padding:2px 7px;border-radius:5px;">${typeLabel}</span>
+          <span style="font-size:10px;font-weight:700;color:${typeColor};background:${_tint(typeColor,13)};padding:2px 7px;border-radius:5px;">${typeLabel}</span>
           <span style="font-size:10px;color:var(--text2);">${mgLabel[mg]||mg} · ${ex.equip}</span>
         </div>
       </div>
       <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
-        <span style="font-size:10px;font-weight:700;color:${dC[ex.diff]};background:${dC[ex.diff]}22;padding:2px 6px;border-radius:5px;">${dL[ex.diff]}</span>
+        <span style="font-size:10px;font-weight:700;color:${dC[ex.diff]};background:${_tint(dC[ex.diff],13)};padding:2px 6px;border-radius:5px;">${dL[ex.diff]}</span>
         <span style="font-size:20px;color:var(--accent);">+</span>
       </div>
     </div>`;
@@ -23511,9 +23514,9 @@ function renderHIITTemplates(){
     const fc = HIIT_FORMAT_COLORS[t.format] || 'var(--text2)';
     return `<div style="background:var(--surface2);border:0.5px solid var(--border);border-radius:12px;padding:14px;margin-bottom:8px;">
       <div style="display:flex;align-items:center;gap:10px;margin-bottom:4px;">
-        <div style="width:36px;height:36px;border-radius:9px;background:${fc}22;color:${fc};font-size:20px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">${_hiitIconFor(t)}</div>
+        <div style="width:36px;height:36px;border-radius:9px;background:${_tint(fc,13)};color:${fc};font-size:20px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">${_hiitIconFor(t)}</div>
         <div style="font-size:15px;font-weight:800;color:var(--text);flex:1;min-width:0;">${t.name}</div>
-        <span style="font-size:10px;font-weight:700;color:${dC[t.diff]};background:${dC[t.diff]}22;padding:2px 7px;border-radius:5px;flex-shrink:0;">${dL[t.diff]}</span>
+        <span style="font-size:10px;font-weight:700;color:${dC[t.diff]};background:${_tint(dC[t.diff],13)};padding:2px 7px;border-radius:5px;flex-shrink:0;">${dL[t.diff]}</span>
       </div>
       <div style="font-size:12px;color:var(--text2);margin-bottom:8px;line-height:1.4;">${t.tagline}</div>
       <div style="display:flex;align-items:center;gap:10px;font-size:11px;color:var(--text2);margin-bottom:10px;">
@@ -23644,7 +23647,7 @@ function renderSwapExList(){
         </div>
       </div>
       <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
-        <span style="font-size:10px;font-weight:700;color:${dC[ex.diff]};background:${dC[ex.diff]}22;padding:2px 6px;border-radius:5px;">${dL[ex.diff]}</span>
+        <span style="font-size:10px;font-weight:700;color:${dC[ex.diff]};background:${_tint(dC[ex.diff],13)};padding:2px 6px;border-radius:5px;">${dL[ex.diff]}</span>
         <span style="font-size:18px;color:var(--accent);">→</span>
       </div>
     </div>`;
@@ -25857,8 +25860,8 @@ function renderTimeUnderTension(){
   // Avg-TUT zone classification + advice
   let zone, zoneLabel, zoneColor, zoneAdvice;
   if(avg < 20)       { zone = 'strength';    zoneLabel = '⚡ Strength zone';   zoneColor = 'var(--accent2)'; zoneAdvice = 'Mostly heavy short sets — great for strength. For more hypertrophy, slow down reps to 3s each or push reps higher.'; }
-  else if(avg < 60)  { zone = 'hypertrophy'; zoneLabel = '✓ Hypertrophy zone'; zoneColor = '#4cff91';        zoneAdvice = 'Most sets in the muscle-growth sweet spot (25-60s under tension).'; }
-  else               { zone = 'endurance';   zoneLabel = '⏱ Endurance zone';  zoneColor = '#ff8c42';        zoneAdvice = 'Long sets — good for muscular endurance. For strength/hypertrophy, lower reps and add weight.'; }
+  else if(avg < 60)  { zone = 'hypertrophy'; zoneLabel = '✓ Hypertrophy zone'; zoneColor = 'var(--green)';   zoneAdvice = 'Most sets in the muscle-growth sweet spot (25-60s under tension).'; }
+  else               { zone = 'endurance';   zoneLabel = '⏱ Endurance zone';  zoneColor = 'var(--orange)';  zoneAdvice = 'Long sets — good for muscular endurance. For strength/hypertrophy, lower reps and add weight.'; }
   _setProgSummary('timeUnderTension', avg + 's/set · ' + (zone === 'hypertrophy' ? 'Hypertrophy' : zone === 'strength' ? 'Strength' : 'Endurance') + ' zone');
 
   // Zone distribution
@@ -27107,7 +27110,7 @@ function renderLadderModal(){
   if(stars > 0){
     const top = RANKS[RANKS.length-1];
     const nextStarAt = top.min + (stars+1)*PRESTIGE_STEP;
-    html += `<div style="margin-top:10px;padding:14px;background:linear-gradient(135deg,${top.color}18,rgba(0,0,0,0));border:1px solid ${top.color}55;border-radius:14px;text-align:center;">
+    html += `<div style="margin-top:10px;padding:14px;background:linear-gradient(135deg,${top.color}18,rgba(0,0,0,0));border:1px solid ${_tint(top.color,33)};border-radius:14px;text-align:center;">
       <div style="font-size:22px;letter-spacing:2px;">${'⭐'.repeat(Math.min(stars,8))}</div>
       <div style="font-size:13px;font-weight:800;margin-top:4px;">Eternal ${stars}★</div>
       <div style="font-size:11px;color:var(--text2);margin-top:2px;">Next star at ${nextStarAt.toLocaleString()} XP</div>
@@ -28640,7 +28643,7 @@ function _renderAdhocList(){
   const row = (icon, color, name, sub, onclickAttr) => `
     <div onclick="${onclickAttr}"
       style="display:flex;align-items:center;gap:12px;padding:12px 14px;background:var(--surface2);border-radius:10px;margin-bottom:6px;cursor:pointer;border:0.5px solid var(--border);">
-      <div style="width:36px;height:36px;border-radius:9px;background:${color}22;color:${color};font-size:18px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">${icon}</div>
+      <div style="width:36px;height:36px;border-radius:9px;background:${_tint(color,13)};color:${color};font-size:18px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">${icon}</div>
       <div style="flex:1;min-width:0;">
         <div style="font-size:14px;font-weight:700;">${esc(name)}</div>
         ${sub ? `<div style="font-size:11px;color:var(--text2);margin-top:2px;">${esc(sub)}</div>` : ''}
@@ -29137,8 +29140,8 @@ function _renderAddOnRecommendations(addOnType) {
   const sorted   = ['push','pull','legs','core'].sort((a, b) => balance[a] - balance[b]);
   const weakest  = sorted[0];
   const diffDots = d => '●'.repeat(d||1) + '○'.repeat(Math.max(0,4-(d||1)));
-  const formatColors = {'Garry\'s Style':'#00d4ff','AMRAP':'#ff8c42','EMOM':'#9d7bff',
-    'Core/Timed':'#39e09b','Complex':'#c8ff00','Tabata':'var(--accent)','Custom':'var(--text2)'};
+  const formatColors = {'Garry\'s Style':'var(--accent2)','AMRAP':'var(--orange)','EMOM':'var(--purple)',
+    'Core/Timed':'var(--green)','Complex':'var(--accent)','Tabata':'var(--accent)','Custom':'var(--text2)'};
 
   // Imbalance banner
   let bannerHtml = '';
