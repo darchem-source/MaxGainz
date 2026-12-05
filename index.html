@@ -20,10 +20,11 @@
 <style>
 * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
 html { height: 100%; }
-body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif; background: var(--bg); color: #f0f0f0; height: 100%; overflow: hidden; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; font-feature-settings: "cv11", "ss01", "ss03"; }
+body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif; background: var(--bg); color: var(--text); height: 100%; overflow: hidden; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; font-feature-settings: "cv11", "ss01", "ss03"; }
 :root {
   /* ── Color tokens ── */
-  --accent: #c8ff00; --accent2: #00d4ff;
+  --accent: #c8ff00; --accent2: #00d4ff; --accent-rgb: 200,255,0;
+  --nav-bg: rgba(10,10,15,0.97);
   --surface: #14141c; --surface2: #1e1e2a; --surface3: #252535;
   --border: rgba(255,255,255,0.08); --text: #f0f0f0; --text2: #8888aa;
   --red: #ff4d6a; --orange: #ff8c42; --green: #39e09b; --purple: #9d7bff;
@@ -54,11 +55,14 @@ body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display'
   --ease-snap:   cubic-bezier(0.5, -0.5, 0.5, 1.5);/* overshoot / pop */
   --dur-fast: 0.15s; --dur-base: 0.25s; --dur-slow: 0.4s;
 }
+/* ── Nocturne theme: palette comes from applyTheme(); these are its few shape rules ── */
+html[data-theme="nocturne"] .btn-p { background: rgba(var(--accent-rgb),0.16); color: var(--text); border: 1px solid var(--accent); box-shadow: 0 0 20px rgba(var(--accent-rgb),0.22); font-weight: 600; }
+html[data-theme="nocturne"] .nav { border-top-color: #262a3b; }
 .app { max-width: 420px; margin: 0 auto; height: 100vh; height: 100dvh; display: flex; flex-direction: column; background: var(--bg); opacity: 1; z-index: 1; }
 .app.hidden { display: none !important; }
 .tab-content { flex: 1; overflow-y: auto; padding-top: env(safe-area-inset-top, 0px); padding-bottom: calc(90px + env(safe-area-inset-bottom, 0px)); padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); min-height: 0; }
 .tab-content::-webkit-scrollbar { display: none; }
-.nav { position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); width: 100%; max-width: 420px; background: rgba(10,10,15,0.97); backdrop-filter: blur(20px); border-top: 0.5px solid var(--border); display: flex; padding: 8px 0 20px; z-index: var(--z-app); }
+.nav { position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); width: 100%; max-width: 420px; background: var(--nav-bg); backdrop-filter: blur(20px); border-top: 0.5px solid var(--border); display: flex; padding: 8px 0 20px; z-index: var(--z-app); }
 /* ── Phase 1: simplified navigation (html.nav-v2) ── */
 #navV2 { display:none; }
 html.nav-v2 .nav:not(#navV2) { display:none !important; }
@@ -75,7 +79,7 @@ html.nav-v2.in-session .tab-content { padding-bottom:calc(16px + env(safe-area-i
 html.nav-v2.in-session { --sess-bar-bottom: 0px; }
 .sess-min-btn { display:none; background:var(--surface2); border:0.5px solid var(--border); border-radius:20px; color:var(--text); font-family:inherit; font-size:12px; font-weight:700; padding:6px 12px; cursor:pointer; }
 html.nav-v2 .sess-min-btn { display:inline-flex; align-items:center; }
-.resume-pill { display:block; width:calc(100% - 32px); margin:10px 16px 0; padding:12px 16px; border-radius:14px; border:1px solid var(--accent); background:rgba(200,255,0,0.1); color:var(--accent); font-family:inherit; font-size:14px; font-weight:800; cursor:pointer; min-height:48px; text-align:left; }
+.resume-pill { display:block; width:calc(100% - 32px); margin:10px 16px 0; padding:12px 16px; border-radius:14px; border:1px solid var(--accent); background:rgba(var(--accent-rgb),0.1); color:var(--accent); font-family:inherit; font-size:14px; font-weight:800; cursor:pointer; min-height:48px; text-align:left; }
 .resume-pill[hidden] { display:none; }
 .plan-links { display:none; margin:8px 16px 24px; }
 html.nav-v2 .plan-links { display:block; }
@@ -95,7 +99,7 @@ html.nav-v2 .plan-links { display:block; }
 .brief-list { list-style:none; padding:0; margin:14px 0 0; }
 .brief-list li { display:flex; gap:10px; padding:9px 0; border-top:0.5px solid var(--border); font-size:13px; line-height:1.45; color:var(--text); }
 .brief-k { flex:0 0 74px; font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:0.8px; color:var(--text2); padding-top:2px; }
-.brief-action { margin-top:12px; padding:12px; border-radius:12px; background:rgba(200,255,0,0.08); border:1px solid rgba(200,255,0,0.35); font-size:14px; font-weight:700; color:var(--text); }
+.brief-action { margin-top:12px; padding:12px; border-radius:12px; background:rgba(var(--accent-rgb),0.08); border:1px solid rgba(var(--accent-rgb),0.35); font-size:14px; font-weight:700; color:var(--text); }
 .brief-note { font-size:11px; color:var(--text2); margin:10px 0 0; line-height:1.45; }
 .sess-more-btn.prog-explore-btn { margin:0 16px 12px; width:calc(100% - 32px); }
 .pb-empty-list { display:flex; flex-wrap:wrap; gap:6px; justify-content:center; margin-top:10px; }
@@ -157,24 +161,24 @@ button.chip { font-family:inherit; }
 .tag-back { background: rgba(0,212,255,0.15); color: var(--accent2); }
 .tag-legs,.tag-glutes { background: rgba(0,212,255,0.15); color: var(--accent2); }
 .tag-shoulders { background: rgba(157,123,255,0.15); color: var(--purple); }
-.tag-triceps { background: rgba(200,255,0,0.15); color: var(--accent); }
+.tag-triceps { background: rgba(var(--accent-rgb),0.15); color: var(--accent); }
 .tag-biceps { background: rgba(57,224,155,0.15); color: var(--green); }
 .tag-core { background: rgba(255,140,66,0.15); color: var(--orange); }
 .chip { flex-shrink:0; padding:6px 14px; border-radius:20px; font-size:12px; font-weight:600; cursor:pointer; border:0.5px solid var(--border); background:var(--surface); color:var(--text2); }
 .chip.active { background:var(--accent); color:#000; border-color:var(--accent); }
 .modal-ov { display:none; position:fixed; inset:0; background:rgba(0,0,0,0.85); z-index:var(--z-modal); align-items:flex-end; justify-content:center; backdrop-filter:blur(4px); }
 .modal-ov.open { display:flex; }
-#authMod { display:none; position:fixed; top:0; left:0; right:0; bottom:0; width:100%; height:100vh; z-index:9999; background:#0a0a0f; align-items:center; justify-content:center; flex-direction:column; overflow-y:auto; }
+#authMod { display:none; position:fixed; top:0; left:0; right:0; bottom:0; width:100%; height:100vh; z-index:9999; background:var(--bg); align-items:center; justify-content:center; flex-direction:column; overflow-y:auto; }
 #authMod.show { display:flex; }
 .auth-f { margin-bottom:16px; }
-.auth-lbl { font-size:12px; font-weight:700; color:#8888aa; display:block; margin-bottom:6px; }
-.auth-in { width:100%; padding:12px; background:#14141c; border:0.5px solid rgba(255,255,255,0.12); border-radius:8px; font-size:16px; box-sizing:border-box; color:#f0f0f0; }
+.auth-lbl { font-size:12px; font-weight:700; color:var(--text2); display:block; margin-bottom:6px; }
+.auth-in { width:100%; padding:12px; background:var(--surface); border:0.5px solid rgba(255,255,255,0.12); border-radius:8px; font-size:16px; box-sizing:border-box; color:var(--text); }
 .auth-in[aria-invalid="true"] { border-color:#ff4d6a; box-shadow:0 0 0 1px #ff4d6a; }
 .auth-pw { position:relative; }
 .auth-pw .auth-in { padding-right:64px; }
-.auth-eye { position:absolute; right:4px; top:50%; transform:translateY(-50%); min-height:40px; padding:0 10px; background:transparent; border:none; color:#c8ff00; font-size:13px; font-weight:700; cursor:pointer; }
-.auth-alt { width:100%; background:#1e1e2a; color:#f0f0f0; border:0.5px solid rgba(255,255,255,0.12); border-radius:8px; font-size:15px; padding:14px; font-weight:700; cursor:pointer; margin-bottom:12px; }
-.auth-link { width:100%; background:transparent; color:#c8ff00; border:none; font-size:13px; padding:10px; font-weight:700; cursor:pointer; }
+.auth-eye { position:absolute; right:4px; top:50%; transform:translateY(-50%); min-height:40px; padding:0 10px; background:transparent; border:none; color:var(--accent); font-size:13px; font-weight:700; cursor:pointer; }
+.auth-alt { width:100%; background:var(--surface2); color:var(--text); border:0.5px solid rgba(255,255,255,0.12); border-radius:8px; font-size:15px; padding:14px; font-weight:700; cursor:pointer; margin-bottom:12px; }
+.auth-link { width:100%; background:transparent; color:var(--accent); border:none; font-size:13px; padding:10px; font-weight:700; cursor:pointer; }
 #authMod form[hidden], #authMod .auth-link[hidden] { display:none; }
 .modal { background:var(--surface); border-radius:var(--radius-xl) var(--radius-xl) 0 0; width:100%; max-width:420px; padding:var(--space-5) var(--space-5) calc(var(--space-5) + env(safe-area-inset-bottom, 0px)); max-height:82vh; overflow-y:auto; animation:slideUp 0.3s var(--ease-out); }
 @keyframes slideUp { from { transform:translateY(100%); } to { transform:translateY(0); } }
@@ -286,13 +290,13 @@ button.chip { font-family:inherit; }
 .pts-neg { color:var(--red); }
 .sess-header { padding:10px 16px 6px; display:flex; align-items:center; justify-content:space-between; }
 .day-badge { font-size:11px; font-weight:700; letter-spacing:1px; text-transform:uppercase; padding:5px 12px; border-radius:20px; }
-.badge-u { background:rgba(200,255,0,0.15); color:var(--accent); }
+.badge-u { background:rgba(var(--accent-rgb),0.15); color:var(--accent); }
 .badge-l { background:rgba(0,212,255,0.15); color:var(--accent2); }
 .badge-f { background:rgba(157,123,255,0.15); color:var(--purple); }
 .timer-pill { background:var(--surface); border-radius:20px; padding:3px 10px; font-size:14px; font-weight:900; border:0.5px solid var(--border); flex-shrink:0; }
 .prog-strip { margin:10px 16px 0; height:4px; background:var(--surface3); border-radius:2px; overflow:hidden; }
 .prog-fill { height:100%; background:var(--accent); border-radius:2px; transition:width 0.4s ease; }
-.curr-card { margin:12px 16px 0; background:var(--surface); border-radius:20px; border:1px solid rgba(200,255,0,0.25); padding:16px; }
+.curr-card { margin:12px 16px 0; background:var(--surface); border-radius:20px; border:1px solid rgba(var(--accent-rgb),0.25); padding:16px; }
 .curr-lbl { font-size:11px; font-weight:700; color:var(--accent); text-transform:uppercase; letter-spacing:1px; margin-bottom:4px; }
 .curr-name { font-size:20px; font-weight:900; letter-spacing:-0.3px; margin-bottom:2px; }
 .curr-meta { font-size:13px; color:var(--text2); margin-bottom:12px; }
@@ -316,7 +320,7 @@ button.chip { font-family:inherit; }
 /* "Update available" banner — shown when a new service worker is waiting.
    Tappable: clicking accepts the update and reloads the page. Sits above
    the bottom nav like the offline/sync banners. */
-#updateBanner { position:fixed; bottom:var(--nav-h, calc(68px + env(safe-area-inset-bottom, 0px))); left:50%; transform:translateX(-50%) translateY(20px); width:100%; max-width:420px; z-index:var(--z-banner); background:#1a1a1a; border:1px solid rgba(200,255,0,0.4); border-radius:var(--radius-sm) var(--radius-sm) 0 0; color:var(--accent); font-size:12px; font-weight:700; padding:var(--space-3) var(--space-4); opacity:0; transition:opacity var(--dur-base) ease, transform var(--dur-base) ease; pointer-events:none; display:flex; align-items:center; justify-content:space-between; gap:var(--space-2); cursor:pointer; }
+#updateBanner { position:fixed; bottom:var(--nav-h, calc(68px + env(safe-area-inset-bottom, 0px))); left:50%; transform:translateX(-50%) translateY(20px); width:100%; max-width:420px; z-index:var(--z-banner); background:#1a1a1a; border:1px solid rgba(var(--accent-rgb),0.4); border-radius:var(--radius-sm) var(--radius-sm) 0 0; color:var(--accent); font-size:12px; font-weight:700; padding:var(--space-3) var(--space-4); opacity:0; transition:opacity var(--dur-base) ease, transform var(--dur-base) ease; pointer-events:none; display:flex; align-items:center; justify-content:space-between; gap:var(--space-2); cursor:pointer; }
 #updateBanner.show { opacity:1; transform:translateX(-50%) translateY(0); pointer-events:auto; }
 #updateBanner .update-cta { background:var(--accent); color:#000; border:none; border-radius:var(--radius-sm); padding:6px 12px; font-size:12px; font-weight:800; cursor:pointer; flex-shrink:0; }
 
@@ -349,7 +353,7 @@ button.chip { font-family:inherit; }
 .ch-fmt-btn { background:var(--surface2); border:1px solid var(--border); border-radius:10px; padding:12px; font-size:13px; font-weight:700; color:var(--text2); cursor:pointer; transition:all 0.15s; }
 .ch-fmt-btn.active { background:var(--accent); color:#000; border-color:var(--accent); }
 .onboard-prog-btn { background:var(--surface2); border:1px solid var(--border); border-radius:14px; padding:14px 16px; text-align:left; cursor:pointer; transition:all 0.15s; color:var(--text); }
-.onboard-prog-btn:hover { border-color:var(--accent); background:rgba(200,255,0,0.05); }
+.onboard-prog-btn:hover { border-color:var(--accent); background:rgba(var(--accent-rgb),0.05); }
 .sc-btn:active { background:var(--accent); color:#000; }
 .sc-label { font-size:12px; color:var(--text2); flex:1; }
 .sets-row { display:flex; gap:7px; flex-wrap:wrap; margin-bottom:10px; }
@@ -414,7 +418,7 @@ button.chip { font-family:inherit; }
 #s-active button:not(.sc-btn):not(.wadj-btn):not(.set-bub):not(.chip):not(.dp-chip):not(.day-badge) { min-height:44px; }
 /* ── Phase 1: session progressive disclosure + stable bottom bar ── */
 [data-a11y="1"]:focus-visible, [role="switch"]:focus-visible { outline:2px solid var(--accent); outline-offset:2px; border-radius:8px; }
-.ai-intro { background:rgba(200,255,0,0.06); border:0.5px solid rgba(200,255,0,0.3); border-radius:10px; padding:10px 12px; margin:8px 0; font-size:12px; line-height:1.45; color:var(--text2); }
+.ai-intro { background:rgba(var(--accent-rgb),0.06); border:0.5px solid rgba(var(--accent-rgb),0.3); border-radius:10px; padding:10px 12px; margin:8px 0; font-size:12px; line-height:1.45; color:var(--text2); }
 .ai-intro p { margin:0 0 8px; }
 .sr-only { position:absolute !important; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; border:0; }
 /* Sticky above the fixed .nav. The sticky edge is measured inside .tab-content's
@@ -512,7 +516,7 @@ button.set-bub { font-family:inherit; color:inherit; }
 .day-card { margin:0 16px 10px; border-radius:16px; overflow:hidden; border:0.5px solid var(--border); }
 .day-head { padding:14px 16px; display:flex; align-items:center; gap:12px; background:var(--surface); cursor:pointer; }
 .day-icon { width:40px; height:40px; border-radius:12px; display:flex; align-items:center; justify-content:center; font-size:18px; flex-shrink:0; }
-.ic-u{background:rgba(200,255,0,0.15);} .ic-l{background:rgba(0,212,255,0.15);} .ic-f{background:rgba(157,123,255,0.15);}
+.ic-u{background:rgba(var(--accent-rgb),0.15);} .ic-l{background:rgba(0,212,255,0.15);} .ic-f{background:rgba(157,123,255,0.15);}
 .ic-push{background:rgba(255,77,106,0.12);} .ic-pull{background:rgba(0,212,255,0.1);} .ic-legs{background:rgba(157,123,255,0.1);}
 .ex-row { display:flex; align-items:center; padding:12px 16px; border-top:0.5px solid var(--border); background:var(--surface); }
 .pb-bar { height:6px; background:var(--surface3); border-radius:3px; overflow:hidden; margin-top:4px; }
@@ -547,7 +551,7 @@ button.sess-row { width:100%; text-align:left; font-family:inherit; color:inheri
 
 /* Weight suggestion banner */
 .wt-suggest { margin:8px 0; padding:10px 12px; border-radius:10px; font-size:12px; font-weight:600; }
-.wt-suggest.up { background:rgba(200,255,0,0.1); color:var(--accent); border:0.5px solid rgba(200,255,0,0.3); }
+.wt-suggest.up { background:rgba(var(--accent-rgb),0.1); color:var(--accent); border:0.5px solid rgba(var(--accent-rgb),0.3); }
 .wt-suggest.down { background:rgba(255,77,106,0.1); color:var(--red); border:0.5px solid rgba(255,77,106,0.3); }
 .wt-suggest.hold { background:rgba(57,224,155,0.1); color:var(--green); border:0.5px solid rgba(57,224,155,0.3); }
 
@@ -591,7 +595,7 @@ button.sess-row { width:100%; text-align:left; font-family:inherit; color:inheri
 .st-why strong { color:var(--text); font-weight:700; }
 .st-opts { display:flex; flex-direction:column; gap:8px; margin-bottom:16px; }
 .st-opt { display:block; width:100%; text-align:left; padding:13px 14px; background:var(--surface2); border:1px solid var(--border); border-radius:12px; cursor:pointer; font-family:inherit; color:var(--text); min-height:56px; }
-.st-opt.sel { background:rgba(200,255,0,0.08); border-color:rgba(200,255,0,0.5); }
+.st-opt.sel { background:rgba(var(--accent-rgb),0.08); border-color:rgba(var(--accent-rgb),0.5); }
 .st-opt-l { display:block; font-size:15px; font-weight:700; }
 .st-opt.sel .st-opt-l { color:var(--accent); font-weight:800; }
 .st-opt-s { display:block; font-size:12px; color:var(--text2); margin-top:2px; font-weight:500; }
@@ -620,12 +624,12 @@ button.sess-row { width:100%; text-align:left; font-family:inherit; color:inheri
 .path-step-dot.active { background:var(--accent); }
 .path-step-dot.done { background:var(--green); }
 .path-prog-card { background:var(--surface2); border:1px solid var(--border); border-radius:16px; padding:18px; cursor:pointer; transition:all 0.15s; margin-bottom:10px; }
-.path-prog-card.selected { border-color:var(--accent); background:rgba(200,255,0,0.06); }
+.path-prog-card.selected { border-color:var(--accent); background:rgba(var(--accent-rgb),0.06); }
 .path-prog-card:active { transform:scale(0.98); }
 .path-day-btn { background:var(--surface2); border:1px solid var(--border); border-radius:10px; padding:10px 14px; font-size:13px; font-weight:700; color:var(--text2); cursor:pointer; transition:all 0.15s; }
 .path-day-btn.selected { background:var(--accent); color:#000; border-color:var(--accent); }
 .path-duration-btn { background:var(--surface2); border:1px solid var(--border); border-radius:12px; padding:14px; text-align:center; cursor:pointer; transition:all 0.15s; }
-.path-duration-btn.selected { border-color:var(--accent); background:rgba(200,255,0,0.06); }
+.path-duration-btn.selected { border-color:var(--accent); background:rgba(var(--accent-rgb),0.06); }
 
 /* ── LANDSCAPE MODE ── */
 @media (orientation: landscape) {
@@ -657,7 +661,7 @@ button.sess-row { width:100%; text-align:left; font-family:inherit; color:inheri
 .coach-primary{background:var(--accent);color:#000;border-color:var(--accent);}
 .coach-done{font-size:13px;font-weight:700;color:var(--green);margin:0 0 8px;}
 .coach-why{margin:10px 0 0;padding-left:18px;font-size:12px;color:var(--text2);line-height:1.5;}
-.coach-applied:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0;padding:6px 6px 6px 12px;border-radius:10px;background:rgba(200,255,0,0.08);border:0.5px solid rgba(200,255,0,0.35);font-size:12px;color:var(--text);}
+.coach-applied:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0;padding:6px 6px 6px 12px;border-radius:10px;background:rgba(var(--accent-rgb),0.08);border:0.5px solid rgba(var(--accent-rgb),0.35);font-size:12px;color:var(--text);}
 .btn-nl{flex:0 0 64px;min-height:56px;border-radius:12px;background:var(--surface2);color:var(--text);border:0.5px solid var(--border);font-size:18px;line-height:1.1;cursor:pointer;font-family:inherit;}
 .btn-nl small{display:block;font-size:11px;font-weight:700;color:var(--text2);}
 .nl-row{display:flex;gap:8px;align-items:stretch;}
@@ -923,7 +927,7 @@ details.pf-sec:not([open]){gap:0;}
           </div>
           <!-- Session exercise management -->
           <div id="sessEditRow" style="display:none;flex-direction:row;gap:8px;margin-bottom:4px;">
-            <button onclick="sessAddExercise()" class="more-btn" style="flex:1;color:var(--accent);border-color:rgba(200,255,0,0.35);">+ Add exercise</button>
+            <button onclick="sessAddExercise()" class="more-btn" style="flex:1;color:var(--accent);border-color:rgba(var(--accent-rgb),0.35);">+ Add exercise</button>
             <button onclick="sessRemoveExercise()" class="more-btn" style="flex:1;color:var(--red);border-color:rgba(255,77,106,0.35);">✕ Remove this</button>
           </div>
         </div>
@@ -983,7 +987,7 @@ details.pf-sec:not([open]){gap:0;}
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">
           <div>
             <div style="font-size:12px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:1px;">Current Rank</div>
-            <div class="rank-badge" id="rankBadge" style="margin-top:6px;background:rgba(200,255,0,0.1);color:var(--accent);font-size:20px;padding:0;">🥉 Novice</div>
+            <div class="rank-badge" id="rankBadge" style="margin-top:6px;background:rgba(var(--accent-rgb),0.1);color:var(--accent);font-size:20px;padding:0;">🥉 Novice</div>
             <div id="rankTier" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--text2);margin-top:3px;"></div>
           </div>
           <div style="text-align:right;">
@@ -1084,7 +1088,7 @@ details.pf-sec:not([open]){gap:0;}
         <div class="card" style="padding:16px;">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
             <div><div style="font-size:15px;font-weight:700;" id="liftName"></div><div style="font-size:12px;color:var(--text2);" id="liftDetail"></div></div>
-            <div style="text-align:right;"><div style="font-size:20px;font-weight:900;color:var(--accent);" id="liftPB">–</div><div style="background:rgba(200,255,0,0.15);color:var(--accent);font-size:10px;font-weight:700;padding:2px 7px;border-radius:6px;">PB</div></div>
+            <div style="text-align:right;"><div style="font-size:20px;font-weight:900;color:var(--accent);" id="liftPB">–</div><div style="background:rgba(var(--accent-rgb),0.15);color:var(--accent);font-size:10px;font-weight:700;padding:2px 7px;border-radius:6px;">PB</div></div>
           </div>
           <!-- Chart row: Y-axis labels on left + SVG on right -->
           <div style="display:flex;height:116px;gap:0;">
@@ -1330,7 +1334,7 @@ details.pf-sec:not([open]){gap:0;}
         <!-- Appearance / Colour Theme -->
         <div data-pb="pref-theme" style="background:var(--surface2);border:0.5px solid var(--border);border-radius:10px;padding:12px;margin-top:12px;">
           <div style="font-size:12px;font-weight:700;color:var(--accent);margin-bottom:12px;">🎨 App Theme</div>
-          <div id="themeSwatches" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;"></div>
+          <div id="themeSwatches" style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;"></div>
         </div>
 
         <!-- Audio Settings Section -->
@@ -1933,7 +1937,7 @@ details.pf-sec:not([open]){gap:0;}
       <div style="background:var(--surface2);border-radius:12px;padding:14px;flex:1;"><div style="font-size:20px;font-weight:900;color:var(--green);" id="finVol">-</div><div style="font-size:10px;color:var(--text2);">Volume</div></div>
     </div>
     <!-- XP Section -->
-    <div id="finXPSection" style="margin-bottom:16px;background:rgba(200,255,0,0.06);border:1px solid rgba(200,255,0,0.2);border-radius:14px;padding:14px 16px;">
+    <div id="finXPSection" style="margin-bottom:16px;background:rgba(var(--accent-rgb),0.06);border:1px solid rgba(var(--accent-rgb),0.2);border-radius:14px;padding:14px 16px;">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
         <div>
           <div style="font-size:28px;font-weight:900;color:var(--accent);line-height:1;" id="finXPEarned">+0 XP</div>
@@ -2311,7 +2315,7 @@ details.pf-sec:not([open]){gap:0;}
   <div id="celebWtSuggest" style="margin-bottom:12px;font-size:13px;font-weight:700;"></div>
   <!-- Session complete: XP earned + achievements -->
   <div id="celebSessionReward" style="display:none;width:100%;margin-bottom:16px;">
-    <div id="celebXPEarned" style="background:linear-gradient(135deg,rgba(200,255,0,0.15),rgba(200,255,0,0.05));border:1px solid rgba(200,255,0,0.3);border-radius:14px;padding:14px 16px;margin-bottom:10px;text-align:center;">
+    <div id="celebXPEarned" style="background:linear-gradient(135deg,rgba(var(--accent-rgb),0.15),rgba(var(--accent-rgb),0.05));border:1px solid rgba(var(--accent-rgb),0.3);border-radius:14px;padding:14px 16px;margin-bottom:10px;text-align:center;">
       <div style="font-size:11px;font-weight:700;color:var(--accent);text-transform:uppercase;letter-spacing:1.5px;margin-bottom:4px;">GAINZ POINTS EARNED</div>
       <div style="font-size:36px;font-weight:900;color:var(--accent);" id="celebXPAmount">+100</div>
       <div style="font-size:11px;color:var(--text2);" id="celebXPBreakdown"></div>
@@ -12244,8 +12248,8 @@ function renderLastTimeRef(ex){
     const _applyTo = (setsDone[curIdx] || []).length ? _nextSetWeight(curIdx) : ex.weight;
     const _showApply = (_st.action === 'increase' || _st.action === 'deload')
       && typeof _st.suggested === 'number' && _applyTo !== null && _st.suggested !== _applyTo;
-    const _aBg = _st.action === 'deload' ? 'rgba(255,140,66,0.15)' : 'rgba(200,255,0,0.15)';
-    const _aBd = _st.action === 'deload' ? 'rgba(255,140,66,0.45)' : 'rgba(200,255,0,0.45)';
+    const _aBg = _st.action === 'deload' ? 'rgba(255,140,66,0.15)' : 'rgba(var(--accent-rgb),0.15)';
+    const _aBd = _st.action === 'deload' ? 'rgba(255,140,66,0.45)' : 'rgba(var(--accent-rgb),0.45)';
     cueHtml = `<div style="margin-top:6px;font-size:12px;color:${_c};display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
       <span>${_icon} Coach: ${_st.reason}</span>
       ${_showApply ? `<button onclick="applyPreSessionSuggestion(${_st.suggested})" style="background:${_aBg};border:0.5px solid ${_aBd};border-radius:6px;padding:3px 8px;font-size:10px;font-weight:800;color:${_c};cursor:pointer;">Apply</button>` : ''}
@@ -12950,9 +12954,9 @@ function renderTwoPhaseDisplay(ex, setNum, phase, timeLeft, phaseConfig){
   const timedWrap = document.getElementById('timedSetWrap');
   if(!timedWrap) return;
   const isWork = phase === 'work';
-  const bgColor = isWork ? 'rgba(200,255,0,0.15)' : 'rgba(0,212,255,0.12)';
-  const borderColor = isWork ? 'rgba(200,255,0,0.4)' : 'rgba(0,212,255,0.4)';
-  const textColor = isWork ? '#c8ff00' : '#00d4ff';
+  const bgColor = isWork ? 'rgba(var(--accent-rgb),0.15)' : 'rgba(0,212,255,0.12)';
+  const borderColor = isWork ? 'rgba(var(--accent-rgb),0.4)' : 'rgba(0,212,255,0.4)';
+  const textColor = isWork ? 'var(--accent)' : 'var(--accent2)';
   const phaseLabel = isWork ? `🔥 ${phaseConfig.workLabel}` : `⏸️ ${phaseConfig.restLabel}`;
   const totalSets = ex.sets;
 
@@ -15945,7 +15949,7 @@ function showHIITDisplay(){
           </div>
         `).join('')}
         <!-- Totals -->
-        <div style="margin-top:12px;padding:10px;background:rgba(200,255,0,0.08);border:1px solid rgba(200,255,0,0.25);border-radius:8px;font-size:12px;color:var(--accent);line-height:1.5;">
+        <div style="margin-top:12px;padding:10px;background:rgba(var(--accent-rgb),0.08);border:1px solid rgba(var(--accent-rgb),0.25);border-radius:8px;font-size:12px;color:var(--accent);line-height:1.5;">
           ${N} rounds × ${fmt(roundSecs)} work + ${N-1} × ${roundRest}s round rest<br>
           <strong>≈ ${fmt(totalSecs)} total</strong>
         </div>
@@ -15963,9 +15967,9 @@ function showHIITDisplay(){
   const timeStr     = hiitState.timeLeft.toFixed(1);
   const isWorkPhase = hiitState.phase === 'work';
   const phaseText   = isWorkPhase ? '🔥 GO!' : '⏸️ REST';
-  const bgColor     = isWorkPhase ? 'rgba(200,255,0,0.15)' : 'rgba(0,212,255,0.15)';
-  const borderColor = isWorkPhase ? 'rgba(200,255,0,0.3)' : 'rgba(0,212,255,0.3)';
-  const textColor   = isWorkPhase ? '#c8ff00' : '#00d4ff';
+  const bgColor     = isWorkPhase ? 'rgba(var(--accent-rgb),0.15)' : 'rgba(0,212,255,0.15)';
+  const borderColor = isWorkPhase ? 'rgba(var(--accent-rgb),0.3)' : 'rgba(0,212,255,0.3)';
+  const textColor   = isWorkPhase ? 'var(--accent)' : 'var(--accent2)';
 
   display.innerHTML = `
     <div style="text-align:center;padding:20px;background:${bgColor};border-radius:12px;border:2px solid ${borderColor};">
@@ -15998,7 +16002,7 @@ function showRoundRestDisplay(){
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <button onclick="addRoundRestTime(30)" style="flex:1;min-width:80px;padding:8px;background:rgba(0,212,255,0.2);border:0.5px solid #00d4ff;border-radius:8px;color:#00d4ff;font-weight:700;font-size:12px;cursor:pointer;">+30s</button>
         <button onclick="addRoundRestTime(60)" style="flex:1;min-width:80px;padding:8px;background:rgba(0,212,255,0.2);border:0.5px solid #00d4ff;border-radius:8px;color:#00d4ff;font-weight:700;font-size:12px;cursor:pointer;">+1min</button>
-        <button onclick="skipRoundRest()" style="flex:1;min-width:80px;padding:8px;background:rgba(200,255,0,0.2);border:0.5px solid #c8ff00;border-radius:8px;color:#c8ff00;font-weight:700;font-size:12px;cursor:pointer;">Skip</button>
+        <button onclick="skipRoundRest()" style="flex:1;min-width:80px;padding:8px;background:rgba(var(--accent-rgb),0.2);border:0.5px solid var(--accent);border-radius:8px;color:#c8ff00;font-weight:700;font-size:12px;cursor:pointer;">Skip</button>
       </div>
     </div>
   `;
@@ -16483,7 +16487,7 @@ function renderSupersetBuilder(){
     html += '<div style="margin-top:12px;padding-top:12px;border-top:0.5px solid var(--border);">';
     html += '<div style="font-size:10px;color:var(--text2);font-weight:700;text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;">✓ Completed</div>';
     html += completed.map(item => `
-      <div onclick="addToSuperset(${item.idx})" style="padding:10px 12px;background:rgba(200,255,0,0.08);border:0.5px solid rgba(200,255,0,0.2);border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;transition:all 0.2s;opacity:0.7;">
+      <div onclick="addToSuperset(${item.idx})" style="padding:10px 12px;background:rgba(var(--accent-rgb),0.08);border:0.5px solid rgba(var(--accent-rgb),0.2);border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;transition:all 0.2s;opacity:0.7;">
         <div style="flex:1;">
           <span style="font-weight:700;font-size:13px;">${item.idx + 1}. ${esc(item.ex.name)}</span>
           <div style="font-size:11px;color:var(--text2);margin-top:2px;">✓ ${item.done} set${item.done !== 1 ? 's' : ''} done</div>
@@ -16742,7 +16746,7 @@ function renderSessionExerciseList(){
     const activeIdx = (hiitState.currentIntervalIdx || 0) % hiitState.exercises.length;
     listDiv.innerHTML = hiitState.exercises.map((ex, idx) => {
       const isActive = idx === activeIdx && hiitState.started && hiitState.phase !== 'roundRest';
-      const bg     = isActive ? 'rgba(200,255,0,0.08)' : 'rgba(157,123,255,0.06)';
+      const bg     = isActive ? 'rgba(var(--accent-rgb),0.08)' : 'rgba(157,123,255,0.06)';
       const border = isActive ? '1px solid var(--accent)' : '0.5px solid rgba(157,123,255,0.2)';
       const color  = isActive ? 'var(--accent)' : 'var(--text2)';
       const icon   = isActive ? '▶' : '⚪';
@@ -16776,7 +16780,7 @@ function renderSessionExerciseList(){
         const allDone    = group.exerciseIndices.every(idx => (setsDone[idx]||[]).length >= group.sets);
         const anyStarted = group.exerciseIndices.some(idx => (setsDone[idx]||[]).length > 0);
 
-        const bg     = isActive  ? 'rgba(200,255,0,0.07)'   : 'rgba(157,123,255,0.07)';
+        const bg     = isActive  ? 'rgba(var(--accent-rgb),0.07)'   : 'rgba(157,123,255,0.07)';
         const border = isActive  ? '1px solid var(--accent)' : '0.5px solid rgba(157,123,255,0.2)';
         const hColor = allDone   ? 'var(--green)' : isActive ? 'var(--accent)' : anyStarted ? 'var(--accent)' : 'var(--text2)';
         const badge  = isActive  ? '<span style="font-size:9px;font-weight:800;background:var(--accent);color:#000;border-radius:4px;padding:1px 5px;margin-left:4px;">NOW</span>' : '';
@@ -16816,7 +16820,7 @@ function renderSessionExerciseList(){
       const isDone     = ex.duration ? done >= 1 : done >= total;
       const isStarted  = !isDone && done > 0;
 
-      const bg     = isActive ? 'rgba(200,255,0,0.07)'   : isDone ? 'rgba(255,255,255,0.02)' : 'transparent';
+      const bg     = isActive ? 'rgba(var(--accent-rgb),0.07)'   : isDone ? 'rgba(255,255,255,0.02)' : 'transparent';
       const border = isActive ? '1px solid var(--accent)' : isDone ? '0.5px solid rgba(255,255,255,0.06)' : '0.5px solid rgba(255,255,255,0.06)';
       const color  = isDone   ? 'var(--green)' : isActive || isStarted ? 'var(--text)' : 'var(--text2)';
       const icon   = isDone   ? '✓' : isActive ? '▶' : isStarted ? '◐' : '⚪';
@@ -17226,7 +17230,7 @@ function finishSession(){
     const order = { increase:0, hold:1, reps:2, deload:3 };
     const sorted = [...progressions].sort((a,b) => (order[a.action]??9) - (order[b.action]??9));
     const ACTION_META = {
-      increase: { icon:'⬆', label:'Increase',     color:'var(--accent)',   bg:'rgba(200,255,0,0.10)',   border:'rgba(200,255,0,0.35)' },
+      increase: { icon:'⬆', label:'Increase',     color:'var(--accent)',   bg:'rgba(var(--accent-rgb),0.10)',   border:'rgba(var(--accent-rgb),0.35)' },
       hold:     { icon:'⏸', label:'Hold',         color:'var(--accent2)',  bg:'rgba(0,212,255,0.08)',   border:'rgba(0,212,255,0.30)' },
       reps:     { icon:'🔁', label:'Push reps',    color:'var(--accent2)',  bg:'rgba(0,212,255,0.08)',   border:'rgba(0,212,255,0.30)' },
       deload:   { icon:'⬇', label:'Deload',       color:'#ff8c42',         bg:'rgba(255,140,66,0.08)',  border:'rgba(255,140,66,0.30)' },
@@ -18224,13 +18228,13 @@ function _renderActivePathSection(){
   const completion = hasCorePathWorkoutBeenCompletedToday(userPath.programme);
   return `
     <div class="section-label">🎯 YOUR PATH</div>
-    <div class="card" style="padding:16px;margin:0 16px 6px;background:linear-gradient(135deg,rgba(200,255,0,0.06),rgba(123,77,255,0.06));border:1px solid rgba(200,255,0,0.3);">
+    <div class="card" style="padding:16px;margin:0 16px 6px;background:linear-gradient(135deg,rgba(var(--accent-rgb),0.06),rgba(123,77,255,0.06));border:1px solid rgba(var(--accent-rgb),0.3);">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:10px;">
         <div style="flex:1;min-width:0;">
           <div style="font-size:17px;font-weight:800;color:var(--text);">${name}</div>
           <div style="font-size:12px;color:var(--text2);margin-top:2px;">Week ${week} of ${userPath.duration}</div>
         </div>
-        <button onclick="goTab('path',document.getElementById('nav-path'))" style="background:rgba(200,255,0,0.12);border:1px solid rgba(200,255,0,0.4);border-radius:8px;padding:6px 12px;font-size:11px;font-weight:800;color:var(--accent);cursor:pointer;white-space:nowrap;">Open Path →</button>
+        <button onclick="goTab('path',document.getElementById('nav-path'))" style="background:rgba(var(--accent-rgb),0.12);border:1px solid rgba(var(--accent-rgb),0.4);border-radius:8px;padding:6px 12px;font-size:11px;font-weight:800;color:var(--accent);cursor:pointer;white-space:nowrap;">Open Path →</button>
       </div>
       ${nextDay ? `
         <div style="background:var(--surface3);border-radius:10px;padding:10px 12px;display:flex;align-items:center;gap:10px;">
@@ -18322,7 +18326,7 @@ function _renderMyProgrammesSection(){
           <div style="flex:1;min-width:0;">
             <div style="display:flex;align-items:center;gap:6px;">
               <div style="font-size:15px;font-weight:800;">${esc(prog.name)}</div>
-              <span style="background:rgba(200,255,0,0.12);color:var(--accent);font-size:9px;font-weight:800;padding:2px 7px;border-radius:5px;letter-spacing:0.5px;">CUSTOM</span>
+              <span style="background:rgba(var(--accent-rgb),0.12);color:var(--accent);font-size:9px;font-weight:800;padding:2px 7px;border-radius:5px;letter-spacing:0.5px;">CUSTOM</span>
             </div>
             <div style="font-size:11px;color:var(--text2);margin-top:2px;">${prog.subcategories.length} day${prog.subcategories.length !== 1 ? 's' : ''} · ${totalEx} exercises · swipe ← to delete</div>
           </div>
@@ -18586,7 +18590,7 @@ function _renderHIITStudioCards(){
           <div style="display:flex;gap:5px;margin-top:2px;flex-wrap:wrap;">
             <span style="font-size:9px;font-weight:700;padding:2px 6px;border-radius:4px;background:${fc}22;color:${fc};">${esc(w.format)}</span>
             <span style="font-size:9px;font-weight:700;padding:2px 6px;border-radius:4px;background:var(--surface);color:var(--text2);">${esc(w.duration)}m</span>
-            <span style="font-size:9px;font-weight:700;padding:2px 6px;border-radius:4px;background:rgba(200,255,0,0.15);color:var(--accent);">CUSTOM</span>
+            <span style="font-size:9px;font-weight:700;padding:2px 6px;border-radius:4px;background:rgba(var(--accent-rgb),0.15);color:var(--accent);">CUSTOM</span>
           </div>
         </div>
         <div style="color:var(--text2);font-size:13px;" id="arr-${k}">▼</div>
@@ -18751,7 +18755,7 @@ function _renderHIITStudioSection(){
         const recent = new Set(completedSessions.filter(s => new Date(s.date) >= cutoff && s.day).map(s => s.day));
         const recs = getAddOnRecommendations('HIIT', bal, recent, 2) || [];
         if(recs.length && bal.hasData){
-          rec = `<div style="margin:0 16px 8px;background:rgba(200,255,0,0.06);border:1px solid rgba(200,255,0,0.25);border-radius:12px;padding:10px 12px;">
+          rec = `<div style="margin:0 16px 8px;background:rgba(var(--accent-rgb),0.06);border:1px solid rgba(var(--accent-rgb),0.25);border-radius:12px;padding:10px 12px;">
             <div style="font-size:10px;font-weight:800;color:var(--accent);text-transform:uppercase;letter-spacing:1px;margin-bottom:4px;">📊 Recommended for your balance</div>
             ${recs.map(r => { const i = HIIT.findIndex(w => w.name === r.name); return i >= 0 ? `
               <div onclick="startHIIT(${i})" style="display:flex;align-items:center;gap:8px;padding:6px 0;cursor:pointer;">
@@ -20154,7 +20158,7 @@ function _obBackBtn(toStep) {
 
 // Shared selectable row
 function _obRow(label, sub, emoji, selected, onclick) {
-  return `<div onclick="${onclick}" style="display:flex;align-items:center;gap:12px;padding:12px 14px;background:${selected?'rgba(200,255,0,0.07)':'var(--surface2)'};border:1px solid ${selected?'rgba(200,255,0,0.35)':'var(--border)'};border-radius:12px;cursor:pointer;margin-bottom:7px;">
+  return `<div onclick="${onclick}" style="display:flex;align-items:center;gap:12px;padding:12px 14px;background:${selected?'rgba(var(--accent-rgb),0.07)':'var(--surface2)'};border:1px solid ${selected?'rgba(var(--accent-rgb),0.35)':'var(--border)'};border-radius:12px;cursor:pointer;margin-bottom:7px;">
     <div style="font-size:${emoji.length>1?'18':'20'}px;width:24px;text-align:center;flex-shrink:0;">${emoji}</div>
     <div style="flex:1;min-width:0;"><div style="font-size:13px;font-weight:${selected?'800':'600'};color:${selected?'var(--accent)':'var(--text)'};">${label}</div>${sub?`<div style="font-size:11px;color:var(--text2);">${sub}</div>`:''}</div>
     <div style="width:20px;height:20px;border-radius:5px;border:2px solid ${selected?'var(--accent)':'var(--border)'};background:${selected?'var(--accent)':'transparent'};display:flex;align-items:center;justify-content:center;font-size:11px;color:#000;font-weight:900;flex-shrink:0;">${selected?'✓':''}</div>
@@ -20189,7 +20193,7 @@ function renderOnboardStep(step) {
       <div style="font-size:19px;font-weight:900;margin-bottom:5px;">How long have you been training?</div>
       <div style="font-size:12px;color:var(--text2);margin-bottom:14px;">Be honest — this calibrates your starting weights.</div>
       <div style="margin-bottom:18px;">
-        ${exps.map(o=>`<div onclick="_obSetExp('${o.val}')" aria-pressed="${_ob.experienceLevel===o.val}" style="padding:12px 14px;background:${_ob.experienceLevel===o.val?'rgba(200,255,0,0.08)':'var(--surface2)'};border:1px solid ${_ob.experienceLevel===o.val?'rgba(200,255,0,0.4)':'var(--border)'};border-radius:12px;cursor:pointer;margin-bottom:7px;">
+        ${exps.map(o=>`<div onclick="_obSetExp('${o.val}')" aria-pressed="${_ob.experienceLevel===o.val}" style="padding:12px 14px;background:${_ob.experienceLevel===o.val?'rgba(var(--accent-rgb),0.08)':'var(--surface2)'};border:1px solid ${_ob.experienceLevel===o.val?'rgba(var(--accent-rgb),0.4)':'var(--border)'};border-radius:12px;cursor:pointer;margin-bottom:7px;">
           <div style="font-size:14px;font-weight:${_ob.experienceLevel===o.val?'800':'600'};color:${_ob.experienceLevel===o.val?'var(--accent)':'var(--text)'};">${o.label}</div>
           <div style="font-size:11px;color:var(--text2);">${o.sub}</div>
         </div>`).join('')}
@@ -20245,8 +20249,8 @@ function renderOnboardStep(step) {
       <div style="font-size:12px;color:var(--text2);margin-bottom:14px;">Muscle memory lets you start heavier than a true beginner.</div>
       <div style="font-size:14px;font-weight:700;margin-bottom:8px;">Have you lifted weights before?</div>
       <div style="display:flex;gap:8px;margin-bottom:18px;">
-        <button onclick="_obSetPrior(true)" style="flex:1;padding:11px;border-radius:10px;border:1px solid ${priYes?'var(--accent)':'var(--border)'};background:${priYes?'rgba(200,255,0,0.1)':'var(--surface2)'};color:${priYes?'var(--accent)':'var(--text2)'};font-size:14px;font-weight:700;cursor:pointer;">Yes</button>
-        <button onclick="_obSetPrior(false)" style="flex:1;padding:11px;border-radius:10px;border:1px solid ${priNo?'var(--accent)':'var(--border)'};background:${priNo?'rgba(200,255,0,0.1)':'var(--surface2)'};color:${priNo?'var(--accent)':'var(--text2)'};font-size:14px;font-weight:700;cursor:pointer;">No</button>
+        <button onclick="_obSetPrior(true)" style="flex:1;padding:11px;border-radius:10px;border:1px solid ${priYes?'var(--accent)':'var(--border)'};background:${priYes?'rgba(var(--accent-rgb),0.1)':'var(--surface2)'};color:${priYes?'var(--accent)':'var(--text2)'};font-size:14px;font-weight:700;cursor:pointer;">Yes</button>
+        <button onclick="_obSetPrior(false)" style="flex:1;padding:11px;border-radius:10px;border:1px solid ${priNo?'var(--accent)':'var(--border)'};background:${priNo?'rgba(var(--accent-rgb),0.1)':'var(--surface2)'};color:${priNo?'var(--accent)':'var(--text2)'};font-size:14px;font-weight:700;cursor:pointer;">No</button>
       </div>
       ${priYes ? `
       <div style="font-size:13px;color:var(--text2);margin-bottom:10px;">Best lifts? (kg, all optional — used as a starting anchor)</div>
@@ -20269,14 +20273,14 @@ function renderOnboardStep(step) {
       <div style="font-size:19px;font-weight:900;margin-bottom:5px;">What's your main goal?</div>
       <div style="font-size:12px;color:var(--text2);margin-bottom:13px;">This adjusts your weight targets.</div>
       <div style="margin-bottom:18px;">
-        ${goals.map(o=>`<div onclick="_obSetGoal('${o.val}')" aria-pressed="${_ob.trainingGoal===o.val}" style="display:flex;align-items:center;padding:11px 14px;background:${_ob.trainingGoal===o.val?'rgba(200,255,0,0.08)':'var(--surface2)'};border:1px solid ${_ob.trainingGoal===o.val?'rgba(200,255,0,0.4)':'var(--border)'};border-radius:11px;cursor:pointer;margin-bottom:6px;gap:10px;">
+        ${goals.map(o=>`<div onclick="_obSetGoal('${o.val}')" aria-pressed="${_ob.trainingGoal===o.val}" style="display:flex;align-items:center;padding:11px 14px;background:${_ob.trainingGoal===o.val?'rgba(var(--accent-rgb),0.08)':'var(--surface2)'};border:1px solid ${_ob.trainingGoal===o.val?'rgba(var(--accent-rgb),0.4)':'var(--border)'};border-radius:11px;cursor:pointer;margin-bottom:6px;gap:10px;">
           <div style="flex:1;"><div style="font-size:13px;font-weight:${_ob.trainingGoal===o.val?'800':'600'};color:${_ob.trainingGoal===o.val?'var(--accent)':'var(--text)'};">${o.label}</div><div style="font-size:11px;color:var(--text2);">${o.sub}</div></div>
           ${_ob.trainingGoal===o.val?`<div style="width:16px;height:16px;border-radius:50%;background:var(--accent);flex-shrink:0;"></div>`:''}
         </div>`).join('')}
       </div>
       <div style="font-size:15px;font-weight:800;margin-bottom:8px;">Training frequency</div>
       <div style="display:flex;gap:6px;margin-bottom:20px;">
-        ${freqs.map(o=>`<button onclick="_obSetFreq('${o.val}')" style="flex:1;padding:10px 4px;border-radius:10px;border:1px solid ${_ob.trainingFrequency===o.val?'var(--accent)':'var(--border)'};background:${_ob.trainingFrequency===o.val?'rgba(200,255,0,0.1)':'var(--surface2)'};color:${_ob.trainingFrequency===o.val?'var(--accent)':'var(--text2)'};font-size:11px;font-weight:${_ob.trainingFrequency===o.val?'800':'600'};cursor:pointer;text-align:center;">${o.label}</button>`).join('')}
+        ${freqs.map(o=>`<button onclick="_obSetFreq('${o.val}')" style="flex:1;padding:10px 4px;border-radius:10px;border:1px solid ${_ob.trainingFrequency===o.val?'var(--accent)':'var(--border)'};background:${_ob.trainingFrequency===o.val?'rgba(var(--accent-rgb),0.1)':'var(--surface2)'};color:${_ob.trainingFrequency===o.val?'var(--accent)':'var(--text2)'};font-size:11px;font-weight:${_ob.trainingFrequency===o.val?'800':'600'};cursor:pointer;text-align:center;">${o.label}</button>`).join('')}
       </div>
       <div style="display:flex;gap:8px;">${_obBackBtn(5)}<button class="btn-p" onclick="_obStep6Next()" style="flex:1;font-size:15px;padding:14px;">Continue →</button></div>`;
   }
@@ -20295,7 +20299,7 @@ function renderOnboardStep(step) {
       <div style="margin-bottom:14px;">
         <div style="font-size:13px;font-weight:700;margin-bottom:8px;">How do you identify? (optional)</div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          ${['Male','Female','Non-binary','Prefer not to say'].map(g=>{const v=g.toLowerCase().replace(/ /g,'_');return`<button onclick="_obSetGender('${v}')" style="padding:7px 11px;border-radius:8px;border:1px solid ${_ob.gender===v?'var(--accent)':'var(--border)'};background:${_ob.gender===v?'rgba(200,255,0,0.1)':'var(--surface2)'};color:${_ob.gender===v?'var(--accent)':'var(--text2)'};font-size:12px;font-weight:600;cursor:pointer;">${g}</button>`;}).join('')}
+          ${['Male','Female','Non-binary','Prefer not to say'].map(g=>{const v=g.toLowerCase().replace(/ /g,'_');return`<button onclick="_obSetGender('${v}')" style="padding:7px 11px;border-radius:8px;border:1px solid ${_ob.gender===v?'var(--accent)':'var(--border)'};background:${_ob.gender===v?'rgba(var(--accent-rgb),0.1)':'var(--surface2)'};color:${_ob.gender===v?'var(--accent)':'var(--text2)'};font-size:12px;font-weight:600;cursor:pointer;">${g}</button>`;}).join('')}
         </div>
       </div>
       <div style="margin-bottom:20px;">
@@ -20322,7 +20326,7 @@ function renderOnboardStep(step) {
         <div style="font-size:14px;font-weight:800;color:var(--accent);">${wt}kg</div>
       </div>`).join('')}
     </div>
-    <div style="background:rgba(200,255,0,0.05);border:1px solid rgba(200,255,0,0.2);border-radius:10px;padding:10px 12px;margin-bottom:16px;font-size:11px;color:var(--text2);line-height:1.5;">
+    <div style="background:rgba(var(--accent-rgb),0.05);border:1px solid rgba(var(--accent-rgb),0.2);border-radius:10px;padding:10px 12px;margin-bottom:16px;font-size:11px;color:var(--text2);line-height:1.5;">
       💡 These are estimates. Adjust during your first session if anything feels off — the app updates from there.
     </div>
     <button class="btn-p" onclick="_obComplete(false)" style="width:100%;font-size:15px;padding:14px;margin-bottom:8px;">Save & Continue to Path Setup →</button>
@@ -21348,7 +21352,7 @@ function _shareModelHtml(m, kind){
     <div style="font-size:18px;font-weight:900;color:var(--text);">${esc(m.heading)}</div>
     ${m.sub ? `<div style="font-size:12px;color:var(--text2);margin-top:2px;">${esc(m.sub)}</div>` : ''}
     ${m.stats.length ? `<div style="display:flex;flex-wrap:wrap;gap:12px;margin:10px 0 4px;">${m.stats.map(s => `<div><div style="font-size:15px;font-weight:800;">${esc(s[1])}</div><div style="font-size:10px;color:var(--text2);">${esc(s[0])}</div></div>`).join('')}</div>` : ''}
-    ${m.sections.map(sec => `<div style="margin-top:10px;"><div style="font-size:10px;font-weight:800;color:var(--text2);letter-spacing:1.2px;text-transform:uppercase;margin-bottom:4px;">${esc(sec.title)}</div>${sec.rows.map(r => `<div style="padding:5px 0;border-top:0.5px solid var(--border);font-size:12px;"><span style="font-weight:700;">${esc(r.label)}</span>${r.badge ? ` <span style="background:rgba(200,255,0,0.15);color:var(--accent);font-size:9px;font-weight:800;padding:1px 5px;border-radius:6px;">${esc(r.badge)}</span>` : ''}${r.detail ? `<div style="color:var(--text2);">${esc(r.detail)}</div>` : ''}${r.note ? `<div style="color:var(--text2);font-style:italic;">“${esc(r.note)}”</div>` : ''}</div>`).join('')}</div>`).join('')}
+    ${m.sections.map(sec => `<div style="margin-top:10px;"><div style="font-size:10px;font-weight:800;color:var(--text2);letter-spacing:1.2px;text-transform:uppercase;margin-bottom:4px;">${esc(sec.title)}</div>${sec.rows.map(r => `<div style="padding:5px 0;border-top:0.5px solid var(--border);font-size:12px;"><span style="font-weight:700;">${esc(r.label)}</span>${r.badge ? ` <span style="background:rgba(var(--accent-rgb),0.15);color:var(--accent);font-size:9px;font-weight:800;padding:1px 5px;border-radius:6px;">${esc(r.badge)}</span>` : ''}${r.detail ? `<div style="color:var(--text2);">${esc(r.detail)}</div>` : ''}${r.note ? `<div style="color:var(--text2);font-style:italic;">“${esc(r.note)}”</div>` : ''}</div>`).join('')}</div>`).join('')}
   </div>`;
 }
 function _shareRender(){
@@ -21360,7 +21364,7 @@ function _shareRender(){
   const m = _shareModel(p);
   const locked = !!_share.link;
   const opts = SHARE_OPTS[_share.kind].map((x, i) => `<label style="display:flex;gap:10px;align-items:center;padding:7px 0;font-size:13px;cursor:pointer;"><input type="checkbox" id="shareOpt${i}" ${_share.opts[x[0]] ? 'checked' : ''} ${locked ? 'disabled' : ''} onchange="shareSetOpt(${i}, this.checked)"> ${esc(x[1])}</label>`).join('');
-  const days = [7, 30, 90].map(d => `<button type="button" id="shareDays${d}" aria-pressed="${_share.days === d}" ${locked ? 'disabled' : ''} onclick="shareSetDays(${d})" style="flex:1;padding:8px;border-radius:10px;font-size:12px;font-weight:700;cursor:pointer;border:1px solid ${_share.days === d ? 'var(--accent)' : 'var(--border)'};background:${_share.days === d ? 'rgba(200,255,0,0.12)' : 'transparent'};color:var(--text);">${d} days</button>`).join('');
+  const days = [7, 30, 90].map(d => `<button type="button" id="shareDays${d}" aria-pressed="${_share.days === d}" ${locked ? 'disabled' : ''} onclick="shareSetDays(${d})" style="flex:1;padding:8px;border-radius:10px;font-size:12px;font-weight:700;cursor:pointer;border:1px solid ${_share.days === d ? 'var(--accent)' : 'var(--border)'};background:${_share.days === d ? 'rgba(var(--accent-rgb),0.12)' : 'transparent'};color:var(--text);">${d} days</button>`).join('');
   const canLink = typeof isAuthenticated === 'function' && isAuthenticated();
   const url = _share.link ? location.origin + '/share.html#t=' + _share.link.token : '';
   const linkBox = _share.link ? `<div role="status" style="background:var(--surface2);border:1px solid var(--accent);border-radius:12px;padding:12px;margin-top:10px;text-align:left;">
@@ -22196,7 +22200,7 @@ function _offlineCardInner(){
   } else if(s.state === 'unknown'){
     status = `<div style="font-size:13px;color:var(--text2);margin-bottom:10px;">Checking this device…</div>`;
   } else {
-    const opt = (t, label, bytes) => `<button type="button" role="radio" aria-checked="${_offlineTier === t}" onclick="offlineSetTier('${t}')" style="${btn}flex:1;text-align:left;border:1px solid ${_offlineTier === t ? 'var(--accent)' : 'var(--border)'};background:${_offlineTier === t ? 'rgba(200,255,0,0.08)' : 'transparent'};color:var(--text);"><div>${label}</div><div style="font-size:11px;font-weight:600;color:var(--text2);">${_offlineFmtMB(bytes)}</div></button>`;
+    const opt = (t, label, bytes) => `<button type="button" role="radio" aria-checked="${_offlineTier === t}" onclick="offlineSetTier('${t}')" style="${btn}flex:1;text-align:left;border:1px solid ${_offlineTier === t ? 'var(--accent)' : 'var(--border)'};background:${_offlineTier === t ? 'rgba(var(--accent-rgb),0.08)' : 'transparent'};color:var(--text);"><div>${label}</div><div style="font-size:11px;font-weight:600;color:var(--text2);">${_offlineFmtMB(bytes)}</div></button>`;
     status = `<div style="font-size:13px;color:var(--text2);margin-bottom:10px;line-height:1.5;">Save the demos for <strong style="color:var(--text);">${name}</strong> on this device so form guides work in a gym with no signal. Logging never needs a connection.</div>
       <div role="radiogroup" aria-label="Download size" style="display:flex;gap:8px;margin-bottom:10px;">${opt('images', 'Images only', _offlineSetBytes(imgs))}${opt('full', 'Images + video', _offlineSetBytes(full))}</div>
       <div id="offlineCovSummary" aria-live="polite" style="font-size:12px;color:var(--text2);margin-bottom:10px;line-height:1.45;">After download, in the gym without signal: ${esc(_offlineCovLine(cov.planned))} (of ${cov.total} exercises).${cov.planned.text ? ' The rest have no demo files, so they show text cues — those work for every exercise.' : ''}</div>`;
@@ -22690,7 +22694,7 @@ function openFormGuideFor(name){
   if(dbEx){
     let html = videoHtml;
     if(dbEx.benefits){
-      html += `<div style="background:rgba(200,255,0,0.08);border:0.5px solid rgba(200,255,0,0.25);border-radius:10px;padding:10px 12px;margin-bottom:14px;">
+      html += `<div style="background:rgba(var(--accent-rgb),0.08);border:0.5px solid rgba(var(--accent-rgb),0.25);border-radius:10px;padding:10px 12px;margin-bottom:14px;">
         <div style="font-size:10px;font-weight:700;color:var(--accent);text-transform:uppercase;letter-spacing:1.2px;margin-bottom:4px;">⭐ WHY THIS LIFT</div>
         <div style="font-size:13px;color:var(--text);">${dbEx.benefits}</div>
       </div>`;
@@ -24050,7 +24054,7 @@ function renderBWChart() {
       const diff = Math.round((latestEntry.weight - firstEntry.weight) * 10) / 10;
       const diffDisp = toDisp(Math.abs(latestEntry.weight - firstEntry.weight));
       const arrow = diff > 0 ? '▲' : diff < 0 ? '▼' : '●';
-      const col = diff > 0 ? '#ff6b6b' : diff < 0 ? '#c8ff00' : 'var(--text2)';
+      const col = diff > 0 ? '#ff6b6b' : diff < 0 ? 'var(--accent)' : 'var(--text2)';
       trendEl.innerHTML = `<span style="color:${col};font-weight:700;">${arrow} ${diffDisp} ${dispUnit}</span> <span style="color:var(--text2);">vs start</span>`;
     } else {
       trendEl.textContent = '';
@@ -25106,7 +25110,7 @@ function renderMuscleHeatmap(){
     <div style="display:flex;align-items:center;justify-content:center;gap:14px;margin-top:6px;font-size:10px;color:var(--text2);">
       <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:10px;height:10px;border-radius:3px;background:rgba(255,77,106,0.55);"></span>None</span>
       <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:10px;height:10px;border-radius:3px;background:rgba(255,140,66,0.7);"></span>Low</span>
-      <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:10px;height:10px;border-radius:3px;background:rgba(200,255,0,0.7);"></span>Mid</span>
+      <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:10px;height:10px;border-radius:3px;background:rgba(var(--accent-rgb),0.7);"></span>Mid</span>
       <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:10px;height:10px;border-radius:3px;background:rgba(76,255,145,0.85);"></span>Strong</span>
     </div>`;
 
@@ -26314,7 +26318,7 @@ function _renderWelcomeBackCard(){
     ? ` Log a session today to bank a <strong style="color:var(--accent);">+${COMEBACK_XP} XP</strong> comeback bonus.`
     : '';
   return `
-    <div style="margin:12px 16px 0;background:linear-gradient(135deg,rgba(200,255,0,0.10),rgba(123,77,255,0.08));border:1px solid rgba(200,255,0,0.35);border-radius:16px;padding:16px;">
+    <div style="margin:12px 16px 0;background:linear-gradient(135deg,rgba(var(--accent-rgb),0.10),rgba(123,77,255,0.08));border:1px solid rgba(var(--accent-rgb),0.35);border-radius:16px;padding:16px;">
       <div style="display:flex;align-items:center;gap:10px;">
         <div style="font-size:30px;">👋</div>
         <div style="flex:1;min-width:0;">
@@ -26579,7 +26583,7 @@ function _renderActiveRecovery(){
         <div style="font-size:10px;font-weight:800;color:var(--accent2);text-transform:uppercase;letter-spacing:1.2px;">Active recovery</div>
         <div style="font-size:13px;font-weight:700;color:var(--text);margin-top:1px;">${r[1]}</div>
         <div style="font-size:11px;color:var(--text2);margin-top:1px;line-height:1.35;">${r[2]}</div>
-        <button onclick="startMobilityFlow()" style="display:inline-block;margin-top:8px;background:rgba(200,255,0,0.1);border:0.5px solid rgba(200,255,0,0.3);border-radius:8px;padding:6px 12px;font-size:12px;font-weight:800;color:var(--accent);cursor:pointer;">▶ Guided mobility flow (10 min · +30 XP)</button>
+        <button onclick="startMobilityFlow()" style="display:inline-block;margin-top:8px;background:rgba(var(--accent-rgb),0.1);border:0.5px solid rgba(var(--accent-rgb),0.3);border-radius:8px;padding:6px 12px;font-size:12px;font-weight:800;color:var(--accent);cursor:pointer;">▶ Guided mobility flow (10 min · +30 XP)</button>
       </div>
     </div>`;
 }
@@ -26986,7 +26990,7 @@ function _renderPathCompletedThisWeekCard(){
       `<span style="background:var(--surface3);border-radius:8px;padding:3px 8px;font-size:11px;font-weight:700;color:var(--text2);">${esc(c)}</span>`
     ).join('');
     return `
-      <div style="margin:0 16px 10px;background:linear-gradient(135deg,rgba(200,255,0,0.10),rgba(123,77,255,0.08));border:1px solid rgba(200,255,0,0.35);border-radius:16px;padding:16px;">
+      <div style="margin:0 16px 10px;background:linear-gradient(135deg,rgba(var(--accent-rgb),0.10),rgba(123,77,255,0.08));border:1px solid rgba(var(--accent-rgb),0.35);border-radius:16px;padding:16px;">
         <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
           <div style="font-size:30px;">🏆</div>
           <div style="flex:1;min-width:0;">
@@ -27225,7 +27229,7 @@ function renderTodayWithPath() {
       </div>`;
   }
   html += `
-    <div style="padding:16px 16px 0;position:sticky;top:0;z-index:49;background:#0a0a0f;">
+    <div style="padding:16px 16px 0;position:sticky;top:0;z-index:49;background:var(--bg);">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
         <div style="font-size:11px;font-weight:800;color:var(--accent);text-transform:uppercase;letter-spacing:1.5px;">
           🎯 YOUR PATH · WEEK ${week} OF ${userPath.duration}
@@ -27379,16 +27383,16 @@ function renderTodayWithPath() {
           ${typeof _renderActiveRecovery === 'function' ? _renderActiveRecovery() : ''}
           <div style="display:flex;flex-direction:column;gap:10px;">
             <button onclick="openActivityLog()"
-              style="background:rgba(200,255,0,0.08);border:1px solid rgba(200,255,0,0.3);border-radius:12px;padding:13px 16px;font-size:14px;font-weight:700;color:var(--accent);cursor:pointer;text-align:left;display:flex;align-items:center;gap:10px;">
+              style="background:rgba(var(--accent-rgb),0.08);border:1px solid rgba(var(--accent-rgb),0.3);border-radius:12px;padding:13px 16px;font-size:14px;font-weight:700;color:var(--accent);cursor:pointer;text-align:left;display:flex;align-items:center;gap:10px;">
               <span style="font-size:20px;">🏃</span>
               <div>
                 <div>Log a different workout</div>
-                <div style="font-size:11px;font-weight:500;color:rgba(200,255,0,0.7);margin-top:1px;">Run, yoga, tennis, cycling…</div>
+                <div style="font-size:11px;font-weight:500;color:rgba(var(--accent-rgb),0.7);margin-top:1px;">Run, yoga, tennis, cycling…</div>
               </div>
             </button>
             ${(userPath && userPath.programme && userPath.programme !== 'HIIT') ? `
             <button data-prog="${esc(userPath.programme)}" onclick="openPathDayPicker(this.dataset.prog)"
-              style="background:rgba(200,255,0,0.07);border:1px solid rgba(200,255,0,0.3);border-radius:12px;padding:13px 16px;font-size:13px;font-weight:700;color:var(--accent);cursor:pointer;text-align:left;display:flex;align-items:center;gap:10px;">
+              style="background:rgba(var(--accent-rgb),0.07);border:1px solid rgba(var(--accent-rgb),0.3);border-radius:12px;padding:13px 16px;font-size:13px;font-weight:700;color:var(--accent);cursor:pointer;text-align:left;display:flex;align-items:center;gap:10px;">
               <span style="font-size:18px;">💪</span>
               <div>
                 <div>Train anyway — next up: ${getNextPathDay(userPath.programme) || 'your call'}</div>
@@ -27504,9 +27508,9 @@ function renderTodayWithPath() {
         html += `
           <div style="margin:16px 16px 0;">
             <div style="font-size:10px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:1.5px;margin-bottom:8px;">TODAY'S PATH WORKOUT</div>
-            <div style="background:var(--surface2);border:1px solid rgba(200,255,0,0.3);border-radius:16px;padding:18px;">
+            <div style="background:var(--surface2);border:1px solid rgba(var(--accent-rgb),0.3);border-radius:16px;padding:18px;">
               <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;">
-                <div style="background:rgba(200,255,0,0.1);border-radius:12px;padding:10px 14px;font-size:${badgeLabel.length > 6 ? '14px' : '22px'};font-weight:900;color:var(--accent);">${badgeLabel}</div>
+                <div style="background:rgba(var(--accent-rgb),0.1);border-radius:12px;padding:10px 14px;font-size:${badgeLabel.length > 6 ? '14px' : '22px'};font-weight:900;color:var(--accent);">${badgeLabel}</div>
                 <div>
                   <div style="font-size:18px;font-weight:800;">${titleLabel}</div>
                   <div style="font-size:12px;color:var(--text2);">${exs.length} exercises · ~${estMin} min</div>
@@ -27907,7 +27911,7 @@ function openPathDayPicker(programme){
   _pathDayPickerState = { programme, days: ranked.map(r => r.day) };
   b.innerHTML = ranked.map((r, i) => `
     <div onclick="pickPathDayIdx(${i})"
-      style="display:flex;align-items:center;gap:10px;padding:11px 10px;margin-bottom:6px;background:${i===0?'rgba(200,255,0,0.07)':'var(--surface2)'};border:1px solid ${i===0?'rgba(200,255,0,0.35)':'var(--border)'};border-radius:12px;cursor:pointer;">
+      style="display:flex;align-items:center;gap:10px;padding:11px 10px;margin-bottom:6px;background:${i===0?'rgba(var(--accent-rgb),0.07)':'var(--surface2)'};border:1px solid ${i===0?'rgba(var(--accent-rgb),0.35)':'var(--border)'};border-radius:12px;cursor:pointer;">
       <div style="flex:1;min-width:0;">
         <div style="font-size:14px;font-weight:700;">${esc(r.day)} ${i===0?'<span style="font-size:9px;font-weight:800;background:var(--accent);color:#000;border-radius:4px;padding:1px 5px;margin-left:4px;">RECOMMENDED</span>':''}</div>
         ${r.reasons.length?`<div style="font-size:11px;color:var(--text2);margin-top:2px;">${esc(r.reasons.join(' · '))}</div>`:''}
@@ -28238,7 +28242,7 @@ function _renderSwapRecs(focusGroup){
     <div style="font-size:10px;font-weight:800;color:var(--accent2);text-transform:uppercase;letter-spacing:1.2px;margin-bottom:6px;">💡 Recommended for you</div>
     ${recs.map(r => `
       <div data-prog="${esc(r.prog)}" data-name="${esc(r.name)}" onclick="_startRecSwap(this.dataset.prog,this.dataset.name)"
-        style="display:flex;align-items:center;gap:12px;padding:11px 12px;background:rgba(200,255,0,0.06);border:1px solid rgba(200,255,0,0.25);border-radius:10px;margin-bottom:6px;cursor:pointer;">
+        style="display:flex;align-items:center;gap:12px;padding:11px 12px;background:rgba(var(--accent-rgb),0.06);border:1px solid rgba(var(--accent-rgb),0.25);border-radius:10px;margin-bottom:6px;cursor:pointer;">
         <div style="font-size:18px;flex-shrink:0;">${progIcon[r.prog] || '🎯'}</div>
         <div style="flex:1;min-width:0;">
           <div style="font-size:14px;font-weight:700;">${esc(r.name)}</div>
@@ -28406,7 +28410,7 @@ function _renderAdhocList(){
         html += `
           <div style="background:var(--surface2);border-radius:10px;margin-bottom:6px;border:0.5px solid var(--border);overflow:hidden;">
             <div onclick="_toggleAdhocSection('${key}')" style="display:flex;align-items:center;gap:12px;padding:12px 14px;cursor:pointer;">
-              <div style="width:36px;height:36px;border-radius:9px;background:rgba(200,255,0,0.15);color:var(--accent);font-size:18px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">🛠</div>
+              <div style="width:36px;height:36px;border-radius:9px;background:rgba(var(--accent-rgb),0.15);color:var(--accent);font-size:18px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">🛠</div>
               <div style="flex:1;min-width:0;">
                 <div style="font-size:14px;font-weight:700;">${esc(w.name)}</div>
                 <div style="font-size:11px;color:var(--text2);margin-top:2px;">${subCount} day${subCount!==1?'s':''}</div>
@@ -29110,7 +29114,7 @@ function _renderPathTabActive() {
     let indicator = '';
     let workoutLabel = '';
 
-    if(d.isToday){ bg = 'rgba(200,255,0,0.06)'; border = 'rgba(200,255,0,0.4)'; }
+    if(d.isToday){ bg = 'rgba(var(--accent-rgb),0.06)'; border = 'rgba(var(--accent-rgb),0.4)'; }
 
     // Today is "all done" only when every planned item (core if a core day,
     // add-on if an add-on day) has been completed. Add-on completion is
@@ -29198,10 +29202,10 @@ function _renderPathTabActive() {
 
   return `
     <!-- Path Header — sticky so week badge stays visible while scrolling -->
-    <div style="padding:16px 16px 0;position:sticky;top:0;z-index:50;background:#0a0a0f;">
+    <div style="padding:16px 16px 0;position:sticky;top:0;z-index:50;background:var(--bg);">
       <!-- Week badge — centered at top so profile icon can't overlap it -->
       <div style="text-align:center;margin-bottom:14px;">
-        <div style="display:inline-flex;flex-direction:column;align-items:center;background:rgba(200,255,0,0.08);border:1px solid rgba(200,255,0,0.3);border-radius:14px;padding:10px 24px;">
+        <div style="display:inline-flex;flex-direction:column;align-items:center;background:rgba(var(--accent-rgb),0.08);border:1px solid rgba(var(--accent-rgb),0.3);border-radius:14px;padding:10px 24px;">
           <div style="font-size:11px;font-weight:800;color:var(--text2);text-transform:uppercase;letter-spacing:2px;margin-bottom:2px;">ACTIVE PATH</div>
           <div style="font-size:22px;font-weight:900;color:var(--accent);line-height:1.1;">WEEK ${week} <span style="font-size:14px;font-weight:600;color:var(--text2);">of ${userPath.duration}</span></div>
         </div>
@@ -29519,7 +29523,7 @@ function renderLibraryFilters(){
   ];
   const chip = (group, opt, active) => `
     <button onclick="setLibFilter('${group}', ${typeof opt.id === 'number' ? opt.id : "'"+opt.id+"'"})"
-      style="background:${active?'rgba(200,255,0,0.15)':'var(--surface2)'};border:1px solid ${active?'var(--accent)':'var(--border)'};border-radius:18px;padding:6px 12px;font-size:11px;font-weight:700;color:${active?'var(--accent)':'var(--text2)'};cursor:pointer;white-space:nowrap;">${opt.label}</button>`;
+      style="background:${active?'rgba(var(--accent-rgb),0.15)':'var(--surface2)'};border:1px solid ${active?'var(--accent)':'var(--border)'};border-radius:18px;padding:6px 12px;font-size:11px;font-weight:700;color:${active?'var(--accent)':'var(--text2)'};cursor:pointer;white-space:nowrap;">${opt.label}</button>`;
   const html = `
     <div style="display:flex;flex-wrap:wrap;gap:5px;width:100%;margin-bottom:6px;">
       ${goals.map(o => chip('goal', o, _libFilters.goal === o.id)).join('')}
@@ -29603,7 +29607,7 @@ function renderLibraryCards(){
           <div style="font-size:18px;color:var(--text2);flex-shrink:0;">›</div>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:5px;">
-          <span style="background:rgba(200,255,0,0.10);color:var(--accent);font-size:10px;font-weight:700;padding:3px 8px;border-radius:10px;">${p.level}</span>
+          <span style="background:rgba(var(--accent-rgb),0.10);color:var(--accent);font-size:10px;font-weight:700;padding:3px 8px;border-radius:10px;">${p.level}</span>
           <span style="background:var(--surface3);color:var(--text2);font-size:10px;font-weight:700;padding:3px 8px;border-radius:10px;">${p.goal}</span>
           <span style="background:var(--surface3);color:var(--text2);font-size:10px;font-weight:700;padding:3px 8px;border-radius:10px;">${p.daysPerWeek}× / week</span>
         </div>
@@ -29624,7 +29628,7 @@ function renderLibraryCards(){
       </div>
       <div style="font-size:13px;color:var(--text2);margin-bottom:8px;line-height:1.4;">${p.blurb}</div>
       <div style="display:flex;flex-wrap:wrap;gap:5px;">
-        <span style="background:rgba(200,255,0,0.10);color:var(--accent);font-size:10px;font-weight:700;padding:3px 8px;border-radius:10px;">${p.level}</span>
+        <span style="background:rgba(var(--accent-rgb),0.10);color:var(--accent);font-size:10px;font-weight:700;padding:3px 8px;border-radius:10px;">${p.level}</span>
         <span style="background:var(--surface3);color:var(--text2);font-size:10px;font-weight:700;padding:3px 8px;border-radius:10px;">${p.goal}</span>
         <span style="background:var(--surface3);color:var(--text2);font-size:10px;font-weight:700;padding:3px 8px;border-radius:10px;">${p.daysPerWeek}× / week</span>
         <span style="background:var(--surface3);color:var(--text2);font-size:10px;font-weight:700;padding:3px 8px;border-radius:10px;">${p.equipment}</span>
@@ -29647,7 +29651,7 @@ function openLibraryPreview(id){
       <div style="font-size:12px;color:var(--text2);margin-top:3px;">${p.author || 'Max Gainz'}</div>
     </div>
     <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:14px;">
-      <span style="background:rgba(200,255,0,0.10);color:var(--accent);font-size:11px;font-weight:700;padding:4px 10px;border-radius:12px;">${p.level}</span>
+      <span style="background:rgba(var(--accent-rgb),0.10);color:var(--accent);font-size:11px;font-weight:700;padding:4px 10px;border-radius:12px;">${p.level}</span>
       <span style="background:var(--surface3);color:var(--text2);font-size:11px;font-weight:700;padding:4px 10px;border-radius:12px;">${p.goal}</span>
       <span style="background:var(--surface3);color:var(--text2);font-size:11px;font-weight:700;padding:4px 10px;border-radius:12px;">${p.daysPerWeek}× / week</span>
       <span style="background:var(--surface3);color:var(--text2);font-size:11px;font-weight:700;padding:4px 10px;border-radius:12px;">${p.equipment}</span>
@@ -29906,7 +29910,7 @@ function _discRenderFilters(){
   const names = { goal:'Goal', level:'Level', days:'Days a week', equip:'Equipment', minutes:'Session length' };
   return Object.keys(o).map(g => `<div role="group" aria-label="${names[g]}" style="display:flex;flex-wrap:wrap;gap:5px;width:100%;margin-bottom:6px;">${o[g].map((opt, i) => {
     const on = _discFilters[g] === opt.id;
-    return `<button type="button" aria-pressed="${on}" onclick="discSetFilter('${g}', ${i})" style="background:${on ? 'rgba(200,255,0,0.15)' : 'var(--surface2)'};border:1px solid ${on ? 'var(--accent)' : 'var(--border)'};border-radius:18px;padding:6px 12px;font-size:11px;font-weight:700;color:${on ? 'var(--accent)' : 'var(--text2)'};cursor:pointer;white-space:nowrap;">${esc(opt.label)}</button>`;
+    return `<button type="button" aria-pressed="${on}" onclick="discSetFilter('${g}', ${i})" style="background:${on ? 'rgba(var(--accent-rgb),0.15)' : 'var(--surface2)'};border:1px solid ${on ? 'var(--accent)' : 'var(--border)'};border-radius:18px;padding:6px 12px;font-size:11px;font-weight:700;color:${on ? 'var(--accent)' : 'var(--text2)'};cursor:pointer;white-space:nowrap;">${esc(opt.label)}</button>`;
   }).join('')}</div>`).join('');
 }
 function _discAnswers(){
@@ -29922,7 +29926,7 @@ function _discRenderCards(){
   _discList = _discKeys().filter(k => _progMatches(_progInfo(k), _discFilters));
   if(top) _discList.sort((x, y) => (y === top.key) - (x === top.key));
   if(!_discList.length) return `<div style="text-align:center;padding:30px 16px;color:var(--text2);font-size:13px;">No programmes match those filters. <button type="button" onclick="discClearFilters()" style="background:none;border:none;color:var(--accent);cursor:pointer;font-weight:700;font-size:13px;">Clear filters</button></div>`;
-  const pill = (t, hi) => `<span style="background:${hi ? 'rgba(200,255,0,0.10)' : 'var(--surface3)'};color:${hi ? 'var(--accent)' : 'var(--text2)'};font-size:10px;font-weight:700;padding:3px 8px;border-radius:10px;">${esc(t)}</span>`;
+  const pill = (t, hi) => `<span style="background:${hi ? 'rgba(var(--accent-rgb),0.10)' : 'var(--surface3)'};color:${hi ? 'var(--accent)' : 'var(--text2)'};font-size:10px;font-weight:700;padding:3px 8px;border-radius:10px;">${esc(t)}</span>`;
   const cards = _discList.map((k, i) => {
     const p = _progInfo(k), m = p.meta;
     const inCmp = _discCompare.indexOf(k) !== -1;
@@ -29935,7 +29939,7 @@ function _discRenderCards(){
       </button>
       <div style="display:flex;flex-wrap:wrap;gap:5px;align-items:center;">
         ${pill(DISC_LEVEL_LABEL[m.level], true)}${pill(DISC_GOAL_LABEL[m.goal])}${pill(m.days.join(' or ') + ' days')}${pill(m.minutes[0] + '–' + m.minutes[1] + ' min')}${pill(p.equipClass === 'gym' ? 'Gym' : p.equipClass === 'home' ? 'Dumbbells' : 'No gym')}
-        <button type="button" aria-pressed="${inCmp}" ${cmpFull ? 'disabled' : ''} onclick="discToggleCompare(${i})" aria-label="Compare ${esc(p.name)}" style="margin-left:auto;background:${inCmp ? 'rgba(200,255,0,0.15)' : 'transparent'};border:1px solid ${inCmp ? 'var(--accent)' : 'var(--border)'};color:${inCmp ? 'var(--accent)' : 'var(--text2)'};border-radius:10px;padding:5px 10px;font-size:11px;font-weight:700;cursor:${cmpFull ? 'default' : 'pointer'};opacity:${cmpFull ? '0.45' : '1'};">${inCmp ? '✓ Compare' : '+ Compare'}</button>
+        <button type="button" aria-pressed="${inCmp}" ${cmpFull ? 'disabled' : ''} onclick="discToggleCompare(${i})" aria-label="Compare ${esc(p.name)}" style="margin-left:auto;background:${inCmp ? 'rgba(var(--accent-rgb),0.15)' : 'transparent'};border:1px solid ${inCmp ? 'var(--accent)' : 'var(--border)'};color:${inCmp ? 'var(--accent)' : 'var(--text2)'};border-radius:10px;padding:5px 10px;font-size:11px;font-weight:700;cursor:${cmpFull ? 'default' : 'pointer'};opacity:${cmpFull ? '0.45' : '1'};">${inCmp ? '✓ Compare' : '+ Compare'}</button>
       </div>
     </div>`;
   }).join('');
@@ -30184,7 +30188,7 @@ function renderPathStep1() {
       Pick your core programme. You can add extra workouts in the next steps.
     </div>
     <!-- Quick start — 2-tap presets that pre-fill the whole wizard to the review screen -->
-    <div style="background:var(--surface2);border:1px solid rgba(200,255,0,0.25);border-radius:14px;padding:12px;margin-bottom:18px;">
+    <div style="background:var(--surface2);border:1px solid rgba(var(--accent-rgb),0.25);border-radius:14px;padding:12px;margin-bottom:18px;">
       <div style="font-size:11px;font-weight:800;color:var(--accent);text-transform:uppercase;letter-spacing:1.5px;margin-bottom:8px;">⚡ Quick start</div>
       <div style="font-size:12px;color:var(--text2);margin-bottom:10px;line-height:1.4;">Not sure? Pick a recommended setup — you'll review &amp; can tweak it before starting.</div>
       <div style="display:flex;flex-direction:column;gap:8px;">
@@ -30219,7 +30223,7 @@ function renderPathStep1() {
     `).join('')}
     <!-- Strength meta-tile — opens the Strength picker (ULF + PPL + library) -->
     <div class="path-prog-card ${_strengthSelected ? 'selected' : ''}" role="button" tabindex="0" onkeydown="_cardKey(event,this)" aria-haspopup="dialog" onclick="openLibraryBrowse()"
-      style="background:linear-gradient(135deg,rgba(200,255,0,0.06),rgba(123,77,255,0.06));border-color:${_strengthSelected?'var(--accent)':'rgba(200,255,0,0.3)'};">
+      style="background:linear-gradient(135deg,rgba(var(--accent-rgb),0.06),rgba(123,77,255,0.06));border-color:${_strengthSelected?'var(--accent)':'rgba(var(--accent-rgb),0.3)'};">
       <div style="display:flex;align-items:center;gap:12px;">
         <div style="font-size:32px;">🏋️</div>
         <div style="flex:1;min-width:0;">
@@ -30446,8 +30450,8 @@ function renderPathStep4() {
               <div style="font-size:11px;color:var(--text2);">${opt.desc}</div>
             </div>
             <button onclick="toggleAddOn('${opt.type}')"
-              style="background:${existing ? 'rgba(255,77,106,0.15)' : 'rgba(200,255,0,0.1)'};
-                border:1px solid ${existing ? 'rgba(255,77,106,0.4)' : 'rgba(200,255,0,0.4)'};
+              style="background:${existing ? 'rgba(255,77,106,0.15)' : 'rgba(var(--accent-rgb),0.1)'};
+                border:1px solid ${existing ? 'rgba(255,77,106,0.4)' : 'rgba(var(--accent-rgb),0.4)'};
                 border-radius:8px;padding:6px 12px;font-size:12px;font-weight:700;
                 color:${existing ? 'var(--red)' : 'var(--accent)'};cursor:pointer;">
               ${existing ? '✕ Remove' : '+ Add'}
@@ -30740,7 +30744,7 @@ function renderGame(){
     achHTML+=lkd.map(a=>renderAch(a,false)).join('');
   });
   // Prepend overall header
-  achHTML=`<div style="padding:10px 16px;font-size:11px;font-weight:700;color:var(--accent);background:rgba(200,255,0,0.06);border-bottom:0.5px solid rgba(200,255,0,0.2);">
+  achHTML=`<div style="padding:10px 16px;font-size:11px;font-weight:700;color:var(--accent);background:rgba(var(--accent-rgb),0.06);border-bottom:0.5px solid rgba(var(--accent-rgb),0.2);">
     ⭐ ${totalUnlocked} of ${ACHIEVEMENTS.length} achievements unlocked
   </div>`+achHTML;
   document.getElementById('achievementsList').innerHTML=achHTML;
@@ -30780,7 +30784,7 @@ function openSessDetail(idx){
       return`<div class="sess-detail-row"><div style="flex:1;"><div style="font-size:13px;font-weight:700;">${esc(name)}</div><div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;">${setsHtml}</div>${noteHtml}</div></div>`;
     }).join(''):'<div style="padding:20px;text-align:center;color:var(--text2);font-size:13px;">No set data recorded</div>';
     if(s.progressions&&s.progressions.length){
-      document.getElementById('sessDetailContent').innerHTML+=`<div style="padding:12px 16px;background:rgba(200,255,0,0.08);border-top:0.5px solid var(--border);"><div style="font-size:11px;font-weight:700;color:var(--accent);text-transform:uppercase;letter-spacing:1px;margin-bottom:4px;">Weight Progressions Applied</div>${s.progressions.map(p=>`<div style="font-size:12px;color:var(--text2);">⬆ ${esc(p.name)}: ${esc(p.current)}kg → ${esc(p.suggested)}kg</div>`).join('')}</div>`;
+      document.getElementById('sessDetailContent').innerHTML+=`<div style="padding:12px 16px;background:rgba(var(--accent-rgb),0.08);border-top:0.5px solid var(--border);"><div style="font-size:11px;font-weight:700;color:var(--accent);text-transform:uppercase;letter-spacing:1px;margin-bottom:4px;">Weight Progressions Applied</div>${s.progressions.map(p=>`<div style="font-size:12px;color:var(--text2);">⬆ ${esc(p.name)}: ${esc(p.current)}kg → ${esc(p.suggested)}kg</div>`).join('')}</div>`;
     }
   }
   document.getElementById('sessDetailMod').classList.add('open');
@@ -31352,18 +31356,33 @@ function updateProfileButton(){
 
 // ── COLOUR THEMES ──
 const THEMES = [
-  { id:'electric', name:'Electric', accent:'#c8ff00', accent2:'#00d4ff' },
-  { id:'inferno',  name:'Inferno',  accent:'#ff8c42', accent2:'#ff4d6a' },
-  { id:'aurora',   name:'Aurora',   accent:'#9d7bff', accent2:'#39e09b' },
+  { id:'electric', name:'Electric', accent:'#c8ff00', accent2:'#00d4ff', rgb:'200,255,0' },
+  { id:'inferno',  name:'Inferno',  accent:'#ff8c42', accent2:'#ff4d6a', rgb:'255,140,66' },
+  { id:'aurora',   name:'Aurora',   accent:'#9d7bff', accent2:'#39e09b', rgb:'157,123,255' },
+  // Nocturne: a full palette, not just an accent pair — quiet blue-grey ground, one violet accent.
+  { id:'nocturne', name:'Nocturne', accent:'#9184d9', accent2:'#8fc7d9', rgb:'145,132,217', vars:{
+      '--bg':'#161826', '--surface':'#1d2030', '--surface2':'#232637', '--surface3':'#2c3044',
+      '--border':'rgba(233,233,237,0.12)', '--text':'#e9e9ed', '--text2':'#9397ab',
+      '--red':'#e58a9a', '--orange':'#e0b184', '--green':'#8fc7a8', '--purple':'#b5abfc',
+      '--nav-bg':'rgba(22,24,38,0.97)' } },
 ];
+// Every variable any theme may override; a theme that doesn't set one falls back to the :root value.
+const THEME_VARS = ['--bg','--surface','--surface2','--surface3','--border','--text','--text2','--red','--orange','--green','--purple','--nav-bg'];
 
 let activeTheme = localStorage.getItem('appTheme') || 'electric';
 
 function applyTheme(id) {
   const t = THEMES.find(x => x.id === id) || THEMES[0];
   activeTheme = t.id;
-  document.documentElement.style.setProperty('--accent',  t.accent);
-  document.documentElement.style.setProperty('--accent2', t.accent2);
+  const root = document.documentElement;
+  root.style.setProperty('--accent',  t.accent);
+  root.style.setProperty('--accent2', t.accent2);
+  root.style.setProperty('--accent-rgb', t.rgb);
+  THEME_VARS.forEach(k => {
+    if (t.vars && t.vars[k]) root.style.setProperty(k, t.vars[k]);
+    else root.style.removeProperty(k);
+  });
+  root.setAttribute('data-theme', t.id);
   localStorage.setItem('appTheme', t.id);
   renderThemeSwatches();
 }
@@ -31373,7 +31392,7 @@ function renderThemeSwatches() {
   if (!el) return;
   el.innerHTML = THEMES.map(t => {
     const sel = t.id === activeTheme;
-    return `<button onclick="applyTheme('${t.id}')" style="background:var(--surface);border:2px solid ${sel ? t.accent : 'var(--border)'};border-radius:10px;padding:10px 6px;cursor:pointer;transition:all 0.2s;${sel ? `box-shadow:0 0 10px ${t.accent}55;` : ''}">
+    return `<button type="button" aria-pressed="${sel}" onclick="applyTheme('${t.id}')" style="background:var(--surface);border:2px solid ${sel ? t.accent : 'var(--border)'};border-radius:10px;padding:10px 4px;min-height:44px;cursor:pointer;font-family:inherit;transition:all 0.2s;${sel ? `box-shadow:0 0 10px ${t.accent}55;` : ''}">
       <div style="display:flex;gap:5px;justify-content:center;margin-bottom:6px;">
         <div style="width:18px;height:18px;border-radius:50%;background:${t.accent};"></div>
         <div style="width:18px;height:18px;border-radius:50%;background:${t.accent2};"></div>
@@ -32835,7 +32854,7 @@ window.addEventListener('offline', updateOnlineStatus);
 
 <!-- AUTH SCREEN -->
 <div id="authMod">
-  <div style="width:100%;max-width:420px;min-height:100vh;background:#0a0a0f;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:40px 20px;box-sizing:border-box;">
+  <div style="width:100%;max-width:420px;min-height:100vh;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:40px 20px;box-sizing:border-box;">
     <img id="authScreenIcon" alt="Max Gainz" style="width:80px;height:80px;margin-bottom:24px;border-radius:18px;" onerror="this.style.display='none'">
     <div style="font-size:32px;font-weight:900;margin-bottom:8px;color:#f0f0f0;">Max Gainz</div>
     <div style="font-size:14px;color:#8888aa;margin-bottom:24px;">Your training. Elevated.</div>
@@ -32927,7 +32946,7 @@ window.addEventListener('offline', updateOnlineStatus);
         <div style="font-size:48px;margin-bottom:16px;">📧</div>
         <div style="font-size:20px;font-weight:800;color:#f0f0f0;margin-bottom:12px;">Check your email</div>
         <div style="font-size:14px;color:#8888aa;margin-bottom:8px;">We sent a confirmation link to:</div>
-        <div style="font-size:14px;font-weight:700;color:#c8ff00;margin-bottom:24px;" id="authConfirmEmail"></div>
+        <div style="font-size:14px;font-weight:700;color:var(--accent);margin-bottom:24px;" id="authConfirmEmail"></div>
         <div style="font-size:13px;color:#8888aa;margin-bottom:32px;line-height:1.6;">Click the link in the email to activate your account, then come back and sign in.</div>
         <button type="button" class="btn-p" style="width:100%;margin-bottom:12px;font-size:15px;padding:14px;" onclick="showAuthLogin()">Go to Sign In</button>
         <div style="font-size:12px;color:#8888aa;margin-top:8px;">Didn't receive it? Check your spam folder, or</div>
