@@ -23,7 +23,8 @@ html { height: 100%; }
 body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif; background: var(--bg); color: var(--text); height: 100%; overflow: hidden; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; font-feature-settings: "cv11", "ss01", "ss03"; }
 :root {
   /* ── Color tokens ── */
-  --accent: #c8ff00; --accent2: #00d4ff; --accent-rgb: 200,255,0;
+  --accent: #c8ff00; --accent2: #00d4ff; --accent-rgb: 200,255,0; --accent2-rgb: 0,212,255;
+  --red-rgb: 255,77,106; --orange-rgb: 255,140,66; --green-rgb: 76,255,145;   /* tint bases: rgba(var(--x-rgb), a) */
   --nav-bg: rgba(10,10,15,0.97);
   --surface: #14141c; --surface2: #1e1e2a; --surface3: #252535;
   --border: rgba(255,255,255,0.08); --text: #f0f0f0; --text2: #8888aa;
@@ -277,13 +278,13 @@ button.chip { font-family:inherit; }
 .btn-p:active { transform: scale(0.97); }
 .btn-s { background: var(--surface2); color: var(--text); border: 0.5px solid var(--border); border-radius: 12px; font-size: 13px; font-weight: 600; padding: 12px 16px; cursor: pointer; }
 .tag { font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 6px; }
-.tag-chest { background: rgba(255,77,106,0.15); color: var(--red); }
-.tag-back { background: rgba(0,212,255,0.15); color: var(--accent2); }
-.tag-legs,.tag-glutes { background: rgba(0,212,255,0.15); color: var(--accent2); }
+.tag-chest { background: rgba(var(--red-rgb),0.15); color: var(--red); }
+.tag-back { background: rgba(var(--accent2-rgb),0.15); color: var(--accent2); }
+.tag-legs,.tag-glutes { background: rgba(var(--accent2-rgb),0.15); color: var(--accent2); }
 .tag-shoulders { background: rgba(157,123,255,0.15); color: var(--purple); }
 .tag-triceps { background: rgba(var(--accent-rgb),0.15); color: var(--accent); }
 .tag-biceps { background: rgba(57,224,155,0.15); color: var(--green); }
-.tag-core { background: rgba(255,140,66,0.15); color: var(--orange); }
+.tag-core { background: rgba(var(--orange-rgb),0.15); color: var(--orange); }
 .chip { flex-shrink:0; padding:6px 14px; border-radius:20px; font-size:12px; font-weight:600; cursor:pointer; border:0.5px solid var(--border); background:var(--surface); color:var(--text2); }
 .chip.active { background:var(--accent); color:#000; border-color:var(--accent); }
 .modal-ov { display:none; position:fixed; inset:0; background:rgba(0,0,0,0.85); z-index:var(--z-modal); align-items:flex-end; justify-content:center; backdrop-filter:blur(4px); }
@@ -411,7 +412,7 @@ button.chip { font-family:inherit; }
 .sess-header { padding:10px 16px 6px; display:flex; align-items:center; justify-content:space-between; }
 .day-badge { font-size:11px; font-weight:700; letter-spacing:1px; text-transform:uppercase; padding:5px 12px; border-radius:20px; }
 .badge-u { background:rgba(var(--accent-rgb),0.15); color:var(--accent); }
-.badge-l { background:rgba(0,212,255,0.15); color:var(--accent2); }
+.badge-l { background:rgba(var(--accent2-rgb),0.15); color:var(--accent2); }
 .badge-f { background:rgba(157,123,255,0.15); color:var(--purple); }
 .timer-pill { background:var(--surface); border-radius:20px; padding:3px 10px; font-size:14px; font-weight:900; border:0.5px solid var(--border); flex-shrink:0; }
 .prog-strip { margin:10px 16px 0; height:4px; background:var(--surface3); border-radius:2px; overflow:hidden; }
@@ -425,14 +426,14 @@ button.chip { font-family:inherit; }
 @keyframes iconPulse { 0%,100%{opacity:1;} 50%{opacity:0.4;color:var(--accent);} }
 .curr-name.pulse-first-time { animation:iconPulse 1.4s ease-in-out 2; }
 .toast { position:fixed; bottom:calc(100px + env(safe-area-inset-bottom, 0px)); left:50%; transform:translateX(-50%) translateY(20px); background:var(--surface2); border:0.5px solid var(--border); color:var(--text); font-size:13px; font-weight:700; padding:10px 18px; border-radius:var(--radius-pill); z-index:var(--z-toast); opacity:0; transition:opacity var(--dur-base) var(--ease-out), transform var(--dur-base) var(--ease-out); pointer-events:none; white-space:normal; max-width:min(90vw, 360px); text-align:center; line-height:1.4; }
-.toast.tone-info    { border-color:rgba(0,212,255,0.4); color:var(--accent2); }
-.toast.tone-success { border-color:rgba(76,255,145,0.4); color:#4cff91; }
+.toast.tone-info    { border-color:rgba(var(--accent2-rgb),0.4); color:var(--accent2); }
+.toast.tone-success { border-color:rgba(var(--green-rgb),0.4); color:#4cff91; }
 .toast.tone-warning { border-color:rgba(255,165,0,0.45); color:#ffb547; }
-.toast.tone-error   { border-color:rgba(255,77,106,0.4); color:#ff4d6a; }
+.toast.tone-error   { border-color:rgba(var(--red-rgb),0.4); color:#ff4d6a; }
 .toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
-#offlineBanner { position:fixed; bottom:var(--nav-h, calc(68px + env(safe-area-inset-bottom, 0px))); left:50%; transform:translateX(-50%) translateY(20px); width:100%; max-width:420px; z-index:var(--z-banner); background:#1a1a1a; border:1px solid rgba(255,140,66,0.35); border-radius:var(--radius-sm) var(--radius-sm) 0 0; color:#ff8c42; font-size:12px; font-weight:700; text-align:center; padding:var(--space-2) var(--space-4); opacity:0; transition:opacity var(--dur-base) ease, transform var(--dur-base) ease; pointer-events:none; }
+#offlineBanner { position:fixed; bottom:var(--nav-h, calc(68px + env(safe-area-inset-bottom, 0px))); left:50%; transform:translateX(-50%) translateY(20px); width:100%; max-width:420px; z-index:var(--z-banner); background:#1a1a1a; border:1px solid rgba(var(--orange-rgb),0.35); border-radius:var(--radius-sm) var(--radius-sm) 0 0; color:#ff8c42; font-size:12px; font-weight:700; text-align:center; padding:var(--space-2) var(--space-4); opacity:0; transition:opacity var(--dur-base) ease, transform var(--dur-base) ease; pointer-events:none; }
 #offlineBanner.show { opacity:1; transform:translateX(-50%) translateY(0); }
-#syncBanner { position:fixed; bottom:var(--nav-h, calc(68px + env(safe-area-inset-bottom, 0px))); left:50%; transform:translateX(-50%) translateY(20px); width:100%; max-width:420px; z-index:var(--z-banner); background:#1a1a1a; border:1px solid rgba(0,212,255,0.35); border-radius:var(--radius-sm) var(--radius-sm) 0 0; color:var(--accent2); font-size:12px; font-weight:700; text-align:center; padding:var(--space-2) var(--space-4); opacity:0; transition:opacity var(--dur-base) ease, transform var(--dur-base) ease; pointer-events:none; display:flex; align-items:center; justify-content:center; gap:var(--space-2); }
+#syncBanner { position:fixed; bottom:var(--nav-h, calc(68px + env(safe-area-inset-bottom, 0px))); left:50%; transform:translateX(-50%) translateY(20px); width:100%; max-width:420px; z-index:var(--z-banner); background:#1a1a1a; border:1px solid rgba(var(--accent2-rgb),0.35); border-radius:var(--radius-sm) var(--radius-sm) 0 0; color:var(--accent2); font-size:12px; font-weight:700; text-align:center; padding:var(--space-2) var(--space-4); opacity:0; transition:opacity var(--dur-base) ease, transform var(--dur-base) ease; pointer-events:none; display:flex; align-items:center; justify-content:center; gap:var(--space-2); }
 #syncBanner.show { opacity:1; transform:translateX(-50%) translateY(0); }
 #syncBanner .sync-dot { display:inline-block; width:6px; height:6px; background:var(--accent2); border-radius:50%; animation:syncPulse 1.2s ease-in-out infinite; }
 @keyframes syncPulse { 0%,100% { opacity:0.3; transform:scale(0.85); } 50% { opacity:1; transform:scale(1.1); } }
@@ -450,7 +451,7 @@ button.chip { font-family:inherit; }
 
 /* ── Swipe-to-delete (custom programmes + custom HIIT) ── */
 .swipe-row { position:relative; overflow:hidden; border-radius:14px; }
-.swipe-actions { position:absolute; inset:0; display:flex; align-items:center; justify-content:flex-end; padding-right:24px; background:linear-gradient(90deg, rgba(255,77,106,0.6), rgba(255,77,106,1)); color:#fff; font-weight:800; font-size:13px; letter-spacing:0.5px; pointer-events:none; }
+.swipe-actions { position:absolute; inset:0; display:flex; align-items:center; justify-content:flex-end; padding-right:24px; background:linear-gradient(90deg, rgba(var(--red-rgb),0.6), rgba(var(--red-rgb),1)); color:#fff; font-weight:800; font-size:13px; letter-spacing:0.5px; pointer-events:none; }
 .swipe-actions .ico { font-size:18px; margin-right:8px; }
 .swipe-card { position:relative; will-change:transform; transition:transform 0.25s cubic-bezier(0.32,0.72,0,1); z-index:1; }
 .swipe-card.dragging { transition:none; }
@@ -646,8 +647,8 @@ button.set-bub { font-family:inherit; color:inherit; }
 .day-card { margin:0 16px 10px; border-radius:16px; overflow:hidden; border:0.5px solid var(--border); }
 .day-head { padding:14px 16px; display:flex; align-items:center; gap:12px; background:var(--surface); cursor:pointer; }
 .day-icon { width:40px; height:40px; border-radius:12px; display:flex; align-items:center; justify-content:center; font-size:18px; flex-shrink:0; }
-.ic-u{background:rgba(var(--accent-rgb),0.15);} .ic-l{background:rgba(0,212,255,0.15);} .ic-f{background:rgba(157,123,255,0.15);}
-.ic-push{background:rgba(255,77,106,0.12);} .ic-pull{background:rgba(0,212,255,0.1);} .ic-legs{background:rgba(157,123,255,0.1);}
+.ic-u{background:rgba(var(--accent-rgb),0.15);} .ic-l{background:rgba(var(--accent2-rgb),0.15);} .ic-f{background:rgba(157,123,255,0.15);}
+.ic-push{background:rgba(var(--red-rgb),0.12);} .ic-pull{background:rgba(var(--accent2-rgb),0.1);} .ic-legs{background:rgba(157,123,255,0.1);}
 .ex-row { display:flex; align-items:center; padding:12px 16px; border-top:0.5px solid var(--border); background:var(--surface); }
 .pb-bar { height:6px; background:var(--surface3); border-radius:3px; overflow:hidden; margin-top:4px; }
 .pb-fill { height:100%; border-radius:3px; transition:width 0.5s ease; }
@@ -683,7 +684,7 @@ button.sess-row { width:100%; text-align:left; font-family:inherit; color:inheri
 /* Weight suggestion banner */
 .wt-suggest { margin:8px 0; padding:10px 12px; border-radius:10px; font-size:12px; font-weight:600; }
 .wt-suggest.up { background:rgba(var(--accent-rgb),0.1); color:var(--accent); border:0.5px solid rgba(var(--accent-rgb),0.3); }
-.wt-suggest.down { background:rgba(255,77,106,0.1); color:var(--red); border:0.5px solid rgba(255,77,106,0.3); }
+.wt-suggest.down { background:rgba(var(--red-rgb),0.1); color:var(--red); border:0.5px solid rgba(var(--red-rgb),0.3); }
 .wt-suggest.hold { background:rgba(57,224,155,0.1); color:var(--green); border:0.5px solid rgba(57,224,155,0.3); }
 
 /* Rest alert popup */
@@ -781,7 +782,7 @@ button.sess-row { width:100%; text-align:left; font-family:inherit; color:inheri
   .section-label { padding: 8px 20px 4px; }
 }
 
-.coach-card{margin:12px 16px 0;background:var(--surface2);border:1px solid rgba(0,212,255,0.35);border-radius:16px;padding:14px 16px;}
+.coach-card{margin:12px 16px 0;background:var(--surface2);border:1px solid rgba(var(--accent2-rgb),0.35);border-radius:16px;padding:14px 16px;}
 .coach-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;}
 .coach-title{font-size:11px;font-weight:800;color:var(--accent2);text-transform:uppercase;letter-spacing:1.5px;margin:0;}
 .coach-tag{font-size:10px;font-weight:700;color:var(--text2);background:var(--surface3);border-radius:6px;padding:2px 6px;white-space:nowrap;}
@@ -803,7 +804,7 @@ button.sess-row { width:100%; text-align:left; font-family:inherit; color:inheri
 .nl-sets li{padding:8px 10px;background:var(--surface2);border-radius:10px;margin-bottom:6px;font-size:14px;font-weight:700;color:var(--text);}
 .nl-note{font-size:12px;color:var(--text2);margin:0 0 6px;line-height:1.4;}
 .nl-q{font-size:14px;color:var(--text);margin:0 0 10px;line-height:1.45;}
-.recap-card{background:var(--surface2);border:1px solid rgba(0,212,255,0.35);border-radius:18px;padding:14px 16px;margin:0 16px 12px;}
+.recap-card{background:var(--surface2);border:1px solid rgba(var(--accent2-rgb),0.35);border-radius:18px;padding:14px 16px;margin:0 16px 12px;}
 .recap-head{font-size:16px;font-weight:800;color:var(--text);margin:0 0 6px;line-height:1.3;}
 .recap-head strong,.recap-card .coach-text strong{color:var(--accent2);}
 .recap-src{font-size:11px;color:var(--text2);margin:8px 0 0;}
@@ -914,7 +915,7 @@ details.pf-sec:not([open]){gap:0;}
       <!-- HIIT pre-session action bar (shown before Start, not sticky) -->
       <div id="hiitPreBar" style="display:none;padding:10px 16px 8px;border-bottom:0.5px solid var(--border);">
         <button onclick="handleHIITStart()" style="width:100%;background:var(--accent);color:#000;border:none;border-radius:12px;font-size:15px;font-weight:800;padding:14px;cursor:pointer;margin-bottom:8px;">▶ Start Session</button>
-        <button onclick="cancelSession()" style="width:100%;background:rgba(255,77,106,0.08);color:var(--red);border:0.5px solid rgba(255,77,106,0.25);border-radius:12px;font-size:13px;font-weight:600;padding:11px;cursor:pointer;">✕ Cancel &amp; discard session</button>
+        <button onclick="cancelSession()" style="width:100%;background:rgba(var(--red-rgb),0.08);color:var(--red);border:0.5px solid rgba(var(--red-rgb),0.25);border-radius:12px;font-size:13px;font-weight:600;padding:11px;cursor:pointer;">✕ Cancel &amp; discard session</button>
       </div>
       <!-- Compact sticky bar: counter + timer + progress + scroll-driven exercise name + mini day-badge -->
       <div class="sticky-hdr" id="sessStickyHdr">
@@ -951,13 +952,13 @@ details.pf-sec:not([open]){gap:0;}
       <!-- Guided warm-up banner — sits ABOVE the now-lifting card. Dismissible
            per session (✕) and auto-hides for the rest of the session once the
            guided flow completes. Visibility synced in updateSessUI. -->
-      <div id="warmupBanner" style="display:none;margin:12px 16px 0;background:rgba(255,140,66,0.08);border:1px solid rgba(255,140,66,0.35);border-radius:14px;padding:10px 12px;align-items:center;gap:10px;">
+      <div id="warmupBanner" style="display:none;margin:12px 16px 0;background:rgba(var(--orange-rgb),0.08);border:1px solid rgba(var(--orange-rgb),0.35);border-radius:14px;padding:10px 12px;align-items:center;gap:10px;">
         <div style="font-size:18px;flex-shrink:0;">🔥</div>
         <div style="flex:1;min-width:0;">
           <div style="font-size:13px;font-weight:800;color:var(--text);">Guided warm-up</div>
           <div style="font-size:11px;color:var(--text2);">2 min · primes today's muscles before your first heavy set</div>
         </div>
-        <button onclick="startGuidedWarmup()" style="flex-shrink:0;background:rgba(255,140,66,0.18);border:0.5px solid rgba(255,140,66,0.5);border-radius:9px;padding:8px 14px;font-size:12px;font-weight:800;color:var(--orange, #ff8c42);cursor:pointer;">▶ Start</button>
+        <button onclick="startGuidedWarmup()" style="flex-shrink:0;background:rgba(var(--orange-rgb),0.18);border:0.5px solid rgba(var(--orange-rgb),0.5);border-radius:9px;padding:8px 14px;font-size:12px;font-weight:800;color:var(--orange, #ff8c42);cursor:pointer;">▶ Start</button>
         <button onclick="dismissWarmupBanner()" style="flex-shrink:0;background:transparent;border:none;color:var(--text2);font-size:15px;cursor:pointer;padding:4px 6px;" title="Not this session">✕</button>
       </div>
       <div class="curr-card" id="currCard">
@@ -973,7 +974,7 @@ details.pf-sec:not([open]){gap:0;}
         <!-- Phase 2: coach weight accepted on Today (undoable) -->
         <div id="coachApplied" class="coach-applied" role="status" hidden></div>
         <!-- Last time reference -->
-        <div id="lastTimeRef" style="display:none;margin:8px 0 12px;padding:10px 12px;background:rgba(0,212,255,0.08);border:0.5px solid rgba(0,212,255,0.25);border-radius:10px;"></div>
+        <div id="lastTimeRef" style="display:none;margin:8px 0 12px;padding:10px 12px;background:rgba(var(--accent2-rgb),0.08);border:0.5px solid rgba(var(--accent2-rgb),0.25);border-radius:10px;"></div>
         <!-- Exercise note display -->
         <div id="exNoteDisplay" style="display:none;margin:0 0 12px;padding:10px 12px;background:rgba(255,160,0,0.08);border:0.5px solid rgba(255,160,0,0.25);border-radius:10px;font-size:12px;color:var(--text);"></div>
         <!-- Superset info (shown when in a superset) -->
@@ -1059,7 +1060,7 @@ details.pf-sec:not([open]){gap:0;}
           <!-- Session exercise management -->
           <div id="sessEditRow" style="display:none;flex-direction:row;gap:8px;margin-bottom:4px;">
             <button onclick="sessAddExercise()" class="more-btn" style="flex:1;color:var(--accent);border-color:rgba(var(--accent-rgb),0.35);">+ Add exercise</button>
-            <button onclick="sessRemoveExercise()" class="more-btn" style="flex:1;color:var(--red);border-color:rgba(255,77,106,0.35);">✕ Remove this</button>
+            <button onclick="sessRemoveExercise()" class="more-btn" style="flex:1;color:var(--red);border-color:rgba(var(--red-rgb),0.35);">✕ Remove this</button>
           </div>
         </div>
       </div>
@@ -1100,7 +1101,7 @@ details.pf-sec:not([open]){gap:0;}
       </div>
       <!-- Session queue -->
       <div id="mainFinishBtn" style="padding:12px 16px 0;"><button onclick="confirmFinishSession()" style="width:100%;background:var(--green);color:#000;border:none;border-radius:12px;font-size:15px;font-weight:800;padding:14px;cursor:pointer;">🏁 Finish &amp; Save Session</button></div>
-      <div id="mainCancelBtn" style="padding:8px 16px 0;"><button onclick="cancelSession()" style="width:100%;background:rgba(255,77,106,0.08);color:var(--red);border:0.5px solid rgba(255,77,106,0.25);border-radius:12px;font-size:13px;font-weight:600;padding:11px;cursor:pointer;">✕ Cancel &amp; discard session</button></div>
+      <div id="mainCancelBtn" style="padding:8px 16px 0;"><button onclick="cancelSession()" style="width:100%;background:rgba(var(--red-rgb),0.08);color:var(--red);border:0.5px solid rgba(var(--red-rgb),0.25);border-radius:12px;font-size:13px;font-weight:600;padding:11px;cursor:pointer;">✕ Cancel &amp; discard session</button></div>
 
       <!-- Garry's Upcoming Block Section (shown only during Garry's sessions) -->
       <div id="garrysUpcomingSection" style="display:none;padding:12px 16px 0;margin-bottom:8px;">
@@ -1610,7 +1611,7 @@ details.pf-sec:not([open]){gap:0;}
           <!-- Data actions -->
           <div data-pbc="data-row" style="display:flex;gap:8px;margin-bottom:10px;">
             <button data-pb="data-exportjson" onclick="exportData()" style="flex:1;background:var(--surface2);border:0.5px solid var(--border);border-radius:10px;padding:11px;font-size:12px;font-weight:700;color:var(--text);cursor:pointer;">⬇ Export JSON</button>
-            <button data-pb="data-clear" onclick="confirmClear()" style="flex:1;background:rgba(255,77,106,0.08);border:0.5px solid rgba(255,77,106,0.3);border-radius:10px;padding:11px;font-size:12px;font-weight:700;color:var(--red);cursor:pointer;">🗑 Clear history</button>
+            <button data-pb="data-clear" onclick="confirmClear()" style="flex:1;background:rgba(var(--red-rgb),0.08);border:0.5px solid rgba(var(--red-rgb),0.3);border-radius:10px;padding:11px;font-size:12px;font-weight:700;color:var(--red);cursor:pointer;">🗑 Clear history</button>
           </div>
           <button data-pb="data-health" onclick="openDataHealth()" style="width:100%;background:var(--surface2);border:0.5px solid var(--border);border-radius:10px;padding:11px;font-size:13px;font-weight:700;color:var(--text);cursor:pointer;margin-bottom:10px;">🩺 Data health check</button>
           <!-- Path -->
@@ -1668,7 +1669,7 @@ details.pf-sec:not([open]){gap:0;}
 
         <!-- Delete Account Section -->
         <div data-pb="data-delete" style="margin-top:20px;padding-top:20px;border-top:0.5px solid var(--border);">
-          <div style="background:rgba(255,77,106,0.1);border:0.5px solid rgba(255,77,106,0.25);border-radius:10px;padding:12px;margin-bottom:12px;">
+          <div style="background:rgba(var(--red-rgb),0.1);border:0.5px solid rgba(var(--red-rgb),0.25);border-radius:10px;padding:12px;margin-bottom:12px;">
             <div style="font-size:12px;font-weight:700;color:var(--red);margin-bottom:4px;">⚠️ Delete Account</div>
             <div style="font-size:12px;color:var(--text2);margin-bottom:12px;">This action cannot be undone. You can download a complete copy of your data first.</div>
             <button onclick="initiateAccountDeletion()" style="background:var(--red);color:#fff;border:none;border-radius:8px;padding:12px;font-size:13px;font-weight:700;cursor:pointer;width:100%;">Delete My Account</button>
@@ -2538,7 +2539,7 @@ details.pf-sec:not([open]){gap:0;}
     <!-- Remove button — only shown when editing an existing tile (not when adding). -->
     <div id="pbPickerRemoveRow" style="display:none;margin-bottom:12px;">
       <button onclick="removeCurrentPBTile()"
-        style="width:100%;background:rgba(255,77,106,0.08);border:0.5px solid rgba(255,77,106,0.35);border-radius:10px;padding:10px;font-size:13px;font-weight:700;color:var(--red);cursor:pointer;">
+        style="width:100%;background:rgba(var(--red-rgb),0.08);border:0.5px solid rgba(var(--red-rgb),0.35);border-radius:10px;padding:10px;font-size:13px;font-weight:700;color:var(--red);cursor:pointer;">
         🗑 Remove this tile
       </button>
     </div>
@@ -7367,7 +7368,7 @@ function showActionSheet(title, actions){
   document.getElementById('actionSheetTitle').textContent = title || '';
   const body = document.getElementById('actionSheetBody');
   body.innerHTML = actions.map((a, i) => `
-    <button data-action-idx="${i}" style="width:100%;background:${a.danger ? 'rgba(255,77,106,0.10)' : 'var(--surface2)'};border:0.5px solid ${a.danger ? 'rgba(255,77,106,0.3)' : 'var(--border)'};border-radius:12px;padding:14px;font-size:14px;font-weight:700;color:${a.danger ? 'var(--red)' : 'var(--text)'};cursor:pointer;margin-bottom:8px;display:flex;align-items:center;gap:14px;text-align:left;">
+    <button data-action-idx="${i}" style="width:100%;background:${a.danger ? 'rgba(var(--red-rgb),0.10)' : 'var(--surface2)'};border:0.5px solid ${a.danger ? 'rgba(var(--red-rgb),0.3)' : 'var(--border)'};border-radius:12px;padding:14px;font-size:14px;font-weight:700;color:${a.danger ? 'var(--red)' : 'var(--text)'};cursor:pointer;margin-bottom:8px;display:flex;align-items:center;gap:14px;text-align:left;">
       <span style="font-size:20px;flex-shrink:0;width:24px;text-align:center;">${a.icon || ''}</span>
       <span style="flex:1;">${a.label}</span>
     </button>
@@ -8046,7 +8047,7 @@ function openDataHealth(){
   const allHealthy = checks.every(c => c[0] !== 'warn');
   const icon = { ok:'✅', warn:'⚠️', info:'ℹ️' };
   const colr = { ok:'var(--green)', warn:'var(--orange)', info:'var(--text2)' };
-  const summary = `<div style="text-align:center;padding:14px;background:${allHealthy?'rgba(57,224,155,0.08)':'rgba(255,140,66,0.08)'};border-radius:14px;margin-bottom:14px;">
+  const summary = `<div style="text-align:center;padding:14px;background:${allHealthy?'rgba(57,224,155,0.08)':'rgba(var(--orange-rgb),0.08)'};border-radius:14px;margin-bottom:14px;">
     <div style="font-size:32px;">${allHealthy?'✅':'⚠️'}</div>
     <div style="font-size:15px;font-weight:800;margin-top:4px;color:${allHealthy?'var(--green)':'var(--orange)'};">${allHealthy?'Your data looks healthy':'A couple of things to note'}</div>
     <div style="font-size:12px;color:var(--text2);margin-top:2px;">${gym} gym sessions · ${manual} activities</div>
@@ -8120,7 +8121,7 @@ function renderTrainingReminder(){
   if(!r){ el.style.display = 'none'; return; }
   el.style.display = 'block';
   el.innerHTML = `
-    <div style="background:linear-gradient(135deg, rgba(255,140,66,0.12), rgba(255,140,66,0.04));border:1px solid rgba(255,140,66,0.35);border-radius:14px;padding:14px;display:flex;align-items:center;gap:12px;">
+    <div style="background:linear-gradient(135deg, rgba(var(--orange-rgb),0.12), rgba(var(--orange-rgb),0.04));border:1px solid rgba(var(--orange-rgb),0.35);border-radius:14px;padding:14px;display:flex;align-items:center;gap:12px;">
       <div style="font-size:32px;flex-shrink:0;">${r.emoji}</div>
       <div style="flex:1;min-width:0;">
         <div style="font-size:14px;font-weight:800;color:var(--text);">${r.label} overdue · ${r.days} days</div>
@@ -8472,7 +8473,7 @@ function _pushCardHtml(st){
   const followPath = p.daysMode === 'path' && hasPath;
   const chips = PUSH_WEEKDAYS.map((n, i) => {
     const d = i + 1, sel = days.indexOf(d) !== -1;
-    return `<button type="button" onclick="pushToggleDay(${d})" aria-pressed="${sel ? 'true' : 'false'}" aria-label="${n}" ${followPath ? 'disabled' : ''} style="flex:1;min-width:0;padding:8px 0;border-radius:8px;font-size:12px;font-weight:700;cursor:${followPath ? 'default' : 'pointer'};border:1px solid ${sel ? 'var(--accent)' : 'var(--border)'};background:${sel ? 'rgba(255,140,66,0.14)' : 'transparent'};color:${sel ? 'var(--text)' : 'var(--text2)'};opacity:${followPath ? '0.75' : '1'};">${n.slice(0, 2)}</button>`;
+    return `<button type="button" onclick="pushToggleDay(${d})" aria-pressed="${sel ? 'true' : 'false'}" aria-label="${n}" ${followPath ? 'disabled' : ''} style="flex:1;min-width:0;padding:8px 0;border-radius:8px;font-size:12px;font-weight:700;cursor:${followPath ? 'default' : 'pointer'};border:1px solid ${sel ? 'var(--accent)' : 'var(--border)'};background:${sel ? 'rgba(var(--orange-rgb),0.14)' : 'transparent'};color:${sel ? 'var(--text)' : 'var(--text2)'};opacity:${followPath ? '0.75' : '1'};">${n.slice(0, 2)}</button>`;
   }).join('');
   const mode = hasPath ? `
       <div role="radiogroup" aria-label="Which days" style="display:flex;gap:6px;margin-top:10px;">
@@ -12379,8 +12380,8 @@ function renderLastTimeRef(ex){
     const _applyTo = (setsDone[curIdx] || []).length ? _nextSetWeight(curIdx) : ex.weight;
     const _showApply = (_st.action === 'increase' || _st.action === 'deload')
       && typeof _st.suggested === 'number' && _applyTo !== null && _st.suggested !== _applyTo;
-    const _aBg = _st.action === 'deload' ? 'rgba(255,140,66,0.15)' : 'rgba(var(--accent-rgb),0.15)';
-    const _aBd = _st.action === 'deload' ? 'rgba(255,140,66,0.45)' : 'rgba(var(--accent-rgb),0.45)';
+    const _aBg = _st.action === 'deload' ? 'rgba(var(--orange-rgb),0.15)' : 'rgba(var(--accent-rgb),0.15)';
+    const _aBd = _st.action === 'deload' ? 'rgba(var(--orange-rgb),0.45)' : 'rgba(var(--accent-rgb),0.45)';
     cueHtml = `<div style="margin-top:6px;font-size:12px;color:${_c};display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
       <span>${_icon} Coach: ${_st.reason}</span>
       ${_showApply ? `<button onclick="applyPreSessionSuggestion(${_st.suggested})" style="background:${_aBg};border:0.5px solid ${_aBd};border-radius:6px;padding:3px 8px;font-size:10px;font-weight:800;color:${_c};cursor:pointer;">Apply</button>` : ''}
@@ -12398,7 +12399,7 @@ function renderLastTimeRef(ex){
   const _pz = _st.periodization;
   const _pzLabel = { accumulate:'build', intensify:'push', neutral:'recover' };
   const _pzChip = (_pz && _pz.week != null)
-    ? `<span style="display:inline-block;margin-left:8px;font-size:9px;font-weight:800;color:var(--accent2);background:rgba(0,212,255,0.12);border-radius:6px;padding:1px 6px;letter-spacing:0.5px;">WK ${_pz.week} · ${(_pzLabel[_pz.lean]||_pz.lean).toUpperCase()}</span>`
+    ? `<span style="display:inline-block;margin-left:8px;font-size:9px;font-weight:800;color:var(--accent2);background:rgba(var(--accent2-rgb),0.12);border-radius:6px;padding:1px 6px;letter-spacing:0.5px;">WK ${_pz.week} · ${(_pzLabel[_pz.lean]||_pz.lean).toUpperCase()}</span>`
     : '';
 
   panel.innerHTML = `<div>
@@ -12875,7 +12876,7 @@ function setAbdominalStatus(index,status){
   document.getElementById(`abd_${index}_partial`).style.color=status==='partial'?'#000':'var(--text2)';
   
   document.getElementById(`abd_${index}_failed`).style.borderColor=status==='failed'?'var(--red)':'var(--border)';
-  document.getElementById(`abd_${index}_failed`).style.background=status==='failed'?'rgba(255,77,106,0.2)':'var(--surface)';
+  document.getElementById(`abd_${index}_failed`).style.background=status==='failed'?'rgba(var(--red-rgb),0.2)':'var(--surface)';
   document.getElementById(`abd_${index}_failed`).style.color=status==='failed'?'var(--red)':'var(--text2)';
 }
 
@@ -13033,7 +13034,7 @@ function setupTimedExercise(ex){
         const floorColor = '#4cff91';
         const barHtml = progressBar.replace('COLOR_PLACEHOLDER', floorColor);
         display.innerHTML = `
-          <div style="display:flex;flex-direction:column;align-items:center;background:var(--surface2);border-radius:20px;padding:22px 16px 18px;gap:10px;margin:0 0 8px;border:1.5px solid rgba(76,255,145,0.25);">
+          <div style="display:flex;flex-direction:column;align-items:center;background:var(--surface2);border-radius:20px;padding:22px 16px 18px;gap:10px;margin:0 0 8px;border:1.5px solid rgba(var(--green-rgb),0.25);">
             <div style="font-size:11px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:2px;">💪 FLOOR · BLOCK ${blockNumLabel}${focusLabel ? ' · ' + focusLabel.toUpperCase() : ''}</div>
             <div id="barryCurrentName" style="font-size:min(48px,11vw);font-weight:900;color:var(--text);text-align:center;line-height:1.05;margin:2px 0;">${esc(ex.name)}</div>
             <button onclick="openGarrysFloorSwap(${curIdx})" style="background:var(--surface3);border:1px solid var(--border);border-radius:10px;padding:7px 18px;font-size:12px;font-weight:700;color:var(--text2);cursor:pointer;">🔄 Swap exercise</button>
@@ -13085,8 +13086,8 @@ function renderTwoPhaseDisplay(ex, setNum, phase, timeLeft, phaseConfig){
   const timedWrap = document.getElementById('timedSetWrap');
   if(!timedWrap) return;
   const isWork = phase === 'work';
-  const bgColor = isWork ? 'rgba(var(--accent-rgb),0.15)' : 'rgba(0,212,255,0.12)';
-  const borderColor = isWork ? 'rgba(var(--accent-rgb),0.4)' : 'rgba(0,212,255,0.4)';
+  const bgColor = isWork ? 'rgba(var(--accent-rgb),0.15)' : 'rgba(var(--accent2-rgb),0.12)';
+  const borderColor = isWork ? 'rgba(var(--accent-rgb),0.4)' : 'rgba(var(--accent2-rgb),0.4)';
   const textColor = isWork ? 'var(--accent)' : 'var(--accent2)';
   const phaseLabel = isWork ? `🔥 ${phaseConfig.workLabel}` : `⏸️ ${phaseConfig.restLabel}`;
   const totalSets = ex.sets;
@@ -13671,7 +13672,7 @@ function renderCoreTimedPreview(){
     return `<div style="display:flex;align-items:center;padding:12px 16px;background:var(--surface3);border-radius:10px;margin-bottom:6px;">
       <div style="flex:1;min-width:0;">
         <div style="font-size:15px;font-weight:700;color:var(--text);">${esc(curName)}</div>
-        <div style="font-size:11px;color:#ff8c42;margin-top:2px;">${dur}s per set · ${sets} sets</div>
+        <div style="font-size:11px;color:var(--orange);margin-top:2px;">${dur}s per set · ${sets} sets</div>
       </div>
       ${swapBtn}
     </div>`;
@@ -13679,7 +13680,7 @@ function renderCoreTimedPreview(){
   display.innerHTML = `
     <div style="background:var(--surface2);border-radius:20px;padding:20px 16px;margin:0 0 12px;border:1px solid var(--border);">
       <div style="text-align:center;margin-bottom:16px;">
-        <div style="font-size:10px;font-weight:700;color:#ff8c42;text-transform:uppercase;letter-spacing:2px;margin-bottom:4px;">CORE / TIMED — ${sets} ROUNDS</div>
+        <div style="font-size:10px;font-weight:700;color:var(--orange);text-transform:uppercase;letter-spacing:2px;margin-bottom:4px;">CORE / TIMED — ${sets} ROUNDS</div>
         <div style="font-size:13px;color:var(--text2);">Complete as many reps as possible in each timed set</div>
       </div>
       ${exList}
@@ -13729,7 +13730,7 @@ function startCoreTimedAutoTimer(w){
       const isDone = step.type === 'work'
         ? (step.round - 1) * exercises.length + i < (step.round - 1) * exercises.length + (step.exNum - 1)
         : false;
-      return `<div style="display:flex;justify-content:space-between;align-items:center;padding:9px 14px;border-radius:10px;margin-bottom:4px;${isCurrent ? 'background:rgba(255,140,66,0.18);border:1px solid rgba(255,140,66,0.45);' : 'background:var(--surface3);border:1px solid transparent;'}">
+      return `<div style="display:flex;justify-content:space-between;align-items:center;padding:9px 14px;border-radius:10px;margin-bottom:4px;${isCurrent ? 'background:rgba(var(--orange-rgb),0.18);border:1px solid rgba(var(--orange-rgb),0.45);' : 'background:var(--surface3);border:1px solid transparent;'}">
         <span style="font-size:13px;font-weight:${isCurrent?'800':'600'};color:${isCurrent?'#ff8c42':'var(--text2)'};">${isCurrent?'▶ ':''}${esc(ex.name)}</span>
         <span style="font-size:12px;font-weight:600;color:${isCurrent?'#ff8c42':'var(--text2)'};">${dur}s</span>
       </div>`;
@@ -13738,12 +13739,12 @@ function startCoreTimedAutoTimer(w){
     if(step.type === 'work'){
       display.innerHTML = `
         <div style="display:flex;flex-direction:column;align-items:center;background:var(--surface2);border-radius:20px;padding:28px 20px;gap:12px;margin:0 0 12px;border:1px solid var(--border);">
-          <div style="font-size:10px;font-weight:700;color:#ff8c42;text-transform:uppercase;letter-spacing:2px;">ROUND ${step.round}/${step.totalRounds} · EXERCISE ${step.exNum}/${step.exTotal}</div>
+          <div style="font-size:10px;font-weight:700;color:var(--orange);text-transform:uppercase;letter-spacing:2px;">ROUND ${step.round}/${step.totalRounds} · EXERCISE ${step.exNum}/${step.exTotal}</div>
           <div style="font-size:26px;font-weight:800;color:var(--text);">${esc(step.name)}</div>
-          <div style="font-size:88px;font-weight:900;color:#ff8c42;line-height:1;font-family:monospace;">${remaining}</div>
+          <div style="font-size:88px;font-weight:900;color:var(--orange);line-height:1;font-family:monospace;">${remaining}</div>
           <div style="font-size:12px;color:var(--text2);">💪 As many reps as you can!</div>
           <div style="width:100%;height:5px;background:var(--surface3);border-radius:3px;overflow:hidden;margin-top:4px;">
-            <div style="height:100%;width:${Math.round(((step.duration-remaining)/step.duration)*100)}%;background:#ff8c42;border-radius:3px;transition:width 1s linear;"></div>
+            <div style="height:100%;width:${Math.round(((step.duration-remaining)/step.duration)*100)}%;background:var(--orange);border-radius:3px;transition:width 1s linear;"></div>
           </div>
         </div>
         <div style="background:var(--surface2);border-radius:16px;padding:14px 12px;border:1px solid var(--border);">
@@ -13752,7 +13753,7 @@ function startCoreTimedAutoTimer(w){
         </div>`;
     } else {
       display.innerHTML = `
-        <div style="display:flex;flex-direction:column;align-items:center;background:rgba(0,212,255,0.08);border-radius:20px;padding:28px 20px;gap:12px;margin:0 0 12px;border:1px solid rgba(0,212,255,0.3);">
+        <div style="display:flex;flex-direction:column;align-items:center;background:rgba(var(--accent2-rgb),0.08);border-radius:20px;padding:28px 20px;gap:12px;margin:0 0 12px;border:1px solid rgba(var(--accent2-rgb),0.3);">
           <div style="font-size:10px;font-weight:700;color:var(--accent2);text-transform:uppercase;letter-spacing:2px;">REST</div>
           <div style="font-size:64px;font-weight:900;color:var(--accent2);line-height:1;font-family:monospace;">${remaining}</div>
           <div style="font-size:13px;color:var(--text2);">Next up: <strong style="color:var(--text);">${esc(step.nextName)}</strong></div>
@@ -13809,7 +13810,7 @@ function showBarryBlockRest(secs, nextEx, nextIdx){
   let remaining = secs;
   display.style.display = 'block';
   display.innerHTML = `
-    <div style="display:flex;flex-direction:column;align-items:center;background:rgba(0,212,255,0.07);border-radius:20px;padding:28px 20px;gap:10px;margin:0 0 12px;border:1px solid rgba(0,212,255,0.25);">
+    <div style="display:flex;flex-direction:column;align-items:center;background:rgba(var(--accent2-rgb),0.07);border-radius:20px;padding:28px 20px;gap:10px;margin:0 0 12px;border:1px solid rgba(var(--accent2-rgb),0.25);">
       <div style="font-size:10px;font-weight:700;color:var(--accent2);text-transform:uppercase;letter-spacing:2px;">30s REST · TRANSITION</div>
       <div style="font-size:13px;font-weight:700;color:var(--text2);">${dirLabel}</div>
       <div style="font-size:80px;font-weight:900;color:var(--accent2);line-height:1;font-family:monospace;" id="barryRestDisplay">${remaining}</div>
@@ -13858,8 +13859,8 @@ function showFloorTransition(nextIdx, prevExName){
     const timerColor = isGo ? 'var(--green)' : 'var(--accent)';
     const timerLabel = isGo ? 'GO!' : String(remaining);
     display.innerHTML = `
-      <div style="display:flex;flex-direction:column;align-items:center;background:rgba(76,255,145,0.07);border-radius:20px;padding:24px 20px;gap:10px;margin:0 0 12px;border:1px solid rgba(76,255,145,0.25);">
-        <div style="font-size:10px;font-weight:700;color:#4cff91;text-transform:uppercase;letter-spacing:2px;">💪 FLOOR TRANSITION</div>
+      <div style="display:flex;flex-direction:column;align-items:center;background:rgba(var(--green-rgb),0.07);border-radius:20px;padding:24px 20px;gap:10px;margin:0 0 12px;border:1px solid rgba(var(--green-rgb),0.25);">
+        <div style="font-size:10px;font-weight:700;color:var(--green);text-transform:uppercase;letter-spacing:2px;">💪 FLOOR TRANSITION</div>
         <div style="font-size:12px;color:var(--text2);font-weight:600;text-align:center;opacity:0.8;">${esc(prevExName)}</div>
         <div style="font-size:80px;font-weight:900;color:${timerColor};line-height:1;font-family:monospace;">${timerLabel}</div>
         <div style="background:rgba(255,255,255,0.05);border-radius:12px;padding:10px 18px;text-align:center;">
@@ -14005,7 +14006,7 @@ function renderGarrysPreSession(){
         <span style="font-size:10px;font-weight:700;color:var(--text2);background:var(--surface3);padding:2px 8px;border-radius:6px;">${roundCount} ROUND${roundCount>1?'S':''}</span>
       </div>
       ${exRows}
-      ${isFloor ? `<div style="padding:8px 14px;font-size:10px;color:var(--text2);background:rgba(76,255,145,0.04);">💡 Tap Swap to change any floor exercise before you start</div>` : ''}
+      ${isFloor ? `<div style="padding:8px 14px;font-size:10px;color:var(--text2);background:rgba(var(--green-rgb),0.04);">💡 Tap Swap to change any floor exercise before you start</div>` : ''}
     </div>`;
   }).join('');
 
@@ -16101,8 +16102,8 @@ function showHIITDisplay(){
   const timeStr     = hiitState.timeLeft.toFixed(1);
   const isWorkPhase = hiitState.phase === 'work';
   const phaseText   = isWorkPhase ? '🔥 GO!' : '⏸️ REST';
-  const bgColor     = isWorkPhase ? 'rgba(var(--accent-rgb),0.15)' : 'rgba(0,212,255,0.15)';
-  const borderColor = isWorkPhase ? 'rgba(var(--accent-rgb),0.3)' : 'rgba(0,212,255,0.3)';
+  const bgColor     = isWorkPhase ? 'rgba(var(--accent-rgb),0.15)' : 'rgba(var(--accent2-rgb),0.15)';
+  const borderColor = isWorkPhase ? 'rgba(var(--accent-rgb),0.3)' : 'rgba(var(--accent2-rgb),0.3)';
   const textColor   = isWorkPhase ? 'var(--accent)' : 'var(--accent2)';
 
   display.innerHTML = `
@@ -16129,14 +16130,14 @@ function showRoundRestDisplay(){
   const nextEx = hiitState.exercises[0] ? hiitState.exercises[0].name : '';
 
   display.innerHTML = `
-    <div style="text-align:center;padding:20px;background:rgba(0,212,255,0.15);border-radius:12px;border:1px solid rgba(0,212,255,0.3);">
+    <div style="text-align:center;padding:20px;background:rgba(var(--accent2-rgb),0.15);border-radius:12px;border:1px solid rgba(var(--accent2-rgb),0.3);">
       <div style="font-size:11px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:1.5px;margin-bottom:6px;">Round ${justDone} done · Recover</div>
-      <div style="font-size:64px;font-weight:900;color:#00d4ff;font-family:monospace;line-height:1;margin-bottom:8px;">${timeStr}s</div>
+      <div style="font-size:64px;font-weight:900;color:var(--accent2);font-family:monospace;line-height:1;margin-bottom:8px;">${timeStr}s</div>
       <div style="font-size:13px;color:var(--text2);margin-bottom:14px;">Next: Round ${nextRound}/${totalRounds} — starts with <strong style="color:var(--text);">${esc(nextEx)}</strong></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button onclick="addRoundRestTime(30)" style="flex:1;min-width:80px;padding:8px;background:rgba(0,212,255,0.2);border:0.5px solid #00d4ff;border-radius:8px;color:#00d4ff;font-weight:700;font-size:12px;cursor:pointer;">+30s</button>
-        <button onclick="addRoundRestTime(60)" style="flex:1;min-width:80px;padding:8px;background:rgba(0,212,255,0.2);border:0.5px solid #00d4ff;border-radius:8px;color:#00d4ff;font-weight:700;font-size:12px;cursor:pointer;">+1min</button>
-        <button onclick="skipRoundRest()" style="flex:1;min-width:80px;padding:8px;background:rgba(var(--accent-rgb),0.2);border:0.5px solid var(--accent);border-radius:8px;color:#c8ff00;font-weight:700;font-size:12px;cursor:pointer;">Skip</button>
+        <button onclick="addRoundRestTime(30)" style="flex:1;min-width:80px;padding:8px;background:rgba(var(--accent2-rgb),0.2);border:0.5px solid var(--accent2);border-radius:8px;color:var(--accent2);font-weight:700;font-size:12px;cursor:pointer;">+30s</button>
+        <button onclick="addRoundRestTime(60)" style="flex:1;min-width:80px;padding:8px;background:rgba(var(--accent2-rgb),0.2);border:0.5px solid var(--accent2);border-radius:8px;color:var(--accent2);font-weight:700;font-size:12px;cursor:pointer;">+1min</button>
+        <button onclick="skipRoundRest()" style="flex:1;min-width:80px;padding:8px;background:rgba(var(--accent-rgb),0.2);border:0.5px solid var(--accent);border-radius:8px;color:var(--accent);font-weight:700;font-size:12px;cursor:pointer;">Skip</button>
       </div>
     </div>
   `;
@@ -17384,9 +17385,9 @@ function finishSession(){
     const sorted = [...progressions].sort((a,b) => (order[a.action]??9) - (order[b.action]??9));
     const ACTION_META = {
       increase: { icon:'⬆', label:'Increase',     color:'var(--accent)',   bg:'rgba(var(--accent-rgb),0.10)',   border:'rgba(var(--accent-rgb),0.35)' },
-      hold:     { icon:'⏸', label:'Hold',         color:'var(--accent2)',  bg:'rgba(0,212,255,0.08)',   border:'rgba(0,212,255,0.30)' },
-      reps:     { icon:'🔁', label:'Push reps',    color:'var(--accent2)',  bg:'rgba(0,212,255,0.08)',   border:'rgba(0,212,255,0.30)' },
-      deload:   { icon:'⬇', label:'Deload',       color:'#ff8c42',         bg:'rgba(255,140,66,0.08)',  border:'rgba(255,140,66,0.30)' },
+      hold:     { icon:'⏸', label:'Hold',         color:'var(--accent2)',  bg:'rgba(var(--accent2-rgb),0.08)',   border:'rgba(var(--accent2-rgb),0.30)' },
+      reps:     { icon:'🔁', label:'Push reps',    color:'var(--accent2)',  bg:'rgba(var(--accent2-rgb),0.08)',   border:'rgba(var(--accent2-rgb),0.30)' },
+      deload:   { icon:'⬇', label:'Deload',       color:'#ff8c42',         bg:'rgba(var(--orange-rgb),0.08)',  border:'rgba(var(--orange-rgb),0.30)' },
     };
     // Weight-change suggestions are the only selectable/appliable rows
     // ('hold' / 'reps' are coaching notes with no weight change). Each is
@@ -17444,7 +17445,7 @@ function finishSession(){
   const _finTier = _seriesTier && _TIER_DISPLAY[_seriesTier];
   const _isSeries = typeof HIIT_SERIES_NAMES !== 'undefined' && HIIT_SERIES_NAMES.has(sessDay);
   const _tierBadge = _finTier
-    ? `<span style="display:inline-flex;align-items:center;gap:4px;background:rgba(255,140,66,0.10);border:0.5px solid rgba(255,140,66,0.35);border-radius:12px;padding:2px 8px;margin-left:6px;font-size:11px;font-weight:700;color:var(--orange);">${_finTier.emoji} ${_finTier.label}</span>`
+    ? `<span style="display:inline-flex;align-items:center;gap:4px;background:rgba(var(--orange-rgb),0.10);border:0.5px solid rgba(var(--orange-rgb),0.35);border-radius:12px;padding:2px 8px;margin-left:6px;font-size:11px;font-weight:700;color:var(--orange);">${_finTier.emoji} ${_finTier.label}</span>`
     : '';
   // For series sessions skip the " Day" suffix — "Summer Series · Core Ignite Day" reads weirdly.
   const _summaryHead = esc(sessDay) + (_isSeries ? '' : ' Day') + ' · ' + sessExs.length + ' exercises' + _tierBadge;
@@ -17537,7 +17538,7 @@ function openSwap(idx){
   // Header hint when the exercise being swapped is itself contraindicated.
   let hintHtml='';
   if(ex && injSet.has(ex.name) && injLabels.length){
-    hintHtml=`<div style="background:rgba(255,140,66,0.10);border:0.5px solid rgba(255,140,66,0.35);border-radius:10px;padding:9px 12px;margin-bottom:10px;font-size:12px;color:var(--orange);line-height:1.4;">⚠️ You flagged a ${injLabels.join(' & ')} issue. Safer options are listed first; ⚠️-marked moves may aggravate it.</div>`;
+    hintHtml=`<div style="background:rgba(var(--orange-rgb),0.10);border:0.5px solid rgba(var(--orange-rgb),0.35);border-radius:10px;padding:9px 12px;margin-bottom:10px;font-size:12px;color:var(--orange);line-height:1.4;">⚠️ You flagged a ${injLabels.join(' & ')} issue. Safer options are listed first; ⚠️-marked moves may aggravate it.</div>`;
   }
   const dL=['','Beginner','Intermediate','Advanced','Elite'],dC=['','var(--green)','var(--accent)','var(--orange)','var(--red)'];
   document.getElementById('swapContent').innerHTML=hintHtml+alts.map(a=>{
@@ -18488,7 +18489,7 @@ function _renderMyProgrammesSection(){
         <div id="dd-${k}" style="display:none;padding:0 12px 12px;">
           <div style="display:flex;gap:6px;margin-bottom:10px;">
             <button onclick="event.stopPropagation();editCustomProgramme(${idx})" style="flex:1;background:var(--surface3);border:0.5px solid var(--border);border-radius:8px;padding:8px;font-size:12px;font-weight:700;color:var(--text2);cursor:pointer;">Edit</button>
-            <button onclick="event.stopPropagation();deleteCustomProgramme(${idx})" style="flex:1;background:rgba(255,77,106,0.1);border:0.5px solid rgba(255,77,106,0.3);border-radius:8px;padding:8px;font-size:12px;font-weight:700;color:var(--red);cursor:pointer;">Delete</button>
+            <button onclick="event.stopPropagation();deleteCustomProgramme(${idx})" style="flex:1;background:rgba(var(--red-rgb),0.1);border:0.5px solid rgba(var(--red-rgb),0.3);border-radius:8px;padding:8px;font-size:12px;font-weight:700;color:var(--red);cursor:pointer;">Delete</button>
           </div>
           ${inner}
         </div>
@@ -18753,7 +18754,7 @@ function _renderHIITStudioCards(){
         ${(w.exercises || []).map(ex => `<div class="ex-row"><div style="flex:1;"><div style="font-size:13px;font-weight:600;">${esc(ex.name)}</div><div style="font-size:11px;color:var(--text2);">${esc(ex.reps || '')}</div></div></div>`).join('')}
         <div style="padding:10px 16px 14px;display:flex;gap:8px;">
           <button class="btn-p" style="flex:1;padding:11px;font-size:13px;" onclick="startCustomHIIT(${ci})">▶ Start</button>
-          <button onclick="deleteCustomHIIT(${ci})" style="background:rgba(255,77,106,0.1);border:0.5px solid rgba(255,77,106,0.3);border-radius:10px;padding:8px 12px;font-size:12px;font-weight:700;color:var(--red);cursor:pointer;">Delete</button>
+          <button onclick="deleteCustomHIIT(${ci})" style="background:rgba(var(--red-rgb),0.1);border:0.5px solid rgba(var(--red-rgb),0.3);border-radius:10px;padding:8px 12px;font-size:12px;font-weight:700;color:var(--red);cursor:pointer;">Delete</button>
         </div>
       </div></div>
      </div>`;
@@ -19052,7 +19053,7 @@ function renderSubcategoryBuilder(){
     html+=`<div style="background:var(--surface2);border-radius:10px;padding:10px 12px;margin-bottom:8px;display:flex;align-items:center;gap:8px;">
       <div style="flex:1;"><div style="font-size:13px;font-weight:700;">${esc(sub.name)}</div><div style="font-size:11px;color:var(--text2);">${sub.exercises.length} exercises</div></div>
       <button onclick="editSubcategory(${i})" style="background:var(--surface3);border:none;border-radius:7px;padding:5px 10px;font-size:11px;color:var(--text2);cursor:pointer;">Edit</button>
-      <button onclick="removeSubcategory(${i})" style="background:rgba(255,77,106,0.1);border:none;border-radius:7px;padding:5px 10px;font-size:11px;color:var(--red);cursor:pointer;">✕</button>
+      <button onclick="removeSubcategory(${i})" style="background:rgba(var(--red-rgb),0.1);border:none;border-radius:7px;padding:5px 10px;font-size:11px;color:var(--red);cursor:pointer;">✕</button>
     </div>`;
   });
   html+=`<button onclick="addSubcategory()" style="width:100%;background:var(--surface2);border:0.5px dashed var(--border);border-radius:10px;padding:10px;font-size:13px;font-weight:700;color:var(--accent2);cursor:pointer;margin-bottom:4px;">+ Add day / subcategory</button>`;
@@ -19106,7 +19107,7 @@ function renderSubcategoryExBuilder(){
           <span style="font-size:11px;color:var(--text2);">reps</span>
         </div>
       </div>
-      <button onclick="pendingCustomExs.splice(${i},1);renderSubcategoryExBuilder()" style="background:rgba(255,77,106,0.1);border:none;border-radius:8px;padding:6px 10px;font-size:14px;color:var(--red);cursor:pointer;">✕</button>
+      <button onclick="pendingCustomExs.splice(${i},1);renderSubcategoryExBuilder()" style="background:rgba(var(--red-rgb),0.1);border:none;border-radius:8px;padding:6px 10px;font-size:14px;color:var(--red);cursor:pointer;">✕</button>
     </div>`;
   });
   html+=`<button onclick="openCustomExPicker()" style="width:100%;background:var(--surface2);border:0.5px dashed var(--border);border-radius:10px;padding:10px;font-size:13px;font-weight:700;color:var(--accent);cursor:pointer;margin:8px 0;">+ Add exercise</button>`;
@@ -23089,8 +23090,8 @@ function renderCreateHIITExercises(){
       <div style="display:flex;gap:6px;align-items:center;">
         <div style="font-size:14px;font-weight:700;color:var(--text2);width:22px;flex-shrink:0;">${i+1}</div>
         <input type="text" placeholder="Exercise name" value="${esc(ex.name)}" oninput="updateCreateHIITExercise(${i},'name',this.value)" style="flex:1;background:var(--surface);border:0.5px solid var(--border);border-radius:8px;padding:8px 10px;font-size:13px;color:var(--text);min-width:0;">
-        <button onclick="openSwapEx(${i})" title="Swap exercise" style="background:rgba(255,140,66,0.12);border:none;border-radius:8px;width:30px;height:30px;font-size:13px;color:var(--accent);cursor:pointer;flex-shrink:0;">🔄</button>
-        <button onclick="removeCreateHIITExercise(${i})" title="Remove" style="background:rgba(255,77,106,0.1);border:none;border-radius:8px;width:30px;height:30px;font-size:14px;color:var(--red);cursor:pointer;flex-shrink:0;">×</button>
+        <button onclick="openSwapEx(${i})" title="Swap exercise" style="background:rgba(var(--orange-rgb),0.12);border:none;border-radius:8px;width:30px;height:30px;font-size:13px;color:var(--accent);cursor:pointer;flex-shrink:0;">🔄</button>
+        <button onclick="removeCreateHIITExercise(${i})" title="Remove" style="background:rgba(var(--red-rgb),0.1);border:none;border-radius:8px;width:30px;height:30px;font-size:14px;color:var(--red);cursor:pointer;flex-shrink:0;">×</button>
       </div>
       <div style="display:flex;gap:6px;margin-top:6px;align-items:center;">
         <input type="text" placeholder="reps / time" value="${esc(ex.reps)}" oninput="updateCreateHIITExercise(${i},'reps',this.value)" style="flex:1;background:var(--surface);border:0.5px solid var(--border);border-radius:8px;padding:7px 10px;font-size:12px;color:var(--text);">
@@ -23676,7 +23677,7 @@ function renderPlateCalc(){
   </div>`);
   
   if(result.remaining > 0){
-    lines.push(`<div style="margin-top:8px;padding:8px;background:rgba(255,77,106,0.1);border-radius:8px;font-size:11px;color:var(--red);text-align:center;">⚠ ${result.remaining}kg short on each side — use micro plates or accept ${(target - result.remaining*2).toFixed(2).replace(/\.?0+$/,'')}kg</div>`);
+    lines.push(`<div style="margin-top:8px;padding:8px;background:rgba(var(--red-rgb),0.1);border-radius:8px;font-size:11px;color:var(--red);text-align:center;">⚠ ${result.remaining}kg short on each side — use micro plates or accept ${(target - result.remaining*2).toFixed(2).replace(/\.?0+$/,'')}kg</div>`);
   }
   
   breakdown.innerHTML = lines.join('');
@@ -23918,7 +23919,7 @@ function showCalDayDetail(dateStr){
             <div style="font-size:12px;color:var(--text2);">${esc(topStr)}</div>
           </div>
           <div style="text-align:right;">
-            <button onclick="${closeAfter}deleteSession(${idx})" style="background:rgba(255,77,106,0.1);border:0.5px solid rgba(255,77,106,0.25);border-radius:8px;padding:3px 8px;font-size:11px;color:var(--red);cursor:pointer;">Delete</button>
+            <button onclick="${closeAfter}deleteSession(${idx})" style="background:rgba(var(--red-rgb),0.1);border:0.5px solid rgba(var(--red-rgb),0.25);border-radius:8px;padding:3px 8px;font-size:11px;color:var(--red);cursor:pointer;">Delete</button>
           </div>
         </div>
       </div>`;
@@ -23946,7 +23947,7 @@ function showCalDayDetail(dateStr){
         </div>
         <div style="text-align:right;">
           <div style="font-size:14px;font-weight:700;color:var(--accent);">${vol}</div>
-          <button onclick="event.stopPropagation();${closeAfter}deleteSession(${idx})" style="margin-top:4px;background:rgba(255,77,106,0.1);border:0.5px solid rgba(255,77,106,0.25);border-radius:8px;padding:3px 8px;font-size:11px;color:var(--red);cursor:pointer;">Delete</button>
+          <button onclick="event.stopPropagation();${closeAfter}deleteSession(${idx})" style="margin-top:4px;background:rgba(var(--red-rgb),0.1);border:0.5px solid rgba(var(--red-rgb),0.25);border-radius:8px;padding:3px 8px;font-size:11px;color:var(--red);cursor:pointer;">Delete</button>
         </div>
       </div>
       ${pills ? `<div class="rep-log-row">${pills}</div>` : ''}
@@ -24071,7 +24072,7 @@ function renderBWRecentList() {
           <div style="font-size:13px;color:var(--text2);">${label}</div>
           <div style="display:flex;align-items:center;gap:10px;">
             <div style="font-size:14px;font-weight:700;">${disp} ${esc(dispUnit)}</div>
-            <button data-date="${esc(e.date)}" onclick="deleteBWEntry(this.dataset.date)" style="background:rgba(255,77,106,0.1);border:0.5px solid rgba(255,77,106,0.25);border-radius:6px;padding:2px 8px;font-size:11px;color:var(--red);cursor:pointer;">✕</button>
+            <button data-date="${esc(e.date)}" onclick="deleteBWEntry(this.dataset.date)" style="background:rgba(var(--red-rgb),0.1);border:0.5px solid rgba(var(--red-rgb),0.25);border-radius:6px;padding:2px 8px;font-size:11px;color:var(--red);cursor:pointer;">✕</button>
           </div>
         </div>`;
       }).join('')}
@@ -24153,7 +24154,7 @@ function renderMeasureRecentList(){
         const vals = _MEASURE_FIELDS.filter(([k]) => typeof e[k] === 'number').map(([k,lbl]) => `${lbl[0]}:${e[k]}`).join(' · ');
         return `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:0.5px solid var(--border);">
           <div style="font-size:12px;color:var(--text2);min-width:0;"><div>${label}</div><div style="font-size:10px;opacity:0.8;">${vals}</div></div>
-          <button data-date="${esc(e.date)}" onclick="deleteMeasureEntry(this.dataset.date)" style="background:rgba(255,77,106,0.1);border:0.5px solid rgba(255,77,106,0.25);border-radius:6px;padding:2px 8px;font-size:11px;color:var(--red);cursor:pointer;flex-shrink:0;">✕</button>
+          <button data-date="${esc(e.date)}" onclick="deleteMeasureEntry(this.dataset.date)" style="background:rgba(var(--red-rgb),0.1);border:0.5px solid rgba(var(--red-rgb),0.25);border-radius:6px;padding:2px 8px;font-size:11px;color:var(--red);cursor:pointer;flex-shrink:0;">✕</button>
         </div>`;
       }).join('')}
     </div>`;
@@ -24252,17 +24253,17 @@ function renderBWChart() {
   chartEl.innerHTML = `<svg width="100%" height="${H}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" overflow="visible">
     <defs>
       <linearGradient id="bwGrad" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="#c8ff00" stop-opacity="0.25"/>
-        <stop offset="100%" stop-color="#c8ff00" stop-opacity="0"/>
+        <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.25"/>
+        <stop offset="100%" stop-color="var(--accent)" stop-opacity="0"/>
       </linearGradient>
     </defs>
     <path d="${areaD}" fill="url(#bwGrad)"/>
-    <path d="${pathD}" fill="none" stroke="#c8ff00" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="${pathD}" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
     ${data.map((e, i) => {
       const x = xPos(i);
       const y = yPos(toDisp(e.weight));
       const isLast = i === n - 1;
-      return `<circle cx="${x}" cy="${y}" r="${isLast ? 5 : 3}" fill="${isLast ? '#c8ff00' : 'var(--surface)'}" stroke="#c8ff00" stroke-width="2"/>`;
+      return `<circle cx="${x}" cy="${y}" r="${isLast ? 5 : 3}" fill="${isLast ? 'var(--accent)' : 'var(--surface)'}" stroke="var(--accent)" stroke-width="2"/>`;
     }).join('')}
   </svg>`;
 
@@ -25261,22 +25262,22 @@ function renderMuscleHeatmap(){
   // Volume legend
   const legend = `
     <div style="display:flex;align-items:center;justify-content:center;gap:14px;margin-top:6px;font-size:10px;color:var(--text2);">
-      <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:10px;height:10px;border-radius:3px;background:rgba(255,77,106,0.55);"></span>None</span>
-      <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:10px;height:10px;border-radius:3px;background:rgba(255,140,66,0.7);"></span>Low</span>
+      <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:10px;height:10px;border-radius:3px;background:rgba(var(--red-rgb),0.55);"></span>None</span>
+      <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:10px;height:10px;border-radius:3px;background:rgba(var(--orange-rgb),0.7);"></span>Low</span>
       <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:10px;height:10px;border-radius:3px;background:rgba(var(--accent-rgb),0.7);"></span>Mid</span>
-      <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:10px;height:10px;border-radius:3px;background:rgba(76,255,145,0.85);"></span>Strong</span>
+      <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:10px;height:10px;border-radius:3px;background:rgba(var(--green-rgb),0.85);"></span>Strong</span>
     </div>`;
 
   // Top trained / under-trained callouts
   const fmtVol = (v) => v >= 1000 ? (Math.round(v / 100) / 10) + 'k kg' : Math.round(v) + ' kg';
   const topHtml = topTwo.length ? `
-    <div style="margin-top:14px;padding:10px 12px;background:rgba(76,255,145,0.07);border:1px solid rgba(76,255,145,0.25);border-radius:10px;">
+    <div style="margin-top:14px;padding:10px 12px;background:rgba(var(--green-rgb),0.07);border:1px solid rgba(var(--green-rgb),0.25);border-radius:10px;">
       <div style="font-size:10px;font-weight:700;color:var(--green);text-transform:uppercase;letter-spacing:1px;margin-bottom:5px;">✓ Top trained</div>
       ${topTwo.map(([m, v]) => `<div style="font-size:12px;font-weight:600;color:var(--text);">${MUSCLE_LABELS[m]} <span style="color:var(--text2);font-weight:400;">— ${fmtVol(v)}</span></div>`).join('')}
     </div>` : '';
   const underHtml = underTrained.length ? `
-    <div style="margin-top:8px;padding:10px 12px;background:rgba(255,140,66,0.07);border:1px solid rgba(255,140,66,0.25);border-radius:10px;">
-      <div style="font-size:10px;font-weight:700;color:#ff8c42;text-transform:uppercase;letter-spacing:1px;margin-bottom:5px;">⚠ Watch out — under-trained</div>
+    <div style="margin-top:8px;padding:10px 12px;background:rgba(var(--orange-rgb),0.07);border:1px solid rgba(var(--orange-rgb),0.25);border-radius:10px;">
+      <div style="font-size:10px;font-weight:700;color:var(--orange);text-transform:uppercase;letter-spacing:1px;margin-bottom:5px;">⚠ Watch out — under-trained</div>
       ${underTrained.map(([m, v]) => {
         const hint = UNDER_TRAINED_HINTS[m] || '';
         const volLabel = v === 0 ? 'no work logged' : fmtVol(v);
@@ -25368,12 +25369,12 @@ function renderStrengthRatios(){
         </div>
       </div>
       <div style="position:relative;height:14px;background:var(--surface2);border-radius:7px;">
-        <div style="position:absolute;left:${tgtLeft}%;width:${tgtWidth}%;top:0;bottom:0;background:rgba(76,255,145,0.20);border:1px solid rgba(76,255,145,0.45);border-radius:6px;"></div>
+        <div style="position:absolute;left:${tgtLeft}%;width:${tgtWidth}%;top:0;bottom:0;background:rgba(var(--green-rgb),0.20);border:1px solid rgba(var(--green-rgb),0.45);border-radius:6px;"></div>
         <div style="position:absolute;left:${markerPct}%;top:50%;transform:translate(-50%,-50%);width:14px;height:14px;border-radius:50%;background:${statusColor};border:2px solid #0a0a0f;box-shadow:0 0 0 1px ${statusColor};"></div>
       </div>
       <div style="display:flex;justify-content:space-between;font-size:9px;color:var(--text2);margin-top:4px;">
         <span>${fmt(r.lo)}</span>
-        <span style="color:#4cff91;font-weight:700;">target</span>
+        <span style="color:var(--green);font-weight:700;">target</span>
         <span>${fmt(r.hi)}</span>
       </div>
       ${advice ? `<div style="font-size:11px;color:var(--text2);margin-top:7px;line-height:1.45;">${advice}</div>` : ''}
@@ -25524,12 +25525,12 @@ function renderCompoundIsolation(){
     <div style="font-size:11px;font-weight:700;color:${overallStatus.color};">${overallStatus.label}</div>
   </div>
   <div style="display:flex;height:18px;border-radius:9px;overflow:hidden;background:var(--surface2);margin-bottom:6px;">
-    <div style="width:${cPct}%;background:rgba(76,255,145,0.7);border-right:0.5px solid rgba(76,255,145,0.4);display:flex;align-items:center;justify-content:flex-end;padding-right:${cPct > 12 ? '8px' : '0'};font-size:10px;font-weight:800;color:#0a0a0f;">${cPct >= 12 ? cPct + '%' : ''}</div>
-    <div style="width:${iPct}%;background:rgba(255,140,66,0.7);display:flex;align-items:center;justify-content:flex-start;padding-left:${iPct > 12 ? '8px' : '0'};font-size:10px;font-weight:800;color:#0a0a0f;">${iPct >= 12 ? iPct + '%' : ''}</div>
+    <div style="width:${cPct}%;background:rgba(var(--green-rgb),0.7);border-right:0.5px solid rgba(var(--green-rgb),0.4);display:flex;align-items:center;justify-content:flex-end;padding-right:${cPct > 12 ? '8px' : '0'};font-size:10px;font-weight:800;color:#0a0a0f;">${cPct >= 12 ? cPct + '%' : ''}</div>
+    <div style="width:${iPct}%;background:rgba(var(--orange-rgb),0.7);display:flex;align-items:center;justify-content:flex-start;padding-left:${iPct > 12 ? '8px' : '0'};font-size:10px;font-weight:800;color:#0a0a0f;">${iPct >= 12 ? iPct + '%' : ''}</div>
   </div>
   <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--text2);margin-bottom:14px;">
-    <span><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:rgba(76,255,145,0.7);margin-right:5px;"></span>Compound (${Math.round(data.total.compound)} sets)</span>
-    <span><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:rgba(255,140,66,0.7);margin-right:5px;"></span>Isolation (${Math.round(data.total.isolation)} sets)</span>
+    <span><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:rgba(var(--green-rgb),0.7);margin-right:5px;"></span>Compound (${Math.round(data.total.compound)} sets)</span>
+    <span><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:rgba(var(--orange-rgb),0.7);margin-right:5px;"></span>Isolation (${Math.round(data.total.isolation)} sets)</span>
   </div>`;
 
   // Per-group breakdown
@@ -25558,8 +25559,8 @@ function renderCompoundIsolation(){
         <span style="font-size:10px;font-weight:700;color:${status.color};white-space:nowrap;">${status.label}</span>
       </div>
       <div style="display:flex;height:12px;border-radius:6px;overflow:hidden;background:var(--surface3);">
-        <div style="width:${cP}%;background:rgba(76,255,145,0.6);"></div>
-        <div style="width:${iP}%;background:rgba(255,140,66,0.6);"></div>
+        <div style="width:${cP}%;background:rgba(var(--green-rgb),0.6);"></div>
+        <div style="width:${iP}%;background:rgba(var(--orange-rgb),0.6);"></div>
       </div>
       <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--text2);margin-top:4px;">
         <span>${cP}% compound · ${Math.round(grp.compound)} sets</span>
@@ -25596,12 +25597,12 @@ function renderCompoundIsolation(){
   }
 
   if(callouts.length){
-    html += `<div style="margin-top:6px;padding:10px 12px;background:rgba(255,140,66,0.07);border:1px solid rgba(255,140,66,0.25);border-radius:10px;">
-      <div style="font-size:10px;font-weight:700;color:#ff8c42;text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;">Specific imbalances</div>
+    html += `<div style="margin-top:6px;padding:10px 12px;background:rgba(var(--orange-rgb),0.07);border:1px solid rgba(var(--orange-rgb),0.25);border-radius:10px;">
+      <div style="font-size:10px;font-weight:700;color:var(--orange);text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;">Specific imbalances</div>
       ${callouts.map(c => `<div style="font-size:11px;color:var(--text);line-height:1.45;margin-bottom:4px;">${c}</div>`).join('')}
     </div>`;
   } else if(tot >= 12){
-    html += `<div style="margin-top:6px;padding:10px 12px;background:rgba(76,255,145,0.07);border:1px solid rgba(76,255,145,0.25);border-radius:10px;font-size:11px;color:var(--text);">
+    html += `<div style="margin-top:6px;padding:10px 12px;background:rgba(var(--green-rgb),0.07);border:1px solid rgba(var(--green-rgb),0.25);border-radius:10px;font-size:11px;color:var(--text);">
       ✓ No major imbalances detected. Compound and isolation work look proportional across muscle groups.
     </div>`;
   }
@@ -25729,14 +25730,14 @@ function renderTimeUnderTension(){
   // Zone distribution stacked bar
   html += `<div style="margin-bottom:6px;font-size:10px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:1px;">Set distribution</div>
   <div style="display:flex;height:14px;border-radius:7px;overflow:hidden;background:var(--surface3);margin-bottom:5px;">
-    <div style="width:${sP}%;background:rgba(0,212,255,0.7);" title="Strength <20s"></div>
-    <div style="width:${hP}%;background:rgba(76,255,145,0.7);" title="Hypertrophy 25-60s"></div>
-    <div style="width:${eP}%;background:rgba(255,140,66,0.7);" title="Endurance >60s"></div>
+    <div style="width:${sP}%;background:rgba(var(--accent2-rgb),0.7);" title="Strength <20s"></div>
+    <div style="width:${hP}%;background:rgba(var(--green-rgb),0.7);" title="Hypertrophy 25-60s"></div>
+    <div style="width:${eP}%;background:rgba(var(--orange-rgb),0.7);" title="Endurance >60s"></div>
   </div>
   <div style="display:flex;justify-content:space-between;font-size:9px;color:var(--text2);margin-bottom:14px;">
-    <span><span style="display:inline-block;width:7px;height:7px;border-radius:2px;background:rgba(0,212,255,0.7);margin-right:4px;"></span>Strength <20s · ${data.zones.strength} sets</span>
-    <span><span style="display:inline-block;width:7px;height:7px;border-radius:2px;background:rgba(76,255,145,0.7);margin-right:4px;"></span>Hyp 25-60s · ${data.zones.hypertrophy}</span>
-    <span><span style="display:inline-block;width:7px;height:7px;border-radius:2px;background:rgba(255,140,66,0.7);margin-right:4px;"></span>Endurance · ${data.zones.endurance}</span>
+    <span><span style="display:inline-block;width:7px;height:7px;border-radius:2px;background:rgba(var(--accent2-rgb),0.7);margin-right:4px;"></span>Strength <20s · ${data.zones.strength} sets</span>
+    <span><span style="display:inline-block;width:7px;height:7px;border-radius:2px;background:rgba(var(--green-rgb),0.7);margin-right:4px;"></span>Hyp 25-60s · ${data.zones.hypertrophy}</span>
+    <span><span style="display:inline-block;width:7px;height:7px;border-radius:2px;background:rgba(var(--orange-rgb),0.7);margin-right:4px;"></span>Endurance · ${data.zones.endurance}</span>
   </div>`;
 
   // Per-muscle TUT bars (top 6 by volume)
@@ -25920,16 +25921,16 @@ function renderRestAnalysis(){
         </div>
       </div>
       <div style="position:relative;height:14px;background:var(--surface2);border-radius:7px;margin-bottom:4px;">
-        <div style="position:absolute;left:${tgtLeft}%;width:${tgtWidth}%;top:0;bottom:0;background:rgba(76,255,145,0.20);border:1px solid rgba(76,255,145,0.45);border-radius:6px;"></div>
-        <div style="position:absolute;left:${idealLeft}%;top:-2px;bottom:-2px;width:1px;background:rgba(76,255,145,0.7);"></div>
+        <div style="position:absolute;left:${tgtLeft}%;width:${tgtWidth}%;top:0;bottom:0;background:rgba(var(--green-rgb),0.20);border:1px solid rgba(var(--green-rgb),0.45);border-radius:6px;"></div>
+        <div style="position:absolute;left:${idealLeft}%;top:-2px;bottom:-2px;width:1px;background:rgba(var(--green-rgb),0.7);"></div>
         <div style="position:absolute;left:${markerPct}%;top:50%;transform:translate(-50%,-50%);width:14px;height:14px;border-radius:50%;background:${color};border:2px solid #0a0a0f;box-shadow:0 0 0 1px ${color};"></div>
       </div>
       <div style="display:flex;justify-content:space-between;font-size:9px;color:var(--text2);">
         <span>${target.lo}s</span>
-        <span style="color:#4cff91;font-weight:700;">${target.ideal}s ideal</span>
+        <span style="color:var(--green);font-weight:700;">${target.ideal}s ideal</span>
         <span>${target.hi}s</span>
       </div>
-      ${advice ? `<div style="font-size:11px;color:var(--text);margin-top:7px;line-height:1.45;background:rgba(255,140,66,0.08);border:0.5px solid rgba(255,140,66,0.25);border-radius:8px;padding:8px 10px;">${advice}</div>` : ''}
+      ${advice ? `<div style="font-size:11px;color:var(--text);margin-top:7px;line-height:1.45;background:rgba(var(--orange-rgb),0.08);border:0.5px solid rgba(var(--orange-rgb),0.25);border-radius:8px;padding:8px 10px;">${advice}</div>` : ''}
       ${topExs.length ? `<div style="font-size:10px;color:var(--text2);margin-top:6px;">From: ${topExs.map(([n, x]) => `${esc(n)} (${Math.round(x.totalRest/x.count)}s avg)`).join(', ')}</div>` : ''}
     </div>`;
   });
@@ -25976,10 +25977,10 @@ function calcFrequency(){
 }
 
 function _freqStatus(days, thresholdGood, thresholdWarn){
-  if(days === null)              return { label:'Never', color:'#ff4d6a', bg:'rgba(255,77,106,0.10)', border:'rgba(255,77,106,0.35)' };
-  if(days <= thresholdGood)      return { label:'✓ Recent', color:'#4cff91', bg:'rgba(76,255,145,0.08)', border:'rgba(76,255,145,0.35)' };
-  if(days <= thresholdWarn)      return { label:'~ Stale', color:'#ff8c42', bg:'rgba(255,140,66,0.08)', border:'rgba(255,140,66,0.35)' };
-  return                                  { label:'⚠ Neglected', color:'#ff4d6a', bg:'rgba(255,77,106,0.10)', border:'rgba(255,77,106,0.40)' };
+  if(days === null)              return { label:'Never', color:'#ff4d6a', bg:'rgba(var(--red-rgb),0.10)', border:'rgba(var(--red-rgb),0.35)' };
+  if(days <= thresholdGood)      return { label:'✓ Recent', color:'#4cff91', bg:'rgba(var(--green-rgb),0.08)', border:'rgba(var(--green-rgb),0.35)' };
+  if(days <= thresholdWarn)      return { label:'~ Stale', color:'#ff8c42', bg:'rgba(var(--orange-rgb),0.08)', border:'rgba(var(--orange-rgb),0.35)' };
+  return                                  { label:'⚠ Neglected', color:'#ff4d6a', bg:'rgba(var(--red-rgb),0.10)', border:'rgba(var(--red-rgb),0.40)' };
 }
 
 function _daysAgoLabel(d){
@@ -26045,7 +26046,7 @@ function renderTrainingFrequency(){
   if(sortedBroad.length){
     const worst = sortedBroad[0];
     if(worst.days >= 7){
-      html += `<div style="margin-bottom:14px;padding:12px 14px;background:rgba(255,140,66,0.10);border:1px solid rgba(255,140,66,0.35);border-radius:12px;">
+      html += `<div style="margin-bottom:14px;padding:12px 14px;background:rgba(var(--orange-rgb),0.10);border:1px solid rgba(var(--orange-rgb),0.35);border-radius:12px;">
         <div style="font-size:13px;font-weight:800;color:var(--text);margin-bottom:3px;">⚠ You haven't trained ${worst.label.toLowerCase()} in ${worst.days} days</div>
         <div style="font-size:11px;color:var(--text2);line-height:1.45;">Aim for at least 1× per week per major group. Schedule a ${worst.label.toLowerCase()} session this week.</div>
       </div>`;
@@ -26058,8 +26059,8 @@ function renderTrainingFrequency(){
     .sort((a, b) => b[1] - a[1])
     .slice(0, 4);
   if(fineWatchouts.length){
-    html += `<div style="padding:10px 12px;background:rgba(255,77,106,0.06);border:1px solid rgba(255,77,106,0.25);border-radius:10px;margin-bottom:8px;">
-      <div style="font-size:10px;font-weight:700;color:#ff4d6a;text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;">Specific muscles overdue</div>
+    html += `<div style="padding:10px 12px;background:rgba(var(--red-rgb),0.06);border:1px solid rgba(var(--red-rgb),0.25);border-radius:10px;margin-bottom:8px;">
+      <div style="font-size:10px;font-weight:700;color:var(--red);text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;">Specific muscles overdue</div>
       ${fineWatchouts.map(([m, d]) => `<div style="display:flex;justify-content:space-between;font-size:12px;padding:3px 0;">
         <span style="color:var(--text);">${MUSCLE_LABELS[m] || m}</span>
         <span style="color:var(--text2);">${d} days ago</span>
@@ -26129,9 +26130,9 @@ function renderMuscleBalance(){
     const lo=verdict.low,hi=verdict.high;
     const loPct=lo.pct,hiPct=hi.pct;
     if(verdict.status==='critical-low'){
-      insight=`<div style="margin-top:12px;padding:12px;background:rgba(255,77,106,0.08);border:0.5px solid rgba(255,77,106,0.3);border-radius:10px;"><div style="font-size:11px;font-weight:800;color:var(--red);text-transform:uppercase;letter-spacing:1px;margin-bottom:5px;">🔴 Critical imbalance</div><div style="font-size:12px;color:var(--text);line-height:1.5;"><strong>${lo.name}</strong> is critically low at ${loPct}%. Add ${lo.exs.join(', ')} to every session this week.</div></div>`;
+      insight=`<div style="margin-top:12px;padding:12px;background:rgba(var(--red-rgb),0.08);border:0.5px solid rgba(var(--red-rgb),0.3);border-radius:10px;"><div style="font-size:11px;font-weight:800;color:var(--red);text-transform:uppercase;letter-spacing:1px;margin-bottom:5px;">🔴 Critical imbalance</div><div style="font-size:12px;color:var(--text);line-height:1.5;"><strong>${lo.name}</strong> is critically low at ${loPct}%. Add ${lo.exs.join(', ')} to every session this week.</div></div>`;
     } else if(verdict.status==='critical-high'){
-      insight=`<div style="margin-top:12px;padding:12px;background:rgba(255,77,106,0.08);border:0.5px solid rgba(255,77,106,0.3);border-radius:10px;"><div style="font-size:11px;font-weight:800;color:var(--red);text-transform:uppercase;letter-spacing:1px;margin-bottom:5px;">🔴 Critical imbalance</div><div style="font-size:12px;color:var(--text);line-height:1.5;"><strong>${hi.name}</strong> dominates at ${hiPct}%. Reduce its volume or add ${lo.exs.join(', ')} to close the gap.</div></div>`;
+      insight=`<div style="margin-top:12px;padding:12px;background:rgba(var(--red-rgb),0.08);border:0.5px solid rgba(var(--red-rgb),0.3);border-radius:10px;"><div style="font-size:11px;font-weight:800;color:var(--red);text-transform:uppercase;letter-spacing:1px;margin-bottom:5px;">🔴 Critical imbalance</div><div style="font-size:12px;color:var(--text);line-height:1.5;"><strong>${hi.name}</strong> dominates at ${hiPct}%. Reduce its volume or add ${lo.exs.join(', ')} to close the gap.</div></div>`;
     } else if(verdict.status==='imbalanced'){
       insight=`<div style="margin-top:12px;padding:12px;background:rgba(255,160,0,0.08);border:0.5px solid rgba(255,160,0,0.3);border-radius:10px;"><div style="font-size:11px;font-weight:800;color:#ffaa00;text-transform:uppercase;letter-spacing:1px;margin-bottom:5px;">⚠ Imbalance detected</div><div style="font-size:12px;color:var(--text);line-height:1.5;"><strong>${lo.name}</strong> is at ${loPct}% — try ${lo.exs.join(', ')} this week to balance with <strong>${hi.name}</strong> (${hiPct}%).</div></div>`;
     } else if(verdict.status==='tip'){
@@ -27377,7 +27378,7 @@ function renderTodayWithPath() {
     const _totalCount = _seriesRotation.length;
     const _isFull = _doneCount >= _totalCount;
     _seriesPillHtml = `
-      <div style="display:inline-flex;align-items:center;gap:6px;background:rgba(255,140,66,0.10);border:0.5px solid rgba(255,140,66,0.35);border-radius:14px;padding:4px 10px;margin-top:6px;font-size:11px;font-weight:700;color:var(--orange);">
+      <div style="display:inline-flex;align-items:center;gap:6px;background:rgba(var(--orange-rgb),0.10);border:0.5px solid rgba(var(--orange-rgb),0.35);border-radius:14px;padding:4px 10px;margin-top:6px;font-size:11px;font-weight:700;color:var(--orange);">
         🌴 <span>${_doneCount} of ${_totalCount}${_isFull ? ' ✓ full rotation' : ' done this rotation'}</span>
       </div>`;
   }
@@ -27438,15 +27439,15 @@ function renderTodayWithPath() {
           name  = esc(s.day || 'Workout');
           const volStr = s.volume ? (s.volume >= 1000 ? (Math.round(s.volume/100)/10) + 'k kg' : s.volume + ' kg') : '';
           const exStr  = s.exercises ? `${s.exercises} ex` : '';
-          const adhocChip = s.adhoc ? `<span style="font-size:9px;font-weight:700;padding:2px 6px;border-radius:4px;background:rgba(0,212,255,0.15);color:var(--accent2);">EXTRA</span>` : '';
+          const adhocChip = s.adhoc ? `<span style="font-size:9px;font-weight:700;padding:2px 6px;border-radius:4px;background:rgba(var(--accent2-rgb),0.15);color:var(--accent2);">EXTRA</span>` : '';
           metaChips = [volStr, exStr].filter(Boolean).map(v =>
             `<span style="font-size:9px;font-weight:700;padding:2px 6px;border-radius:4px;background:var(--surface);color:var(--text2);">${v}</span>`
           ).join('') + adhocChip;
         }
         const deleteBtn = isManual
-          ? `<button onclick="deleteManualActivity(${idx})" title="Delete" style="background:rgba(255,77,106,0.1);border:none;border-radius:8px;width:30px;height:30px;font-size:14px;color:var(--red);cursor:pointer;flex-shrink:0;">×</button>`
+          ? `<button onclick="deleteManualActivity(${idx})" title="Delete" style="background:rgba(var(--red-rgb),0.1);border:none;border-radius:8px;width:30px;height:30px;font-size:14px;color:var(--red);cursor:pointer;flex-shrink:0;">×</button>`
           : '';
-        return `<div style="background:var(--surface2);border:1px solid rgba(76,255,145,0.3);border-radius:12px;padding:12px 14px;margin-bottom:6px;display:flex;align-items:center;gap:12px;">
+        return `<div style="background:var(--surface2);border:1px solid rgba(var(--green-rgb),0.3);border-radius:12px;padding:12px 14px;margin-bottom:6px;display:flex;align-items:center;gap:12px;">
           <div style="font-size:24px;flex-shrink:0;">${emoji}</div>
           <div style="flex:1;min-width:0;">
             <div style="font-size:14px;font-weight:700;color:var(--text);">${name}</div>
@@ -27493,7 +27494,7 @@ function renderTodayWithPath() {
       : `${catchUp.daysLeftInclToday} days left to fit it in`;
     html += `
       <div style="margin:12px 16px 0;">
-        <div style="background:var(--surface2);border:1px solid rgba(255,140,66,0.45);border-radius:14px;padding:14px;">
+        <div style="background:var(--surface2);border:1px solid rgba(var(--orange-rgb),0.45);border-radius:14px;padding:14px;">
           <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
             <span style="font-size:11px;font-weight:800;color:var(--orange);text-transform:uppercase;letter-spacing:1.5px;">🎯 Catch up</span>
             <span style="font-size:11px;color:var(--text2);">${missedLabel} · ${daysLabel}</span>
@@ -27649,7 +27650,7 @@ function renderTodayWithPath() {
                 <div style="display:flex;gap:6px;">
                   ${EQUIP_TIERS.map(t => `
                     <button onclick="selectPendingTier('${t.id}')"
-                      style="flex:1;background:${_activeTier===t.id?'rgba(255,140,66,0.12)':'var(--surface3)'};border:1px solid ${_activeTier===t.id?'var(--orange)':'var(--border)'};border-radius:10px;padding:8px 6px;font-size:11px;font-weight:700;color:${_activeTier===t.id?'var(--orange)':'var(--text2)'};cursor:pointer;text-align:center;">
+                      style="flex:1;background:${_activeTier===t.id?'rgba(var(--orange-rgb),0.12)':'var(--surface3)'};border:1px solid ${_activeTier===t.id?'var(--orange)':'var(--border)'};border-radius:10px;padding:8px 6px;font-size:11px;font-weight:700;color:${_activeTier===t.id?'var(--orange)':'var(--text2)'};cursor:pointer;text-align:center;">
                       <div style="font-size:16px;line-height:1;">${t.icon}</div>
                       <div style="margin-top:3px;">${t.label}</div>
                     </button>
@@ -27724,7 +27725,7 @@ function renderTodayWithPath() {
                 });
                 if(covered.has(rem.group)) return '';
                 return `
-                <div style="background:linear-gradient(135deg,rgba(255,140,66,0.12),rgba(255,140,66,0.04));border:1px solid rgba(255,140,66,0.35);border-radius:12px;padding:11px 12px;margin-bottom:12px;display:flex;align-items:flex-start;gap:10px;">
+                <div style="background:linear-gradient(135deg,rgba(var(--orange-rgb),0.12),rgba(var(--orange-rgb),0.04));border:1px solid rgba(var(--orange-rgb),0.35);border-radius:12px;padding:11px 12px;margin-bottom:12px;display:flex;align-items:flex-start;gap:10px;">
                   <div style="font-size:20px;flex-shrink:0;">${rem.emoji}</div>
                   <div style="flex:1;min-width:0;">
                     <div style="font-size:12px;font-weight:700;color:var(--text);line-height:1.4;">Your ${rem.label} hasn't been trained in ${rem.days} days — today's session doesn't cover it.</div>
@@ -27757,7 +27758,7 @@ function renderTodayWithPath() {
       html += `
         <div style="margin:12px 16px 0;">
           <div style="font-size:10px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:1.5px;margin-bottom:8px;">TODAY'S ADD-ON</div>
-          <div style="background:var(--surface2);border:1px solid ${addOnDone ? 'rgba(76,255,145,0.4)' : 'rgba(0,212,255,0.3)'};border-radius:16px;padding:16px;${addOnDone ? 'background:rgba(76,255,145,0.04);' : ''}">
+          <div style="background:var(--surface2);border:1px solid ${addOnDone ? 'rgba(var(--green-rgb),0.4)' : 'rgba(var(--accent2-rgb),0.3)'};border-radius:16px;padding:16px;${addOnDone ? 'background:rgba(var(--green-rgb),0.04);' : ''}">
             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
               <div style="display:flex;align-items:center;gap:10px;">
                 <div style="font-size:22px;">${addOnDone ? '✅' : (isHIIT ? '⚡' : '🏋️')}</div>
@@ -27768,14 +27769,14 @@ function renderTodayWithPath() {
               </div>
               ${addOnDone
                 ? ``
-                : `<span style="background:rgba(0,212,255,0.1);border:1px solid rgba(0,212,255,0.3);border-radius:6px;padding:3px 8px;font-size:10px;font-weight:800;color:#00d4ff;">ADD-ON</span>`}
+                : `<span style="background:rgba(var(--accent2-rgb),0.1);border:1px solid rgba(var(--accent2-rgb),0.3);border-radius:6px;padding:3px 8px;font-size:10px;font-weight:800;color:var(--accent2);">ADD-ON</span>`}
             </div>
             ${addOnDone
-              ? `<div style="text-align:center;padding:10px;background:rgba(76,255,145,0.07);border:1px solid rgba(76,255,145,0.2);border-radius:12px;font-size:13px;font-weight:700;color:#4cff91;">
+              ? `<div style="text-align:center;padding:10px;background:rgba(var(--green-rgb),0.07);border:1px solid rgba(var(--green-rgb),0.2);border-radius:12px;font-size:13px;font-weight:700;color:var(--green);">
                   ✓ ${esc(addOnName)} completed at ${timeStr}
                 </div>`
               : `<button onclick="openAddOnSelector('${addOnProg}')"
-                  style="width:100%;background:rgba(0,212,255,0.1);border:1px solid rgba(0,212,255,0.3);border-radius:12px;padding:12px;font-size:14px;font-weight:700;color:#00d4ff;cursor:pointer;">
+                  style="width:100%;background:rgba(var(--accent2-rgb),0.1);border:1px solid rgba(var(--accent2-rgb),0.3);border-radius:12px;padding:12px;font-size:14px;font-weight:700;color:var(--accent2);cursor:pointer;">
                   ▶ Start Add-On
                 </button>`}
           </div>
@@ -28982,8 +28983,8 @@ function _renderAddOnRecommendations(addOnType) {
   let bannerHtml = '';
   if(balance.hasData) {
     const wPct   = balance[weakest];
-    const colour = wPct < 10 ? 'rgba(255,77,106,0.12)' : 'rgba(255,160,0,0.10)';
-    const bord   = wPct < 10 ? 'rgba(255,77,106,0.35)' : 'rgba(255,160,0,0.35)';
+    const colour = wPct < 10 ? 'rgba(var(--red-rgb),0.12)' : 'rgba(255,160,0,0.10)';
+    const bord   = wPct < 10 ? 'rgba(var(--red-rgb),0.35)' : 'rgba(255,160,0,0.35)';
     const icon   = wPct < 10 ? '🔴' : '⚠️';
     const msg    = wPct < 10
       ? `${groups[weakest]} is critically low at ${wPct}%`
@@ -29307,7 +29308,7 @@ function _renderPathTabActive() {
       const addOnColor  = d.addOnCompleted ? 'var(--green)' : '#00d4ff';
       const addOnPrefix = d.addOnCompleted ? '✓ ' : '+ ';
       const addOnSub = (!d.addOnCompleted && d.addOnSpecific)
-        ? `<div style="font-size:10px;color:rgba(0,212,255,0.7);margin-top:1px;">📊 Based on muscle balance</div>` : '';
+        ? `<div style="font-size:10px;color:rgba(var(--accent2-rgb),0.7);margin-top:1px;">📊 Based on muscle balance</div>` : '';
       workoutLabel = `<div><span style="font-size:11px;color:var(--accent);font-weight:700;">${esc(coreLabel)}</span><span style="font-size:11px;color:${addOnColor};margin-left:6px;">${addOnPrefix}${esc(addOnLabel)}</span>${addOnSub}</div>`;
     } else if(d.isCoreDay){
       const coreLabel = d.specificWorkout || _progDisplay;
@@ -29316,10 +29317,10 @@ function _renderPathTabActive() {
       const addOnLabel = d.addOnSpecific || d.addOnForDay.type;
       if(d.addOnCompleted){
         // Completed add-on: green tick, "DONE" pill, no recommendation subtitle.
-        workoutLabel = `<div><span style="font-size:11px;color:var(--green);font-weight:700;">✓ ${esc(addOnLabel)} <span style="background:rgba(76,255,145,0.15);border:1px solid rgba(76,255,145,0.4);border-radius:4px;padding:1px 5px;font-size:9px;color:#4cff91;">DONE</span></span></div>`;
+        workoutLabel = `<div><span style="font-size:11px;color:var(--green);font-weight:700;">✓ ${esc(addOnLabel)} <span style="background:rgba(var(--green-rgb),0.15);border:1px solid rgba(var(--green-rgb),0.4);border-radius:4px;padding:1px 5px;font-size:9px;color:var(--green);">DONE</span></span></div>`;
       } else {
-        const addOnSub = d.addOnSpecific ? `<div style="font-size:10px;color:rgba(0,212,255,0.7);margin-top:1px;">📊 Based on muscle balance</div>` : '';
-        workoutLabel = `<div><span style="font-size:11px;color:#00d4ff;font-weight:700;">${esc(addOnLabel)} <span style="background:rgba(0,212,255,0.1);border:1px solid rgba(0,212,255,0.3);border-radius:4px;padding:1px 5px;font-size:9px;">ADD-ON</span></span>${addOnSub}</div>`;
+        const addOnSub = d.addOnSpecific ? `<div style="font-size:10px;color:rgba(var(--accent2-rgb),0.7);margin-top:1px;">📊 Based on muscle balance</div>` : '';
+        workoutLabel = `<div><span style="font-size:11px;color:var(--accent2);font-weight:700;">${esc(addOnLabel)} <span style="background:rgba(var(--accent2-rgb),0.1);border:1px solid rgba(var(--accent2-rgb),0.3);border-radius:4px;padding:1px 5px;font-size:9px;">ADD-ON</span></span>${addOnSub}</div>`;
       }
     }
 
@@ -29429,7 +29430,7 @@ function _renderPathTabActive() {
         🔄 Change Path
       </button>
       <button onclick="confirmCancelPath()"
-        style="width:100%;background:rgba(255,77,106,0.08);border:0.5px solid rgba(255,77,106,0.25);border-radius:12px;padding:13px;font-size:14px;font-weight:700;color:var(--red);cursor:pointer;">
+        style="width:100%;background:rgba(var(--red-rgb),0.08);border:0.5px solid rgba(var(--red-rgb),0.25);border-radius:12px;padding:13px;font-size:14px;font-weight:700;color:var(--red);cursor:pointer;">
         ✕ Cancel Path
       </button>
     </div>
@@ -30247,7 +30248,7 @@ function _discSwitchBlock(toKey, toDays, withMedia, toSeries){
   const d = _progSwitchDiff(userPath, toKey, toDays, { sessions: real, week: typeof getPathCurrentWeek === 'function' ? getPathCurrentWeek() : null, offlineBytes, toSeries });
   if(withMedia && d.offlineBytes) _discRemoveArmed = oldOfflineKey;
   const list = (arr, max) => arr.length ? esc(arr.slice(0, max).join(', ')) + (arr.length > max ? ' and ' + (arr.length - max) + ' more' : '') : 'none';
-  return `<div role="region" aria-label="What changes" style="background:var(--surface2);border:1px solid rgba(255,140,66,0.35);border-radius:16px;padding:16px;margin-bottom:18px;text-align:left;">
+  return `<div role="region" aria-label="What changes" style="background:var(--surface2);border:1px solid rgba(var(--orange-rgb),0.35);border-radius:16px;padding:16px;margin-bottom:18px;text-align:left;">
     <div style="font-size:11px;font-weight:800;color:var(--orange);text-transform:uppercase;letter-spacing:1.5px;margin-bottom:8px;">What changes</div>
     <ul style="margin:0;padding-left:18px;font-size:13px;line-height:1.55;color:var(--text);">
       <li><strong>${esc(d.fromName)}</strong> → <strong>${esc(d.toName)}</strong>${d.week && d.weeks ? ` (your current Path ends at week ${d.week} of ${d.weeks})` : ''}</li>
@@ -30305,7 +30306,7 @@ function renderPathStep1() {
     const isSeries = !!_pathWizard.hiitSeries;
     const series = HIIT_SERIES['summer-series'];
     hiitSubChoiceHtml = `
-      <div style="margin:6px 0 14px;padding:14px;background:var(--surface2);border:1px solid rgba(255,140,66,0.25);border-radius:14px;">
+      <div style="margin:6px 0 14px;padding:14px;background:var(--surface2);border:1px solid rgba(var(--orange-rgb),0.25);border-radius:14px;">
         <div style="font-size:11px;font-weight:800;color:var(--orange);text-transform:uppercase;letter-spacing:1.5px;margin-bottom:10px;">⚡ HIIT Variant</div>
         <div class="path-prog-card ${isSeries ? 'selected' : ''}" role="button" tabindex="0" onkeydown="_cardKey(event,this)" aria-pressed="${isSeries}"
              onclick="selectHIITSeries('summer-series')"
@@ -30603,8 +30604,8 @@ function renderPathStep4() {
               <div style="font-size:11px;color:var(--text2);">${opt.desc}</div>
             </div>
             <button onclick="toggleAddOn('${opt.type}')"
-              style="background:${existing ? 'rgba(255,77,106,0.15)' : 'rgba(var(--accent-rgb),0.1)'};
-                border:1px solid ${existing ? 'rgba(255,77,106,0.4)' : 'rgba(var(--accent-rgb),0.4)'};
+              style="background:${existing ? 'rgba(var(--red-rgb),0.15)' : 'rgba(var(--accent-rgb),0.1)'};
+                border:1px solid ${existing ? 'rgba(var(--red-rgb),0.4)' : 'rgba(var(--accent-rgb),0.4)'};
                 border-radius:8px;padding:6px 12px;font-size:12px;font-weight:700;
                 color:${existing ? 'var(--red)' : 'var(--accent)'};cursor:pointer;">
               ${existing ? '✕ Remove' : '+ Add'}
@@ -30688,13 +30689,13 @@ function renderPathStep5() {
   if(_pathWizard.programme === 'HIIT'){
     const _active = _pathWizard.equipmentDefault || 'home';
     equipBlockHtml = `
-      <div style="margin-bottom:20px;padding:14px;background:var(--surface2);border:1px solid rgba(255,140,66,0.25);border-radius:14px;">
+      <div style="margin-bottom:20px;padding:14px;background:var(--surface2);border:1px solid rgba(var(--orange-rgb),0.25);border-radius:14px;">
         <div style="font-size:11px;font-weight:800;color:var(--orange);text-transform:uppercase;letter-spacing:1.5px;margin-bottom:4px;">Where will you mostly train?</div>
         <div style="font-size:12px;color:var(--text2);margin-bottom:10px;line-height:1.4;">We'll tailor exercises to your kit. You can change this any session via the chip on the Today card.</div>
         <div style="display:flex;gap:6px;">
           ${EQUIP_TIERS.map(t => `
             <button onclick="selectWizardEquipDefault('${t.id}')"
-              style="flex:1;background:${_active===t.id?'rgba(255,140,66,0.18)':'var(--surface3)'};border:1px solid ${_active===t.id?'var(--orange)':'var(--border)'};border-radius:10px;padding:10px 6px;font-size:11px;font-weight:700;color:${_active===t.id?'var(--orange)':'var(--text2)'};cursor:pointer;text-align:center;">
+              style="flex:1;background:${_active===t.id?'rgba(var(--orange-rgb),0.18)':'var(--surface3)'};border:1px solid ${_active===t.id?'var(--orange)':'var(--border)'};border-radius:10px;padding:10px 6px;font-size:11px;font-weight:700;color:${_active===t.id?'var(--orange)':'var(--text2)'};cursor:pointer;text-align:center;">
               <div style="font-size:18px;line-height:1;">${t.icon}</div>
               <div style="margin-top:4px;">${t.label}</div>
               <div style="font-size:9px;font-weight:500;opacity:0.7;margin-top:2px;line-height:1.2;">${t.desc}</div>
@@ -30870,7 +30871,7 @@ function renderGame(){
     <div style="font-size:24px;width:36px;text-align:center;flex-shrink:0;${unlocked?'':'filter:grayscale(1);'}">${unlocked?a.emoji:'🔒'}</div>
     <div style="flex:1;min-width:0;">
       <div style="font-size:13px;font-weight:700;color:${unlocked?'var(--text)':'var(--text2)'};display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-        ${a.name}${unlocked?'<span style="font-size:9px;background:rgba(76,255,145,0.15);color:#4cff91;font-weight:800;padding:1px 5px;border-radius:4px;letter-spacing:0.5px;">✓ DONE</span>':''}
+        ${a.name}${unlocked?'<span style="font-size:9px;background:rgba(var(--green-rgb),0.15);color:var(--green);font-weight:800;padding:1px 5px;border-radius:4px;letter-spacing:0.5px;">✓ DONE</span>':''}
       </div>
       <div style="font-size:11px;color:var(--text2);margin-top:1px;">${a.desc}</div>
       ${progHtml}
@@ -31509,18 +31510,19 @@ function updateProfileButton(){
 
 // ── COLOUR THEMES ──
 const THEMES = [
-  { id:'electric', name:'Electric', accent:'#c8ff00', accent2:'#00d4ff', rgb:'200,255,0' },
-  { id:'inferno',  name:'Inferno',  accent:'#ff8c42', accent2:'#ff4d6a', rgb:'255,140,66' },
-  { id:'aurora',   name:'Aurora',   accent:'#9d7bff', accent2:'#39e09b', rgb:'157,123,255' },
+  { id:'electric', name:'Electric', accent:'#c8ff00', accent2:'#00d4ff', rgb:'200,255,0', rgb2:'0,212,255' },
+  { id:'inferno',  name:'Inferno',  accent:'#ff8c42', accent2:'#ff4d6a', rgb:'255,140,66', rgb2:'255,77,106' },
+  { id:'aurora',   name:'Aurora',   accent:'#9d7bff', accent2:'#39e09b', rgb:'157,123,255', rgb2:'57,224,155' },
   // Nocturne: a full palette, not just an accent pair — quiet blue-grey ground, one violet accent.
-  { id:'nocturne', name:'Nocturne', accent:'#9184d9', accent2:'#8fc7d9', rgb:'145,132,217', vars:{
+  { id:'nocturne', name:'Nocturne', accent:'#9184d9', accent2:'#8fc7d9', rgb:'145,132,217', rgb2:'143,199,217', vars:{
       '--bg':'#161826', '--surface':'#1d2030', '--surface2':'#232637', '--surface3':'#2c3044',
       '--border':'rgba(233,233,237,0.12)', '--text':'#e9e9ed', '--text2':'#9397ab',
       '--red':'#e58a9a', '--orange':'#e0b184', '--green':'#8fc7a8', '--purple':'#b5abfc',
+      '--red-rgb':'229,138,154', '--orange-rgb':'224,177,132', '--green-rgb':'143,199,168',
       '--nav-bg':'rgba(22,24,38,0.97)' } },
 ];
 // Every variable any theme may override; a theme that doesn't set one falls back to the :root value.
-const THEME_VARS = ['--bg','--surface','--surface2','--surface3','--border','--text','--text2','--red','--orange','--green','--purple','--nav-bg'];
+const THEME_VARS = ['--bg','--surface','--surface2','--surface3','--border','--text','--text2','--red','--orange','--green','--purple','--nav-bg','--red-rgb','--orange-rgb','--green-rgb'];
 
 let activeTheme = localStorage.getItem('appTheme') || 'electric';
 
@@ -31531,6 +31533,7 @@ function applyTheme(id) {
   root.style.setProperty('--accent',  t.accent);
   root.style.setProperty('--accent2', t.accent2);
   root.style.setProperty('--accent-rgb', t.rgb);
+  root.style.setProperty('--accent2-rgb', t.rgb2);
   THEME_VARS.forEach(k => {
     if (t.vars && t.vars[k]) root.style.setProperty(k, t.vars[k]);
     else root.style.removeProperty(k);
@@ -32355,7 +32358,7 @@ async function downloadDataBeforeDelete(){
     status.tabIndex = -1; try { status.focus(); } catch(e){}
   } catch(e){
     status.style.display = 'block';
-    status.style.background = 'rgba(255,77,106,0.1)'; status.style.color = 'var(--red)';
+    status.style.background = 'rgba(var(--red-rgb),0.1)'; status.style.color = 'var(--red)';
     status.textContent = '❌ Couldn\'t create the download — nothing was deleted.';
   }
 }
@@ -33092,7 +33095,7 @@ window.addEventListener('offline', updateOnlineStatus);
         <div style="font-size:12px;color:#8888aa;margin-top:4px;text-align:center;">We'll send a fresh confirmation link. Check your inbox and spam folder.</div>
       </form>
 
-      <div id="authError" role="alert" tabindex="-1" style="display:none;margin-top:16px;padding:12px;background:rgba(255,77,106,0.1);border-radius:8px;border:0.5px solid rgba(255,77,106,0.25);color:#ff4d6a;font-size:13px;font-weight:700;"></div>
+      <div id="authError" role="alert" tabindex="-1" style="display:none;margin-top:16px;padding:12px;background:rgba(var(--red-rgb),0.1);border-radius:8px;border:0.5px solid rgba(var(--red-rgb),0.25);color:var(--red);font-size:13px;font-weight:700;"></div>
 
       <!-- EMAIL CONFIRMATION SCREEN -->
       <div id="authConfirm" hidden style="text-align:center;padding:8px 0;">
@@ -33225,7 +33228,7 @@ window.addEventListener('offline', updateOnlineStatus);
       </div>
     </div>
 
-    <div id="fbError" role="alert" tabindex="-1" hidden style="margin-bottom:12px;padding:10px 12px;border-radius:10px;background:rgba(255,77,106,0.1);border:0.5px solid rgba(255,77,106,0.25);color:var(--red);font-size:13px;font-weight:700;"></div>
+    <div id="fbError" role="alert" tabindex="-1" hidden style="margin-bottom:12px;padding:10px 12px;border-radius:10px;background:rgba(var(--red-rgb),0.1);border:0.5px solid rgba(var(--red-rgb),0.25);color:var(--red);font-size:13px;font-weight:700;"></div>
     <!-- Submit -->
     <button type="button" id="fbSubmitBtn" onclick="submitFeedback()" class="btn-p" style="width:100%;padding:14px;font-size:15px;">Send Feedback 📬</button>
     </div>
