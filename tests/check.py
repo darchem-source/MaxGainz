@@ -1593,7 +1593,7 @@ def gate_safe_render(html, js):
         if not src:
             print(f'  ✗ could not extract function {fn}'); return False
         pieces.append(src)
-    for fn in SAFE_RENDER_HELPERS + ['_todayToggleProgs', 'setTPIdx', 'setCustomDayIdx']:
+    for fn in SAFE_RENDER_HELPERS + ['_todayToggleProgs', 'setTPIdx', 'setCustomDayIdx', '_planRowHtml', '_planListHtml']:
         src = extract_decl(js, fn)
         if src: pieces.append(src)      # optional: absent on unfixed code → render still runs
     sandbox = '\n'.join(pieces) + '\n' + (RENDER_HARNESS % json.dumps(EVIL_NAMES))
