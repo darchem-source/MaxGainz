@@ -78,7 +78,9 @@ That release has to be **live and activated** before any page that needs those f
 
 **Step A shipped in build 2026.11.25.15** (`sw.js` with `CACHE_NAME = 'maxgainz-v4'`). Step B may ship only after that worker is live **and activated** on the devices that matter (users accept the "Update available" banner, or the app is fully closed and reopened). To check a device: in the console, post `{type:'MODULE_CAPS'}` to `navigator.serviceWorker.controller` with a `MessageChannel`; it answers with the module list.
 
-Step B, when you decide to ship it:
+**Step B, first module: done locally on 5 Dec 2026 (not yet pushed).** `app/profile-icons.js` is in `LOAD_AS_FILES` (`tools/bundle.py`): it has no region in `index.html` (the page is about 140 KB smaller) and `_loadProfileIcons()` adds `<script src="app/profile-icons.js?v=<APP_VERSION>">` the first time the picture picker is drawn. If the file cannot be fetched the picker shows a message with a retry, and `selectProfileIcon` does nothing; the avatar itself never needed the file (`userProfile.photoData`). Gate 38 allows exactly `LOAD_AS_FILES`, requires the version query and the failure handling, and `tools/mutate_modules.py app/profile-icons.js` covers it. `PROFILE_ICONS` is on the undeclared-global allowlist in `tests/check.py`.
+
+The original recipe, kept for the next module:
 1. Start with `app/profile-icons.js` (only the profile picture picker and avatar use it). Remove its region from `index.html`, add `app/profile-icons.js` to a new `LOAD_AS_FILES` list in `tools/bundle.py`, and load it with `<script src="app/profile-icons.js?v=<APP_VERSION>" defer>` (or lazily when the picker opens). Make the avatar renderer fall back to the emoji when `PROFILE_ICONS` is not defined yet.
 2. Change gate 38's "page does not load module files" check to allow exactly `LOAD_AS_FILES`.
 3. Media manifests (`app/media.js`) are needed in a workout offline: only move them once step A has been live for a while, and load them before the session screen can open.

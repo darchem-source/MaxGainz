@@ -30,6 +30,12 @@ ALSO_INTO = {'app/ai-validators.js': ['netlify/functions/ai/core.mjs']}
 # inlining (step B in docs/architecture.md). sw.js precaches every module in
 # MODULES (gate 38), so these can be served offline once that worker is live.
 LAZY_CANDIDATES = ['app/media.js', 'app/profile-icons.js']
+# Step B: modules the page loads as separate files (a <script> added at run time)
+# instead of inlining. They stay in MODULES so sw.js keeps precaching them, but
+# they must NOT have a region in index.html. Only data that the app can run
+# without belongs here: the page has to cope when the file cannot be fetched.
+LOAD_AS_FILES = ['app/profile-icons.js']
+INLINE = [m for m in MODULES if m not in LOAD_AS_FILES]
 
 def begin(m): return f'// ==== BEGIN MODULE {m} — generated: edit {m}, then run python3 tools/bundle.py ===='
 def end(m): return f'// ==== END MODULE {m} ===='
@@ -44,7 +50,7 @@ def bundled(html):
     """{module: inlined text} for every module region present."""
     out = {}
     for m in MODULES:
-        r = region_re(m).search(html)
+        r = region_re(m).search(html) if m in INLINE else None
         out[m] = r.group(1) if r else None
     return out
 
@@ -52,7 +58,10 @@ def drift(html, root=ROOT):
     """Problems (strings) — empty when every region equals its file."""
     probs = []
     regions = bundled(html)
-    for m in MODULES:
+    for m in LOAD_AS_FILES:
+        if not os.path.exists(os.path.join(root, m)): probs.append(f'{m} missing (the page loads it as a file)')
+        if begin(m) in html or end(m) in html: probs.append(f'{m} is loaded as a file and must not also be inlined in index.html')
+    for m in INLINE:
         src = read(os.path.join(root, m))
         if not src.endswith('\n'): src += '\n'
         if regions[m] is None: probs.append(f'{m}: no BEGIN/END region in index.html')
@@ -77,9 +86,9 @@ def main():
     if '--check' in sys.argv:
         p = drift(html)
         for x in p: print('✗ ' + x)
-        if not p: print('✓ index.html matches ' + ', '.join(MODULES))
+        if not p: print('✓ index.html matches ' + ', '.join(INLINE) + ('; loaded as files: ' + ', '.join(LOAD_AS_FILES) if LOAD_AS_FILES else ''))
         return 1 if p else 0
-    for m in MODULES:
+    for m in INLINE:
         src = read(os.path.join(ROOT, m))
         if not src.endswith('\n'): src += '\n'
         html = _write_region(html, m, src, 'index.html')
@@ -88,7 +97,7 @@ def main():
             out = _write_region(read(op), m, src, other)
             with open(op, 'w', encoding='utf-8') as f: f.write(out)
     with open(INDEX, 'w', encoding='utf-8') as f: f.write(html)
-    print('bundled ' + ', '.join(MODULES))
+    print('bundled ' + ', '.join(INLINE) + ('; loaded as files (not inlined): ' + ', '.join(LOAD_AS_FILES) if LOAD_AS_FILES else ''))
     return 0
 
 if __name__ == '__main__':

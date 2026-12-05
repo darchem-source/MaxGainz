@@ -176,7 +176,10 @@ def _html_mutants(m, html):
         return [('region edited by hand (drift)', html.replace("const EX_VIDEO_MAP = {", "const EX_VIDEO_MAP = { 'X': 'Y',", 1)),
                 ('const re-declared in index.html', html.replace(end, end + '\nconst EX_VIDEO_MAP = {};', 1))]
     if m == 'app/profile-icons.js':
-        return [('const re-declared in index.html', html.replace(end, end + '\nconst PROFILE_ICONS = [];', 1))]
+        # loaded as a file (step B): no region, so re-declare or inline it at the top of the script
+        return [('const re-declared in index.html', html.replace('\n<script>\n', '\n<script>\nconst PROFILE_ICONS = [];\n', 1)),
+                ('inlined again as well as loaded as a file', html.replace('\n<script>\n', '\n<script>\n' + bundle.begin(m) + '\n' + end + '\n', 1)),
+                ('loaded without the build version', html.replace("'app/profile-icons.js?v=' + encodeURIComponent(APP_VERSION)", "'app/profile-icons.js'", 1))]
     if m == 'app/rules.js':
         return [('region edited by hand (drift)', html.replace('const COMEBACK_XP = 100;', 'const COMEBACK_XP = 1000;', 1)),
                 ('function re-declared in index.html', html.replace(end, end + '\nfunction getRank(xp){ return RANKS[0]; }', 1)),
