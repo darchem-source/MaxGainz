@@ -31664,6 +31664,38 @@ const THEME_VARS = ['--bg','--surface','--surface2','--surface3','--border','--t
 
 let activeTheme = localStorage.getItem('appTheme') || 'electric';
 
+// Nocturne line icons. An emoji followed by U+FE0F (as in "⚠️" or "🏋️") asks the browser for
+// the colour font even when a monochrome one is listed first, so while Nocturne is active
+// that selector is removed from rendered text. Only text nodes are touched; stored data,
+// inputs and attributes are not.
+let _emojiLineObs = null;
+function _emojiStripVS16(node){
+  if(!node) return;
+  if(node.nodeType === 3){
+    const pt = node.parentNode && node.parentNode.nodeName;
+    if(pt === 'SCRIPT' || pt === 'STYLE' || pt === 'TEXTAREA') return;
+    if(node.nodeValue.indexOf('\uFE0F') >= 0) node.nodeValue = node.nodeValue.replace(/\uFE0F/g, '');
+    return;
+  }
+  if(node.nodeType !== 1) return;
+  const w = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+  let n; while((n = w.nextNode())) _emojiStripVS16(n);
+}
+function _emojiLineMode(on){
+  if(!document.body || typeof MutationObserver === 'undefined') return;
+  if(on && !_emojiLineObs){
+    _emojiStripVS16(document.body);
+    _emojiLineObs = new MutationObserver(muts => {
+      for(const m of muts){
+        if(m.type === 'characterData') _emojiStripVS16(m.target);
+        else for(const a of m.addedNodes) _emojiStripVS16(a);
+      }
+    });
+    _emojiLineObs.observe(document.body, { childList:true, subtree:true, characterData:true });
+  } else if(!on && _emojiLineObs){
+    _emojiLineObs.disconnect(); _emojiLineObs = null;
+  }
+}
 function applyTheme(id) {
   const t = THEMES.find(x => x.id === id) || THEMES[0];
   activeTheme = t.id;
@@ -31677,6 +31709,7 @@ function applyTheme(id) {
     else root.style.removeProperty(k);
   });
   root.setAttribute('data-theme', t.id);
+  _emojiLineMode(t.id === 'nocturne');
   localStorage.setItem('appTheme', t.id);
   renderThemeSwatches();
 }
