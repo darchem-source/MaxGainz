@@ -27609,6 +27609,25 @@ function hasCorePathWorkoutBeenCompletedToday(programme) {
   };
 }
 
+// The path header sticks directly BELOW the greeting header, so it needs that
+// header's real height (varies with theme, font scale and safe area). Without
+// it the path header stuck at top:0, hidden behind the greeting except for its
+// last line, which peeked out underneath.
+function _syncTodayHdrHeight(){
+  const hdr = document.querySelector('#s-today .page-header');
+  if(!hdr) return;
+  const set = () => {
+    const h = hdr.offsetHeight;
+    // -1px overlap so no hairline of scrolling content shows between the two.
+    if(h > 0) document.documentElement.style.setProperty('--today-hdr-h', (h - 1) + 'px');
+  };
+  set();
+  if(!hdr._hdrRO && typeof ResizeObserver === 'function'){
+    hdr._hdrRO = new ResizeObserver(set);
+    hdr._hdrRO.observe(hdr);
+  }
+}
+
 function renderTodayWithPath() {
   const todayInfo = getTodayPathWorkout();
   const week = getPathCurrentWeek();
@@ -27655,7 +27674,7 @@ function renderTodayWithPath() {
       </div>`;
   }
   html += `
-    <div style="padding:16px 16px 0;position:sticky;top:0;z-index:49;background:var(--bg);">
+    <div style="padding:16px 16px 0;position:sticky;top:var(--today-hdr-h,58px);z-index:49;background:var(--bg);">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
         <div style="font-size:11px;font-weight:800;color:var(--accent);text-transform:uppercase;letter-spacing:1.5px;">
           🎯 YOUR PATH · WEEK ${week} OF ${userPath.duration}
@@ -28076,7 +28095,7 @@ function renderTodayWithPath() {
   }
 
   // Write HTML
-  if(tcEl) tcEl.innerHTML = html;
+  if(tcEl) tcEl.innerHTML = html; _syncTodayHdrHeight();
 
   // Still render streak/stats at the bottom
   renderStreakBar();
