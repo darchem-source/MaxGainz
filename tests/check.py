@@ -7972,90 +7972,145 @@ def gate_build_ignore(root=None, script=None, toml=None):
     for p in problems: print('  ✗ ' + p)
     return not problems
 
+# ── Gate 40: calendar icons show the real date ────────────────────────────
+# Every emoji font draws the calendar emoji (U+1F4C5, U+1F4C6) with a fixed "July 17",
+# Apple's and Noto's alike, so beside anything about today or this week it shows a wrong
+# date. The Today focus card draws its own calendar with today's date (_calIconSvg);
+# plain calendar labels use the dateless spiral calendar (U+1F5D3). Achievement badge
+# art is exempt: a picture, not a date.
+CAL_RUN = r"""
+var P = [];
+function eq(l, g, w){ if(JSON.stringify(g) !== JSON.stringify(w)) P.push(l + ' — got ' + JSON.stringify(g) + ', want ' + JSON.stringify(w)); }
+function drawn(svg){ var m = /class="cal-mon"[^>]*>([^<]*)<[\s\S]*class="cal-day"[^>]*>([^<]*)</.exec(String(svg)); return m ? [m[1], m[2]] : null; }
+eq('5 Dec 2026 draws DEC 5', drawn(_calIconSvg(new Date(2026, 11, 5, 9))), ['DEC', '5']);
+eq('two-digit day in January', drawn(_calIconSvg(new Date(2027, 0, 31, 23, 59))), ['JAN', '31']);
+eq('the local date, not UTC (just after midnight)', drawn(_calIconSvg(new Date(2026, 6, 1, 0, 0, 1))), ['JUL', '1']);
+var M = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'], n = new Date(), today = [M[n.getMonth()], String(n.getDate())];
+eq('no date, a bad date or a non-date → today', [drawn(_calIconSvg()), drawn(_calIconSvg(new Date('nope'))), drawn(_calIconSvg('2026-01-01'))], [today, today, today]);
+var s = _calIconSvg(new Date(2026, 11, 5));
+eq('decorative: hidden from screen readers, never focusable', [/^<svg [^>]*aria-hidden="true"/.test(s), /^<svg [^>]*focusable="false"/.test(s)], [true, true]);
+eq('the weekly-target focus draws the live calendar', FOCUS_TITLES.week[0] === _calIconSvg, true);
+for(var k in FOCUS_TITLES){ var ic = FOCUS_TITLES[k][0];
+  if(typeof ic === 'string' ? /\uD83D[\uDCC5\uDCC6]/.test(ic) : typeof ic !== 'function') P.push('focus icon ' + k + ' is a dated emoji or not drawable'); }
+JSON.stringify(P);
+"""
+
+def gate_calendar_icons(html, js):
+    problems = []
+    pieces = [extract_decl(js, '_calIconSvg') or '', extract_const_object(js, 'FOCUS_TITLES') or '']
+    if not all(pieces): problems.append('could not extract _calIconSvg / FOCUS_TITLES')
+    else:
+        out, _ = run_jxa('\n'.join(pieces) + '\n' + CAL_RUN)
+        try: problems += json.loads(out)
+        except Exception: problems.append('calendar runner errored: ' + out[:300])
+    # the card calls a function icon with its own date (a bare ${icon} would print the source)
+    rc = extract_decl(js, '_renderDailyFocusCardInner') or ''
+    if 'aria-hidden="true">${typeof icon === \'function\' ? icon(now) : icon}</div>' not in rc:
+        problems.append("the focus card must draw a function icon with today's date, icon(now), inside its aria-hidden box")
+    # both looks styled: a paper page in the colour themes, a line glyph in Nocturne
+    for need in ['.cal-ico { display:block;', '.cal-ico .cal-page { fill:', '.cal-ico .cal-head { fill:var(--red); }',
+                 'html[data-theme="nocturne"] .cal-ico .cal-page { fill:none; stroke:currentColor;',
+                 'html[data-theme="nocturne"] .cal-ico .cal-mon { fill:var(--cal-ground, var(--surface2)); }']:
+        if need not in html: problems.append(f'calendar icon CSS missing: {need}')
+    # no dated calendar emoji anywhere else in the page (achievement badge art exempt)
+    rest = html
+    ach = extract_const_array(js, 'ACHIEVEMENTS')
+    if not ach: problems.append('could not extract ACHIEVEMENTS')
+    else: rest = rest.replace(ach, '')
+    rest = re.sub(r"const catEmoji=\{[^\n]*\};", '', rest)
+    for line in rest.split('\n'):
+        if '\U0001F4C5' in line or '\U0001F4C6' in line:
+            problems.append('dated calendar emoji (always "July 17"): ' + line.strip()[:100])
+    if not problems: print('  ✓ focus card draws today\'s date (local, any day/month, bad input → today), decorative, styled per theme; no "July 17" emoji outside badge art')
+    for p in problems: print('  ✗ ' + p)
+    return not problems
+
 def main():
     html = read_index()
     js = inline_script(html)
     print('Max Gainz checks:')
-    print('[1/39] parse')
+    print('[1/40] parse')
     p = gate_parse(js)
-    print('[2/39] invariants')
+    print('[2/40] invariants')
     inv = gate_invariants(js)
-    print('[3/39] video map')
+    print('[3/40] video map')
     vm = gate_videomap(js)
-    print('[4/39] inline handler wiring')
+    print('[4/40] inline handler wiring')
     wi = gate_wiring(html, js)
-    print('[5/39] auth log hygiene')
+    print('[5/40] auth log hygiene')
     au = gate_authlogs(js)
-    print('[6/39] sign-out scrub')
+    print('[6/40] sign-out scrub')
     sc = gate_logout_scrub(js)
-    print('[7/39] safe rendering of user text')
+    print('[7/40] safe rendering of user text')
     sr = gate_safe_render(html, js)
-    print('[8/39] sync honesty')
+    print('[8/40] sync honesty')
     sy = gate_sync(js)
-    print('[9/39] media fallback + reminder copy')
+    print('[9/40] media fallback + reminder copy')
     mf = gate_media_fallback(js, html)
-    print('[10/39] Phase 1 session logic (last time, repeat, feedback)')
+    print('[10/40] Phase 1 session logic (last time, repeat, feedback)')
     ps = gate_phase1_session(js)
-    print('[11/39] core-journey accessibility (session + dialogs)')
+    print('[11/40] core-journey accessibility (session + dialogs)')
     ca = gate_core_a11y(html, js)
-    print('[12/39] Start today (first-use flow) + shortened Path wizard')
+    print('[12/40] Start today (first-use flow) + shortened Path wizard')
     st = gate_start_today(html, js)
-    print('[13/39] simplified navigation (default, reversible, one-time notice)')
+    print('[13/40] simplified navigation (default, reversible, one-time notice)')
     nv = gate_nav_v2(html, js)
-    print('[14/39] Progress weekly briefing')
+    print('[14/40] Progress weekly briefing')
     br = gate_briefing(html, js)
-    print('[15/39] Phase 2 AI foundation (consent, gated calls, validation, limits)')
+    print('[15/40] Phase 2 AI foundation (consent, gated calls, validation, limits)')
     ai = gate_ai_foundation(html, js)
-    print('[16/39] Phase 2 Today coach card (engine-built, undoable)')
+    print('[16/40] Phase 2 Today coach card (engine-built, undoable)')
     cc = gate_coach_card(html, js)
-    print('[17/39] Phase 2 typed sets (preview before save)')
+    print('[17/40] Phase 2 typed sets (preview before save)')
     nl = gate_nl_log(html, js)
-    print('[18/39] Phase 2 weekly AI recap + measurement')
+    print('[18/40] Phase 2 weekly AI recap + measurement')
     rc = gate_recap(html, js)
-    print('[19/39] Phase 3 offline media (download, cache versioning, fallback order)')
+    print('[19/40] Phase 3 offline media (download, cache versioning, fallback order)')
     om = gate_offline_media(html, js)
-    print('[20/39] Phase 3 programme discovery (metadata, finder, why, switch preview)')
+    print('[20/40] Phase 3 programme discovery (metadata, finder, why, switch preview)')
     dc = gate_discovery(html, js)
-    print('[21/39] Phase 3 private sharing (whitelist, viewer isolation, links, revocation)')
+    print('[21/40] Phase 3 private sharing (whitelist, viewer isolation, links, revocation)')
     sh = gate_sharing(html, js)
-    print('[22/39] Phase 3 leftovers (self-hosted Lottie, anonymous feedback, data download before deletion)')
+    print('[22/40] Phase 3 leftovers (self-hosted Lottie, anonymous feedback, data download before deletion)')
     lf = gate_leftovers(html, js)
-    print('[23/39] Phase 4 training-day reminders (opt-in, payload privacy, capability)')
+    print('[23/40] Phase 4 training-day reminders (opt-in, payload privacy, capability)')
     rm = gate_reminders(html, js)
-    print('[24/39] Phase 4 reminders server (scheduler, payload privacy, cleanup, SQL)')
+    print('[24/40] Phase 4 reminders server (scheduler, payload privacy, cleanup, SQL)')
     rs = gate_reminders_server(html, js)
-    print('[25/39] Profile & settings information model (flagged)')
+    print('[25/40] Profile & settings information model (flagged)')
     pv = gate_profile_v2(html, js)
-    print('[26/39] rollout registry + configuration in Data health')
+    print('[26/40] rollout registry + configuration in Data health')
     ro = gate_rollout(html, js)
-    print('[27/39] Today headline metric (context-sensitive, pinnable)')
+    print('[27/40] Today headline metric (context-sensitive, pinnable)')
     tm = gate_today_metric(html, js)
-    print('[28/39] authentication forms (Enter, password managers, errors, local data kept)')
+    print('[28/40] authentication forms (Enter, password managers, errors, local data kept)')
     af = gate_auth_forms(html, js)
-    print('[29/39] product-wide accessibility (click targets, state, dialog names)')
+    print('[29/40] product-wide accessibility (click targets, state, dialog names)')
     ax = gate_a11y_product(html, js)
-    print('[30/39] offline coverage explained (what works in the gym, what removal deletes)')
+    print('[30/40] offline coverage explained (what works in the gym, what removal deletes)')
     oc = gate_offline_coverage(html, js)
-    print('[31/39] feedback operational controls (bounded payloads, safe retries, rate limits, receipt)')
+    print('[31/40] feedback operational controls (bounded payloads, safe retries, rate limits, receipt)')
     fo = gate_feedback_ops(html, js)
-    print('[32/39] controlled AI beta (cohort, explanations, outcomes, failure review)')
+    print('[32/40] controlled AI beta (cohort, explanations, outcomes, failure review)')
     ab = gate_ai_beta(html, js)
-    print('[33/39] extracted modules (app/rollout.js: verbatim bundle, works standalone, one source of truth)')
+    print('[33/40] extracted modules (app/rollout.js: verbatim bundle, works standalone, one source of truth)')
     md = gate_modules(html, js)
-    print('[34/39] sync module (app/sync.js: verbatim bundle, no duplicate declarations, works standalone)')
+    print('[34/40] sync module (app/sync.js: verbatim bundle, no duplicate declarations, works standalone)')
     sm = gate_sync_module(html, js)
-    print('[35/39] session module (app/session.js: state, pure session logic and transitions, works standalone)')
+    print('[35/40] session module (app/session.js: state, pure session logic and transitions, works standalone)')
     ss = gate_session_module(html, js)
-    print('[36/39] AI modules (app/ai-validators.js one source for app + server; app/ai.js client works standalone)')
+    print('[36/40] AI modules (app/ai-validators.js one source for app + server; app/ai.js client works standalone)')
     am = gate_ai_module(html, js)
-    print('[37/39] rules module (app/rules.js: data contracts + pure training rules, works standalone)')
+    print('[37/40] rules module (app/rules.js: data contracts + pure training rules, works standalone)')
     ru = gate_rules_module(html, js)
-    print('[38/39] module files (sw.js precaches + serves app modules; lazy candidates data-only; page still inlined)')
+    print('[38/40] module files (sw.js precaches + serves app modules; lazy candidates data-only; page still inlined)')
     mf2 = gate_module_files(html, js)
-    print('[39/39] build-credit saver (Netlify ignore: skip non-site changes and non-release previews)')
+    print('[39/40] build-credit saver (Netlify ignore: skip non-site changes and non-release previews)')
     bi = gate_build_ignore()
+    print('[40/40] calendar icons show the real date (no fixed "July 17" emoji)')
+    ci = gate_calendar_icons(html, js)
     print()
-    if p and inv and vm and wi and au and sc and sr and sy and mf and ps and ca and st and nv and br and ai and cc and nl and rc and om and dc and sh and lf and rm and rs and pv and ro and tm and af and ax and oc and fo and ab and md and sm and ss and am and ru and mf2 and bi:
+    if p and inv and vm and wi and au and sc and sr and sy and mf and ps and ca and st and nv and br and ai and cc and nl and rc and om and dc and sh and lf and rm and rs and pv and ro and tm and af and ax and oc and fo and ab and md and sm and ss and am and ru and mf2 and bi and ci:
         print('✅ ALL CHECKS PASSED'); return 0
     print('❌ CHECKS FAILED'); return 1
 
