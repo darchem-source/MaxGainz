@@ -17,6 +17,9 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" media="print" onload="this.media='all'">
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap"></noscript>
+<!-- Noto Emoji (monochrome line glyphs): only the Nocturne theme names it, so its font files
+     download only there. Other themes keep the system colour emoji. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Emoji:wght@400&display=swap" media="print" onload="this.media='all'">
 <style>
 * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
 html { height: 100%; }
@@ -158,6 +161,10 @@ html[data-theme="nocturne"] .coach-done,
 html[data-theme="nocturne"] .btn-nl small,
 html[data-theme="nocturne"] .nl-sets li,
 html[data-theme="nocturne"] .pf-caption { font-weight: 500; }
+/* Nocturne icons: emoji draw as monochrome line glyphs in the text colour (Noto Emoji sits
+   ahead of the system colour-emoji font). Buttons inherit so theirs match. */
+html[data-theme="nocturne"] body { font-family: 'Inter', 'Noto Emoji', -apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif; }
+html[data-theme="nocturne"] button, html[data-theme="nocturne"] input, html[data-theme="nocturne"] select, html[data-theme="nocturne"] textarea { font-family: inherit; }
 /* Nocturne nav: line icons instead of filled ones */
 html[data-theme="nocturne"] .nav-item2 svg [fill="currentColor"] { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .plan-row { display:flex; align-items:center; padding:11px 16px; gap:12px; border-top:0.5px solid var(--border); }
