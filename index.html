@@ -165,6 +165,21 @@ html[data-theme="nocturne"] .pf-caption { font-weight: 500; }
    ahead of the system colour-emoji font). Buttons inherit so theirs match. */
 html[data-theme="nocturne"] body { font-family: 'Inter', 'Noto Emoji', -apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif; }
 html[data-theme="nocturne"] button, html[data-theme="nocturne"] input, html[data-theme="nocturne"] select, html[data-theme="nocturne"] textarea { font-family: inherit; }
+/* Calendar that shows the real date (_calIconSvg): every emoji font draws the calendar
+   emoji (U+1F4C5, U+1F4C6) with a fixed "July 17". Colour themes get a paper page like
+   the system emoji; Nocturne a line glyph in the text colour like Noto's, its month
+   knocked out of the band in the ground colour (--cal-ground). */
+.cal-ico { display:block; width:1.15em; height:1.15em; overflow:visible; }
+.cal-ico text { font-family:'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif; }
+.cal-ico .cal-page { fill:#f4f4f7; }
+.cal-ico .cal-head { fill:var(--red); }
+.cal-ico .cal-ring { fill:none; stroke:#4a4a5c; stroke-width:1.5; stroke-linecap:round; }
+.cal-ico .cal-mon { fill:#fff; }
+.cal-ico .cal-day { fill:#26262f; }
+html[data-theme="nocturne"] .cal-ico .cal-page { fill:none; stroke:currentColor; stroke-width:1.5; }
+html[data-theme="nocturne"] .cal-ico .cal-head, html[data-theme="nocturne"] .cal-ico .cal-day { fill:currentColor; }
+html[data-theme="nocturne"] .cal-ico .cal-ring { stroke:currentColor; }
+html[data-theme="nocturne"] .cal-ico .cal-mon { fill:var(--cal-ground, var(--surface2)); }
 /* Nocturne nav: line icons instead of filled ones */
 html[data-theme="nocturne"] .nav-item2 svg [fill="currentColor"] { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .plan-row { display:flex; align-items:center; padding:11px 16px; gap:12px; border-top:0.5px solid var(--border); }
@@ -1440,7 +1455,7 @@ details.pf-sec:not([open]){gap:0;}
 
         <div class="collapsible-section" id="cs-trainingFrequency">
           <div class="cs-header" onclick="toggleProgressSection('trainingFrequency')">
-            <div class="cs-title">📅 Training frequency</div>
+            <div class="cs-title">🗓️ Training frequency</div>
             <div class="cs-summary"></div>
             <div class="cs-chevron">▼</div>
           </div>
@@ -24970,7 +24985,7 @@ function renderWeekInsights(){
   } else if(thisWeekCount === 0){
     const todayIdx = (new Date().getDay() + 6) % 7; // Mon=0
     const daysLeft = 7 - todayIdx;
-    insights.push({text: `📅 No sessions yet this week — ${daysLeft} day${daysLeft!==1?'s':''} left to hit your ${weeklyTarget}-session target.`, target:'habits'});
+    insights.push({text: `🗓️ No sessions yet this week — ${daysLeft} day${daysLeft!==1?'s':''} left to hit your ${weeklyTarget}-session target.`, target:'habits'});
   } else {
     const remaining = weeklyTarget - thisWeekCount;
     insights.push({text: `📈 ${thisWeekCount}/${weeklyTarget} sessions this week. ${remaining} more to hit target.`, target:'habits'});
@@ -26759,8 +26774,23 @@ function _renderWelcomeBackCard(){
 // The app picks the angle and every number (_focusFacts, pure); with AI
 // coaching on (coach flag + consent) AI may reword it, shown only if it
 // passes _aiCheckOutput('focus') — same rules as the coach tip.
-const FOCUS_TITLES = { lift:['🎯','Rep PR target'], week:['📅','Weekly target'], comeback:['👋','Ease back in'],
+// An icon may be a function of today's date (drawn at render time).
+const FOCUS_TITLES = { lift:['🎯','Rep PR target'], week:[_calIconSvg,'Weekly target'], comeback:['👋','Ease back in'],
   trend:['📈','On the up'], steady:['🔥','Keep the rhythm'], start:['🚀','Get started'] };
+// Pure: a calendar icon showing date d (default today). Not the calendar emoji
+// (U+1F4C5): Apple's and Noto's both draw a fixed "July 17", a wrong date on a card
+// about today. Decorative (the card's words carry the meaning); colours come from
+// the .cal-ico CSS per theme.
+function _calIconSvg(d){
+  const t = d instanceof Date && isFinite(d.getTime()) ? d : new Date();
+  const mon = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'][t.getMonth()];
+  return '<svg class="cal-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false">'
+    + '<rect class="cal-page" x="2" y="3" width="20" height="19.5" rx="2.75"/>'
+    + '<path class="cal-head" d="M2 5.75A2.75 2.75 0 0 1 4.75 3h14.5A2.75 2.75 0 0 1 22 5.75v3.5H2z"/>'
+    + '<path class="cal-ring" d="M7.5 1.25v3.5M16.5 1.25v3.5"/>'
+    + `<text class="cal-mon" x="12" y="7.95" text-anchor="middle" font-size="5.2" font-weight="800">${mon}</text>`
+    + `<text class="cal-day" x="12" y="20" text-anchor="middle" font-size="12" font-weight="700">${t.getDate()}</text></svg>`;
+}
 // Pure: facts for the focus line. opts = {nowMs, week:{done,planned,daysLeft},
 // daysSinceLast (number|null), lift:{weight, reps}|null (last top set of a lift on today's plan)}.
 function _focusFacts(sessions, opts){
@@ -26879,7 +26909,7 @@ function _renderDailyFocusCardInner(){
   }
   let html = `
     <div style="margin:12px 16px 0;background:var(--surface2);border:0.5px solid var(--border);border-radius:14px;padding:13px 14px;display:flex;align-items:center;gap:12px;">
-      <div style="font-size:22px;flex-shrink:0;" aria-hidden="true">${icon}</div>
+      <div style="font-size:22px;flex-shrink:0;" aria-hidden="true">${typeof icon === 'function' ? icon(now) : icon}</div>
       <div style="flex:1;min-width:0;">
         <div style="font-size:10px;font-weight:800;color:var(--accent2);text-transform:uppercase;letter-spacing:1.5px;">Today's focus <span id="focusAiTag" title="Numbers from your log; wording by AI" style="letter-spacing:0;text-transform:none;font-weight:600;color:var(--text2);"${aiWorded ? '' : ' hidden'}>· ✨ AI-worded</span></div>
         <div style="font-size:13px;font-weight:700;color:var(--text);margin-top:1px;">${esc(title)}</div>
@@ -28028,7 +28058,7 @@ function renderTodayWithPath() {
                       data-prog="${esc(prog)}" data-day="${esc(dayName || '')}" onclick="startPathSession(this.dataset.prog,this.dataset.day)">
                 ▶ Start Session
               </button>
-              <button data-prog="${esc(prog)}" onclick="openPathDayPicker(this.dataset.prog)" style="width:100%;margin-top:8px;background:transparent;border:0.5px solid var(--border);border-radius:12px;padding:11px;font-size:13px;font-weight:700;color:var(--text2);cursor:pointer;">📅 Pick a different day</button>
+              <button data-prog="${esc(prog)}" onclick="openPathDayPicker(this.dataset.prog)" style="width:100%;margin-top:8px;background:transparent;border:0.5px solid var(--border);border-radius:12px;padding:11px;font-size:13px;font-weight:700;color:var(--text2);cursor:pointer;">🗓️ Pick a different day</button>
               <button onclick="openSwapToday()" style="width:100%;margin-top:6px;background:transparent;border:0.5px solid var(--border);border-radius:12px;padding:11px;font-size:13px;font-weight:700;color:var(--text2);cursor:pointer;">🔄 Swap today's workout</button>
             </div>
           </div>`;
@@ -29712,7 +29742,7 @@ function _renderPathTabActive() {
 
     <!-- Upcoming schedule -->
     <div style="padding:16px 16px 0;">
-      <div style="font-size:11px;font-weight:800;color:var(--text2);text-transform:uppercase;letter-spacing:1.5px;margin-bottom:10px;">📅 UPCOMING SCHEDULE</div>
+      <div style="font-size:11px;font-weight:800;color:var(--text2);text-transform:uppercase;letter-spacing:1.5px;margin-bottom:10px;">🗓️ UPCOMING SCHEDULE</div>
       ${scheduleHtml}
     </div>
 
@@ -29761,7 +29791,7 @@ function changePathDuration(weeks) {
   savePathLocal();
   cloudSaveProfile();
   renderPathTab();
-  showToast('📅 Path updated to ' + weeks + ' weeks');
+  showToast('🗓️ Path updated to ' + weeks + ' weeks');
 }
 
 function confirmCancelPath() {
@@ -31063,7 +31093,7 @@ function renderPathStep5() {
     <div style="margin:-8px 0 18px;">
       <div class="more-lbl">Customise (optional)</div>
       <div style="display:flex;gap:8px;">
-        <button type="button" class="more-btn" style="flex:1;" onclick="pathWizardGoTo(2)">📅 Length: ${_pathWizard.duration} weeks</button>
+        <button type="button" class="more-btn" style="flex:1;" onclick="pathWizardGoTo(2)">🗓️ Length: ${_pathWizard.duration} weeks</button>
         ${isLibraryProgramme(_pathWizard.programme) ? '' : `<button type="button" class="more-btn" style="flex:1;" onclick="pathWizardGoTo(4)">➕ Add-ons${_pathWizard.addOns.length ? ' (' + _pathWizard.addOns.length + ')' : ''}</button>`}
       </div>
     </div>
