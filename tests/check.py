@@ -581,6 +581,9 @@ BROWSER_GLOBALS = {
 # SCREAMING_SNAKE names that legitimately appear without a local declaration.
 SCREAMING_ALLOWED = {
     'XMLHttpRequest', 'NSUTF8StringEncoding',
+    # Declared by app/profile-icons.js, which the page loads as a file (step B). Every read
+    # sits behind _profileIconsReady(); gate 38 checks the loader and that guard.
+    'PROFILE_ICONS',
 }
 
 def strip_js_noise(js):
@@ -7064,19 +7067,22 @@ def gate_modules(html, js, root=None):
     except Exception as e:
         print('  ✗ tools/bundle.py not importable: ' + str(e)); return False
     problems += bundle.drift(html, root)
+    as_files = list(getattr(bundle, 'LOAD_AS_FILES', []))
+    inline = [m for m in bundle.MODULES if m not in as_files]
     for m in bundle.MODULES:
         pth = os.path.join(root, m)
         if not os.path.exists(pth): problems.append(f'{m} missing'); continue
         src = open(pth, encoding='utf-8').read()
         if re.search(r'\bdocument\b|\bwindow\.', re.sub(r'//[^\n]*', '', src)): problems.append(f'{m} must not touch the DOM (keep UI in index.html)')
+        if m in as_files: continue      # loaded as a file (step B): no region, no position in the page
         # the region must come before any other script code (its consts are read at load time)
         si = html.find('\n<script>\n') + len('\n<script>\n')
-        k = bundle.MODULES.index(m)
+        k = inline.index(m)
         if k == 0:
             if html.find(bundle.begin(m)) != si: problems.append(f'{m} must be bundled at the very top of the script')
         else:
             # later modules follow the previous region directly (load order = MODULES order)
-            prev = bundle.MODULES[k - 1]
+            prev = inline[k - 1]
             if html.find(bundle.begin(m)) != html.find(bundle.end(prev)) + len(bundle.end(prev)) + 1:
                 problems.append(f'{m} must be bundled directly after {prev}')
     # loaded on its own, the file must work (no hidden dependency on index.html)
@@ -7260,10 +7266,14 @@ def _module_bundle_problems(html, m, root):
     if not os.path.exists(pth): return problems + [f'{m} missing'], None
     src = open(pth, encoding='utf-8').read()
     r = bundle.region_re(m).search(html)
-    if not r: problems.append(f'{m}: no BEGIN/END region in index.html')
+    as_file = m in getattr(bundle, 'LOAD_AS_FILES', [])
+    if as_file:
+        # step B: the page fetches this file, so it must not be inlined as well
+        if r or bundle.begin(m) in html: problems.append(f'{m} is loaded as a file and must not also be inlined in index.html')
+    elif not r: problems.append(f'{m}: no BEGIN/END region in index.html')
     elif r.group(1) != (src if src.endswith('\n') else src + '\n'): problems.append(f'{m}: index.html region differs from the file — run python3 tools/bundle.py')
-    if r:
-        outside = html[:r.start()] + html[r.end():]
+    if r or as_file:
+        outside = html if as_file else html[:r.start()] + html[r.end():]
         for n in sorted(_top_decls(src)):
             if re.search(r'^(?:var|let|const)\s+' + re.escape(n) + r'\b|^(?:async\s+)?function\s+' + re.escape(n) + r'\s*\(', outside, re.M):
                 problems.append(f'{n} is declared both in {m} and in index.html')
@@ -7865,9 +7875,20 @@ def gate_module_files(html, js, root=None):
     toml_p = os.path.join(root, 'netlify.toml')
     toml = open(toml_p, encoding='utf-8').read() if os.path.exists(toml_p) else ''
     if not re.search(r'for = "/app/\*"\s*\n\s*\[headers\.values\]\s*\n\s*Cache-Control = "no-cache"', toml): problems.append('netlify.toml: /app/* must be served with Cache-Control: no-cache')
-    # step B is a separate release: until then the page must not load module files
+    # step B: the page may load exactly the modules in LOAD_AS_FILES as files, each at run
+    # time with the build version in the URL; everything else stays inlined.
+    as_files = list(getattr(bundle, 'LOAD_AS_FILES', []))
     if re.search(r'<script[^>]+src=["\']/?app/', html) or re.search(r"""import\(\s*['"`]/?app/""", html):
-        problems.append('index.html loads a module file — step B needs its own release after this worker is live (docs/architecture.md)')
+        problems.append('index.html loads a module file with a static <script src> or import() — load it at run time like LOAD_AS_FILES (docs/architecture.md)')
+    quoted = sorted(set(re.findall(r"""['"`]/?(app/[\w.-]+\.js)""", html)))
+    if quoted != sorted(as_files): problems.append(f'index.html refers to module files {quoted}; tools/bundle.py LOAD_AS_FILES is {sorted(as_files)}')
+    for x in as_files:
+        if x not in getattr(bundle, 'LAZY_CANDIDATES', []): problems.append(f'{x} is loaded as a file but is not a data-only lazy candidate')
+        if ("'" + x + "?v=' + encodeURIComponent(APP_VERSION)") not in html: problems.append(f'{x} must be loaded with ?v=<APP_VERSION> so sw.js caches it per version')
+        if bundle.begin(x) in html: problems.append(f'{x} is loaded as a file and must not also be inlined')
+    if 'app/profile-icons.js' in as_files:
+        if not re.search(r'el\.onerror = \(\) => \{[^}]*res\(false\)', html): problems.append('the profile-icon loader must resolve false when the file cannot be fetched')
+        if 'if(!_profileIconsReady()) return;' not in html: problems.append('selectProfileIcon must do nothing until the icon file has loaded')
     # lazy candidates: data only, load with no globals at all
     for x in getattr(bundle, 'LAZY_CANDIDATES', []):
         if x not in bundle.MODULES: problems.append(f'{x} is a lazy candidate but not in MODULES'); continue
@@ -7884,7 +7905,7 @@ def gate_module_files(html, js, root=None):
     else: problems.append(f'jsc not found at {JSC}')
     if not problems:
         print(f'  ✓ sw.js precaches all {len(want)} modules and serves /app/*.js network-first per version with an offline fallback '
-              f'({len(SW_MODULE_SCENARIOS)} scenarios); /app/* no-cache; lazy candidates are data only; the page still inlines everything (step B not shipped)')
+              f'({len(SW_MODULE_SCENARIOS)} scenarios); /app/* no-cache; lazy candidates are data only; the page loads exactly ' + (', '.join(as_files) or 'no module') + ' as a file')
     for p in problems: print('  ✗ ' + p)
     return not problems
 
