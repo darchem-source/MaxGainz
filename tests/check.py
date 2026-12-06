@@ -7452,6 +7452,28 @@ SESSION_MODULE_SCENARIOS = {
         && _sessAmrapInfo({ day: 'Push', setLog: { A: { sets: 3 } } }, [def]) === null
         && _sessAmrapInfo({ day: 'AMRAP 20', manualActivity: true }, [def]) === null && _sessAmrapInfo(null, [def]) === null;
     """,
+    'timer-run sessions: history rebuilds the workout from its definition; logged reps and AMRAPs are left alone': r"""
+      const H = [
+        { name: 'E', format: 'EMOM', emomMinutes: 15, exercises: [{ name: 'Push-Ups', reps: '12 reps', weight: 0, bw: true }, { name: 'Curls', reps: '12 reps', weight: 12 }, { name: 'Dips', reps: '12 reps', bw: true }] },
+        { name: 'T', format: 'Tabata', exercises: [{ name: 'Burpees', reps: '20s on/10s off', weight: 0, bw: true }, { name: 'Squats', reps: '20s on/10s off' }] },
+        { name: 'C', format: 'Core/Timed', exercises: [{ name: 'Plank', sets: 2, reps: '40s', bw: true }, { name: 'Twists', sets: 2, reps: '40s', bw: true }] },
+        { name: 'G', format: 'Class', blocks: [{ type: 'treadmill', duration: 22, exercises: [{ name: 'Jog', duration: 60, speed: { kph: '8.0-9.7' } }], notes: 'Repeat 5x' },
+          { type: 'floor', duration: 23, focus: 'Legs', exercises: [{ name: 'Goblet Squats', duration: 45, weight: { kg: '15-20' } }, { name: 'Side Lunges', duration: 60, weight: 'resistance band' }] }] },
+        { name: 'X', format: 'Complex', exercises: [{ name: 'Row', sets: 5, reps: '6 reps', weight: 40 }] },
+        { name: 'A', format: 'AMRAP', amrapMinutes: 20, exercises: [{ name: 'Burpees', reps: '10' }] }];
+      const e = _sessPlanFromDef({ day: 'E', setLog: {} }, H), t = _sessPlanFromDef({ day: 'T' }, H), c = _sessPlanFromDef({ day: 'C', setLog: {} }, H);
+      const g = _sessPlanFromDef({ day: 'G', setLog: { Jog: { sets: 1, reps: [] } } }, H), x = _sessPlanFromDef({ day: 'X', setLog: {} }, H);
+      return e.format === 'EMOM' && e.headline === '15 minutes, a new exercise every minute' && e.sections[0].title === 'Rotation · about 5 times each'
+        && e.sections[0].items.map(i => i.name + '=' + i.detail).join('|') === 'Push-Ups=12 reps · bodyweight|Curls=12 reps · 12kg|Dips=12 reps · bodyweight'
+        && t.headline === '20s work, 10s rest · 8 intervals a round' && t.sections[0].items[0].detail === 'bodyweight' && t.sections[0].items[1].detail === ''
+        && c.headline === '2 rounds of 2 timed exercises' && c.sections[0].items[0].detail === '40s · bodyweight'
+        && g.sections.length === 2 && g.sections[0].title === 'Treadmill · 22 min' && g.sections[0].note === 'Repeat 5x' && g.sections[0].items[0].detail === '1 min · 8.0-9.7 km/h'
+        && g.sections[1].title === 'Floor · Legs · 23 min' && g.sections[1].items[0].detail === '45s · 15-20kg' && g.sections[1].items[1].detail === '1 min · resistance band'
+        && x.sections[0].title === 'Planned' && x.sections[0].items[0].detail === '5 × 6 reps · 40kg'
+        && _sessPlanFromDef({ day: 'X', setLog: { Row: { sets: 2, reps: [6, 6] } } }, H) === null      // real reps: normal view
+        && _sessPlanFromDef({ day: 'A', setLog: {} }, H) === null && _sessPlanFromDef({ day: 'Push', setLog: {} }, H) === null
+        && _sessPlanFromDef({ day: 'E', manualActivity: true }, H) === null && _sessPlanFromDef(null, H) === null;
+    """,
 }
 
 def gate_session_module(html, js, root=None):

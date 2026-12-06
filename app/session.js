@@ -419,3 +419,53 @@ function _amrapTargetText(c){
   const load = (c && c.weight > 0) ? c.weight + 'kg' : ((c && c.bw) ? 'bodyweight' : '');
   return [reps, load].filter(Boolean).join(' · ');
 }
+
+// ── Timer-run sessions (EMOM, Tabata, Core/Timed, block classes) ───────────
+// These run on a clock: nobody logs reps, so the saved session has no per-set
+// detail (often no setLog at all). History then had nothing to show. This
+// rebuilds WHAT THE WORKOUT WAS from its definition (`hiitList`, by name):
+//   { format, headline, sections:[{ title, note, items:[{ name, detail }] }] }
+// or null when the session is not one of these, or has real logged reps (then
+// the normal per-set view is the truth). Read-only: nothing is saved.
+function _planLoadText(ex){
+  const w = ex && ex.weight;
+  if(typeof w === 'number') return w > 0 ? w + 'kg' : (ex.bw ? 'bodyweight' : '');
+  if(w && typeof w === 'object' && w.kg) return w.kg + 'kg';
+  if(typeof w === 'string' && w) return w;
+  return (ex && ex.bw) ? 'bodyweight' : '';
+}
+function _planSecsText(n){
+  n = Number(n) || 0;
+  if(!n) return '';
+  return n % 60 === 0 ? (n / 60) + ' min' : n + 's';
+}
+function _sessPlanFromDef(s, hiitList){
+  if(!s || s.manualActivity) return null;
+  const log = (s.setLog && typeof s.setLog === 'object') ? s.setLog : {};
+  if(Object.keys(log).some(k => log[k] && Array.isArray(log[k].reps) && log[k].reps.length)) return null;
+  const def = (hiitList || []).find(h => h && h.name === s.day);
+  if(!def || def.amrapMinutes) return null;   // AMRAP: _sessAmrapInfo
+  const item = ex => ({ name: String(ex.name || ''), detail: [String(ex.reps == null ? '' : ex.reps).trim(), _planLoadText(ex)].filter(Boolean).join(' · ') });
+  const exs = Array.isArray(def.exercises) ? def.exercises.filter(e => e && e.name) : [];
+  if(Array.isArray(def.blocks) && def.blocks.length){
+    return { format: String(def.format || 'Class'), headline: def.blocks.length + ' blocks, each a timed circuit', sections: def.blocks.map(b => ({
+      title: [b.type === 'treadmill' ? 'Treadmill' : (b.type === 'floor' ? 'Floor' : String(b.type || 'Block')), b.focus, b.duration ? b.duration + ' min' : ''].filter(Boolean).join(' · '),
+      note: b.notes ? String(b.notes) : '',
+      items: (b.exercises || []).filter(e => e && e.name).map(e => ({ name: String(e.name), detail: [_planSecsText(e.duration), e.speed && e.speed.kph ? e.speed.kph + ' km/h' : '', _planLoadText(e)].filter(Boolean).join(' · ') }))
+    })) };
+  }
+  if(!exs.length) return null;
+  if(def.emomMinutes){
+    const per = Math.floor(def.emomMinutes / exs.length);
+    return { format: 'EMOM', headline: def.emomMinutes + ' minutes, a new exercise every minute', sections: [{ title: 'Rotation' + (per ? ' · about ' + per + ' time' + (per === 1 ? '' : 's') + ' each' : ''), note: '', items: exs.map(item) }] };
+  }
+  if(def.format === 'Tabata'){
+    const m = String(exs[0].reps || '').match(/(\d+)s\s*on[^0-9]*(\d+)s\s*off/i);
+    return { format: 'Tabata', headline: (m ? m[1] + 's work, ' + m[2] + 's rest' : '20s work, 10s rest') + ' · 8 intervals a round', sections: [{ title: 'Moves, in turn', note: '', items: exs.map(e => ({ name: String(e.name), detail: _planLoadText(e) })) }] };
+  }
+  if(def.format === 'Core/Timed'){
+    const rounds = Number(exs[0].sets) || 0;
+    return { format: 'Core/Timed', headline: (rounds ? rounds + ' round' + (rounds === 1 ? '' : 's') + ' of ' : '') + exs.length + ' timed exercises', sections: [{ title: 'Each round', note: '', items: exs.map(item) }] };
+  }
+  return { format: String(def.format || 'Workout'), headline: '', sections: [{ title: 'Planned', note: '', items: exs.map(e => ({ name: String(e.name), detail: [(e.sets ? e.sets + ' × ' : '') + String(e.reps == null ? '' : e.reps).trim(), _planLoadText(e)].filter(Boolean).join(' · ') })) }] };
+}
