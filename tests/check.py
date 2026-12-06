@@ -7484,6 +7484,8 @@ SESSION_MODULE_SCENARIOS = {
         && JSON.stringify(c.rounds) === '[["completed","partial"],["failed","completed"],["completed","completed"]]'
         && _coreCircuitStatusText(c, 0) === '2 done · 1 missed' && _coreCircuitStatusText(c, 1) === '2 done · 1 partial'
         && _coreCircuitStatusText({ rounds: [['completed'], ['completed']] }, 0) === '2/2 rounds' && _coreCircuitStatusText(null, 0) === ''
+        && _coreCircuitSetCount(c) === 5 && _coreCircuitSetCount({ rounds: [['completed', 'completed', 'partial'], ['completed', 'completed', 'completed'], ['completed', 'completed', 'completed']] }) === 9
+        && _coreCircuitSetCount(null) === 0 && _coreCircuitSetCount({ rounds: [] }) === 0
         && _coreCircuitMeta([], logs, [0]) === null && _coreCircuitMeta(exs, null, []).rounds.length === 0;
     """,
     'timer-run sessions: history rebuilds the workout from its definition; logged reps and AMRAPs are left alone': r"""

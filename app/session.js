@@ -481,6 +481,12 @@ function _coreCircuitMeta(exs, roundLogs, doneRounds){
   });
   return { exercises: list.map(e => ({ name: String(e.name), reps: String(e.reps == null ? '' : e.reps), timed: !!e.isTimer })), rounds };
 }
+// Sets a saved circuit is worth: one per move per round, except moves marked
+// missed (a move that was not done is not a set).
+function _coreCircuitSetCount(circuit){
+  const rounds = (circuit && Array.isArray(circuit.rounds)) ? circuit.rounds : [];
+  return rounds.reduce((n, r) => n + (Array.isArray(r) ? r.filter(st => st !== 'failed').length : 0), 0);
+}
 // "3/3 rounds" or "2 done · 1 partial" for exercise i of a saved circuit.
 function _coreCircuitStatusText(circuit, i){
   const rounds = (circuit && Array.isArray(circuit.rounds)) ? circuit.rounds : [];

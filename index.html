@@ -4467,6 +4467,12 @@ function _coreCircuitMeta(exs, roundLogs, doneRounds){
   });
   return { exercises: list.map(e => ({ name: String(e.name), reps: String(e.reps == null ? '' : e.reps), timed: !!e.isTimer })), rounds };
 }
+// Sets a saved circuit is worth: one per move per round, except moves marked
+// missed (a move that was not done is not a set).
+function _coreCircuitSetCount(circuit){
+  const rounds = (circuit && Array.isArray(circuit.rounds)) ? circuit.rounds : [];
+  return rounds.reduce((n, r) => n + (Array.isArray(r) ? r.filter(st => st !== 'failed').length : 0), 0);
+}
 // "3/3 rounds" or "2 done · 1 partial" for exercise i of a saved circuit.
 function _coreCircuitStatusText(circuit, i){
   const rounds = (circuit && Array.isArray(circuit.rounds)) ? circuit.rounds : [];
@@ -17835,7 +17841,13 @@ function finishSession(){
   sessExs.forEach((ex, i) => {
     if(!isCoreCircuit(ex) || !setLog[ex.name] || setLog[ex.name].circuit) return;
     const _cm = _coreCircuitMeta(_currentCircuitExs(), coreRoundLogs, setsDone[i] || []);
-    if(_cm) setLog[ex.name].circuit = _cm;
+    if(!_cm) return;
+    setLog[ex.name].circuit = _cm;
+    // A round counts one set per move done (not one set per round). The live
+    // counter ran per round, so bring both the entry and the session total up.
+    const _cn = _coreCircuitSetCount(_cm);
+    totalSets += _cn - setLog[ex.name].sets;
+    setLog[ex.name].sets = _cn;
   });
   coreRoundLogs = {}; window.abdominalStatuses = {};   // never carry a round log into the next session
   // console.log('finishSession: step 5 - progressions');
@@ -27338,7 +27350,16 @@ function calcSessionReward(){
   const parts = ['💪 Session +100'];
   if(volume >= 5000){ xp += 50; parts.push('📊 High volume +50'); }
   if(volume >= 10000){ xp += 50; parts.push('🔥 Elite volume +50'); }
-  if(totalSets >= 20){ xp += 25; parts.push('📦 20+ sets +25'); }
+  // Before the session is saved the live counter holds one set per core-circuit
+  // ROUND; the saved session counts one per move done. Preview what is saved.
+  let _sets = totalSets;
+  if(!window._sessionFinalized) sessExs.forEach((ex, i) => {
+    const _dr = setsDone[i] || [];
+    if(!_dr.length || !isCoreCircuit(ex)) return;
+    const _cm = _coreCircuitMeta(_currentCircuitExs(), coreRoundLogs, _dr);
+    if(_cm) _sets += _coreCircuitSetCount(_cm) - _dr.length;
+  });
+  if(_sets >= 20){ xp += 25; parts.push('📦 20+ sets +25'); }
   const dMin = Math.max(1,Math.round(sessTimeSec/60));
   if(dMin >= 60){ xp += 30; parts.push('⏱ 60min+ session +30'); }
 
@@ -31681,7 +31702,7 @@ function openSessDetail(idx){
       const pill=t=>`<span style="background:var(--surface2);border-radius:6px;padding:3px 8px;font-size:11px;font-weight:700;margin:2px;">${t}</span>`;
       const circ=v.circuit&&Array.isArray(v.circuit.exercises)&&v.circuit.exercises.length?v.circuit:null;
       const setsHtml=circ?
-        `<div style="width:100%;font-size:11px;font-weight:700;color:var(--text2);margin:2px;">${esc(v.sets)} round${v.sets===1?'':'s'} of this circuit</div>`
+        `<div style="width:100%;font-size:11px;font-weight:700;color:var(--text2);margin:2px;">${esc(circ.rounds.length)} round${circ.rounds.length===1?'':'s'} of this circuit · ${esc(v.sets)} set${v.sets===1?'':'s'}</div>`
         +circ.exercises.map((c,i)=>`<div style="width:100%;display:flex;align-items:baseline;gap:10px;padding:3px 2px;"><div style="flex:1;font-size:12px;font-weight:700;">${esc(c.name)} <span style="color:var(--text2);font-weight:600;">${esc(c.reps)}</span></div><div style="font-size:11px;color:var(--text2);">${esc(_coreCircuitStatusText(circ,i))}</div></div>`).join('')
         :!repsArr.length?pill(esc(isCoreCircuit({name})?`${v.sets} round${v.sets===1?'':'s'} · circuit not saved`:_setsSummaryText(v)))
         :Array.from({length:v.sets},(_,i)=>{
