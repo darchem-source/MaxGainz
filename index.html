@@ -26623,7 +26623,7 @@ const ACHIEVEMENTS=[
   {id:'sessions_250',cat:'Sessions',name:'Veteran',desc:'Complete 250 sessions',emoji:'🫡',xp:2500,check:s=>s.filter(x=>!x.manualActivity).length>=250},
 
   // ── WEEKLY CONSISTENCY ────────────────────────────────────────────────
-  {id:'week_3',cat:'Consistency',name:'3-a-Week',desc:'Train 3+ times in a single week',emoji:'📅',xp:150,check:s=>getMaxWeeklySessions(s)>=3},
+  {id:'week_3',cat:'Consistency',name:'3-a-Week',desc:'Train 3+ times in a single week',emoji:'✅',xp:150,check:s=>getMaxWeeklySessions(s)>=3},
   {id:'week_5',cat:'Consistency',name:'5-a-Week',desc:'Train 5+ times in a single week',emoji:'🗓️',xp:300,check:s=>getMaxWeeklySessions(s)>=5},
   {id:'week_6',cat:'Consistency',name:'Active Week',desc:'Train 6+ times in a single week',emoji:'🏋️',xp:450,check:s=>getMaxWeeklySessions(s)>=6},
   {id:'weekend',cat:'Consistency',name:'Weekend Warrior',desc:'Train on both Saturday and Sunday',emoji:'🌅',xp:60,check:s=>s.some(x=>{const d=new Date(x.date).getDay();return d===6;})&&s.some(x=>{const d=new Date(x.date).getDay();return d===0;})},
@@ -31410,7 +31410,7 @@ function renderGame(){
   };
 
   const catOrder=['Sessions','Consistency','Streaks','Volume','Strength','HIIT','Path','Exploration','Special'];
-  const catEmoji={'Sessions':'💪','Consistency':'📅','Streaks':'🔥','Volume':'📊','Strength':'🏋️','HIIT':'⚡','Path':'🎯','Exploration':'🗺️','Special':'✨'};
+  const catEmoji={'Sessions':'💪','Consistency':'🗓️','Streaks':'🔥','Volume':'📊','Strength':'🏋️','HIIT':'⚡','Path':'🎯','Exploration':'🗺️','Special':'✨'};
   let totalUnlocked=0;
   let achHTML='';
   catOrder.forEach(cat=>{
