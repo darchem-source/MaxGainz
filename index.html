@@ -24979,7 +24979,7 @@ function toggleProgExplore(){
   const open = !_progExploreOpen();
   lsSetRaw('progExplore', open ? '1' : '0');
   _syncProgExplore();
-  if(open) _renderProgressDetails();
+  if(open){ _renderProgressDetails(); _progTabsToTop(); }
 }
 function _progTabKey(e){
   const tabs = [...document.querySelectorAll('#progSubTabs [role="tab"]')];
@@ -25023,21 +25023,36 @@ function setProgressSubTab(tab, chipEl, skipPersist, liftKey){
   // A user's switch brings the chip row to the top of the screen so the new
   // section fills the view below it (never back up to the top of Progress).
   // Restoring the saved tab on render (skipPersist) leaves the scroll alone.
-  const tc = document.querySelector('.tab-content'), row = document.getElementById('progSubTabs');
-  const hdr = document.querySelector('#s-progress .page-header');
+  if(skipPersist){ _progTabsPin(); return; }
+  _progTabsToTop();
+}
+// Keep the chip row pinned just under the sticky page header.
+function _progTabsPin(){
+  const row = document.getElementById('progSubTabs'), hdr = document.querySelector('#s-progress .page-header');
   const hdrH = (hdr && hdr.offsetHeight) || 0;
   if(row && hdrH) row.style.top = hdrH + 'px';
-  if(skipPersist) return;
-  if(tc && row){
-    // Measure where the row sits in the flow (not where it is pinned), then
-    // bring it to just under the sticky header. Instant, like the pane swap.
-    const pinned = row.style.position;
-    row.style.position = 'static';
-    const flowTop = row.getBoundingClientRect().top - tc.getBoundingClientRect().top + tc.scrollTop;
-    row.style.position = pinned;
-    const padTop = parseFloat(getComputedStyle(tc).paddingTop) || 0;
-    tc.scrollTop = Math.max(0, flowTop - padTop - hdrH);
-  }
+  return hdrH;
+}
+// Glide the chip row up to just under the sticky header (opening Explore data,
+// or switching section). Smooth, unless the user asked for reduced motion.
+function _progTabsToTop(){
+  const tc = document.querySelector('.tab-content'), row = document.getElementById('progSubTabs');
+  const box = document.getElementById('progExplore');
+  const hdrH = _progTabsPin();
+  if(!tc || !row) return;
+  const cs = getComputedStyle(tc);
+  const padTop = parseFloat(cs.paddingTop) || 0, padBot = parseFloat(cs.paddingBottom) || 0;
+  // A short section must still leave room for the row to reach the top.
+  if(box) box.style.minHeight = Math.max(0, tc.clientHeight - padTop - padBot - hdrH) + 'px';
+  // Measure where the row sits in the flow (not where it is pinned).
+  const pinned = row.style.position;
+  row.style.position = 'static';
+  const flowTop = row.getBoundingClientRect().top - tc.getBoundingClientRect().top + tc.scrollTop;
+  row.style.position = pinned;
+  const top = Math.max(0, flowTop - padTop - hdrH);
+  const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if(reduce || typeof tc.scrollTo !== 'function') tc.scrollTop = top;
+  else tc.scrollTo({ top: top, behavior: 'smooth' });
 }
 
 // Map exercise names found in session history to the chip key used by the
