@@ -9841,7 +9841,7 @@ function goTab(tab,el){
   if(profileBtn) profileBtn.style.display = (tab === 'active') ? 'none' : 'flex';   // V2 hides it via CSS
 
   if(tab!=='today') _coachHideAcked();
-  if(tab==='progress')renderProgress();
+  if(tab==='progress'){ _progExploreWanted = false; renderProgress(); }
   if(tab==='workout'){renderProgrammeFeed();}
   if(tab==='game')renderGame();
   if(tab==='profile')renderProfile();
@@ -24966,18 +24966,20 @@ function _firstLiftWithHistory(){
   try { const t = TRACKED_LIFTS.find(l => getLiftHistory(l.key).length > 0); return t ? t.key : 'bench'; } catch(e){ return 'bench'; }
 }
 
-// "Explore data" disclosure (state remembered per device).
+// "Explore data" disclosure. Closed every time Progress is opened; the state
+// only lasts while the user stays on the tab (re-renders keep it).
+let _progExploreWanted = false;
 function _progExploreOpen(){ const el = document.getElementById('progExplore'); return !!el && !el.hidden; }
 function _syncProgExplore(){
   const el = document.getElementById('progExplore'), btn = document.getElementById('progExploreBtn');
   if(!el || !btn) return;
-  const open = lsGetRaw('progExplore', '0') === '1';
+  const open = _progExploreWanted;
   el.hidden = !open;
   btn.setAttribute('aria-expanded', String(open));
 }
 function toggleProgExplore(){
   const open = !_progExploreOpen();
-  lsSetRaw('progExplore', open ? '1' : '0');
+  _progExploreWanted = open;
   _syncProgExplore();
   if(open){ _renderProgressDetails(); _progTabsToTop(); }
 }
