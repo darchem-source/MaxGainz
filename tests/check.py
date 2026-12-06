@@ -7436,6 +7436,27 @@ SESSION_MODULE_SCENARIOS = {
         && L.Odd.weight === 0 && JSON.stringify(r.topLifts) === '[{"name":"Bench","weight":80},{"name":"Row","weight":50}]'
         && _buildSessionRecord({ sessExs: [], setsDone: {}, repsLogged: {}, setWeights: {}, setTimestamps: {}, rpeLogged: {}, equipOverride: {}, _exerciseNotes: {}, sessTimeSec: 0 }).dMin === 1;
     """,
+    'clock-logged sets: counted once each, targets as values, rest slots skipped, repeats of an exercise merged on save': r"""
+      _resetSessionLog();
+      sessExs = [{ name: 'Push-Ups', reps: '12 reps', weight: 0, bw: true }, { name: 'Curls', reps: '12 reps', weight: 12 }, { name: 'Rest / Active Recovery', reps: '60s' },
+        { name: 'Plank', reps: '40s', bw: true }, { name: 'Jog', duration: 60, weight: { kg: '1-2' } }, { name: 'Jog', duration: 60 }, { name: 'Odd', reps: 'Max' }];
+      const r = [_logClockSet(0), _logClockSet(1), _logClockSet(1), _logClockSet(2), _logClockSet(3, 40), _logClockSet(4, 60), _logClockSet(5, 45), _logClockSet(6), _logClockSet(99)];
+      const rec = _buildSessionRecord({ sessExs, setsDone, repsLogged, setWeights, setTimestamps, rpeLogged, equipOverride, _exerciseNotes: {}, sessTimeSec: 600, autoLogged });
+      const L = rec.setLog, sum = Object.keys(L).reduce((a, k) => a + L[k].sets, 0);
+      const typed = _buildSessionRecord({ sessExs: [{ name: 'Bench', reps: '8', weight: 80 }, { name: 'Bench', reps: '8', weight: 80 }], setsDone: { 0: [0], 1: [0, 1] }, repsLogged: { 0: { 0: 8 }, 1: { 0: 7, 1: 6 } },
+        setWeights: { 0: { 0: 80 }, 1: { 0: 85, 1: 80 } }, setTimestamps: {}, rpeLogged: {}, equipOverride: {}, _exerciseNotes: {}, sessTimeSec: 60 }).setLog.Bench;
+      _resetSessionLog();
+      return r.join() === 'true,true,true,false,true,true,true,true,false' && totalSets === 0 && Object.keys(autoLogged).length === 0
+        && sum === 7 && Object.keys(L).join() === 'Push-Ups,Curls,Plank,Jog,Odd' && rec.volume === 12 * 12 * 2
+        && JSON.stringify(L.Curls.reps) === '[12,12]' && L.Curls.auto === true && L.Curls.timed === undefined && L.Curls.restSecs === undefined
+        && L.Plank.timed === true && JSON.stringify(L.Plank.reps) === '[40]' && L.Jog.sets === 2 && JSON.stringify(L.Jog.reps) === '[60,45]' && L.Jog.ord === 4 && L.Jog.weight === 0
+        && L.Odd.sets === 1 && L.Odd.reps.length === 0
+        && typed.sets === 3 && JSON.stringify(typed.reps) === '[8,7,6]' && typed.weight === 85 && typed.auto === undefined && typed.timed === undefined
+        && _setsSummaryText(L.Curls) === '12/12r @ 12kg' && _setsSummaryText(L.Plank) === '40s · BW' && _setsSummaryText(L.Odd) === '1 set'
+        && _setsSummaryText({ sets: 8, reps: [20, 20, 20, 20, 20, 20, 20, 20], timed: true, bw: true }) === '8 × 20s · BW'
+        && _setsSummaryText({ sets: 3, reps: [8, 8, 6], weight: 80 }) === '8/8/6r @ 80kg' && _setsSummaryText(null) === ''
+        && _isTimedTarget({ reps: '20s on/10s off' }) && _isTimedTarget({ duration: 60 }) && !_isTimedTarget({ reps: '8–10' }) && !_isTimedTarget({ reps: '10 reps/side' }) && !_isTimedTarget(null);
+    """,
     'AMRAP record: circuit saved with the rounds; older sessions fall back to the definition; other sessions are not AMRAPs': r"""
       const def = { name: 'AMRAP 20', amrapMinutes: 20, exercises: [{ name: 'Burpees', reps: '10 reps', weight: 0, bw: true }, { name: 'Goblet Squats', reps: '10 reps', weight: 20 }, { name: 'Odd', reps: '5', weight: { kg: '12-15' } }] };
       const m = _amrapMeta(20, def.exercises);

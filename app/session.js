@@ -44,6 +44,9 @@ let warmupShown = {};
 let warmupDone = {};
 // Per-set completion timestamps: { exerciseIdx: { setIdx: ms } }. Used by Rest Time Analysis.
 let setTimestamps = {};
+// Exercises whose sets were written by a workout clock (EMOM, Tabata,
+// Core/Timed, block classes) rather than typed: { exerciseIdx: true }.
+let autoLogged = {};
 let equipOverride = {};
 let setWeights = {};
 let exSetTimerInterval = null; // for timed exercise sets
@@ -257,7 +260,7 @@ function _sessionTrainedGroups(){
 // sessDay / sessExs / sessStartTime and its own window flags.
 function _resetSessionLog(){
   curIdx = 0; setsDone = {}; repsLogged = {}; rpeLogged = {}; _pendingRPE = null; totalSets = 0; sessTimeSec = 0;
-  supersets = {}; warmupShown = {}; warmupDone = {}; equipOverride = {}; setWeights = {}; setTimestamps = {};
+  supersets = {}; warmupShown = {}; warmupDone = {}; equipOverride = {}; setWeights = {}; setTimestamps = {}; autoLogged = {};
 }
 // Record a set's reps and weight. rpe: a number stores it, null clears it,
 // undefined leaves any stored RPE alone (callers that don't manage RPE).
@@ -270,6 +273,32 @@ function _recordSetValues(exIdx, setIdx, reps, weight, rpe){
   if(!rpeLogged[exIdx]) rpeLogged[exIdx] = {};
   if(rpe != null) rpeLogged[exIdx][setIdx] = rpe;
   else delete rpeLogged[exIdx][setIdx];
+}
+// A target measured in seconds ("40s", "20s on/10s off", or a block-class
+// exercise with a duration) rather than reps.
+function _isTimedTarget(ex){
+  return !!(ex && (Number(ex.duration) > 0 || /^\s*\d+\s*s(ec(ond)?s?)?\b/i.test(String(ex.reps == null ? '' : ex.reps))));
+}
+// A workout clock finished one work interval of exercise exIdx: count it as a
+// set. Nobody types a number in these formats, so the value is the TARGET —
+// seconds worked for a timed move (`secs`, else the exercise's own time), the
+// rep target otherwise. No timestamp: these gaps are not rest between sets.
+function _logClockSet(exIdx, secs){
+  const ex = sessExs[exIdx];
+  if(!ex) return false;
+  // A rest slot in a rotation ("Rest / Active Recovery") is not a set.
+  if(/^\s*rest\b/i.test(String(ex.name || ''))) return false;
+  if(!setsDone[exIdx]) setsDone[exIdx] = [];
+  const n = setsDone[exIdx].length;
+  const val = _isTimedTarget(ex)
+    ? (Number(secs) > 0 ? Number(secs) : (Number(ex.duration) || parseInt(String(ex.reps)) || 0))
+    : (parseInt(String(ex.reps == null ? '' : ex.reps)) || 0);
+  const w = (typeof ex.weight === 'number' && isFinite(ex.weight) && ex.weight > 0) ? ex.weight : 0;
+  if(val > 0) _recordSetValues(exIdx, n, val, w);
+  setsDone[exIdx].push(n);
+  totalSets++;
+  autoLogged[exIdx] = true;
+  return true;
 }
 // Mark a set done. Returns true the first time (counts it once); the
 // completion time is kept from the first mark.
@@ -298,6 +327,7 @@ function _loggedSetCount(done){
 // Returns { dMin, volume, setLog, topLifts }.
 function _buildSessionRecord(input){
   const { sessExs, setsDone, repsLogged, setWeights, setTimestamps, rpeLogged, equipOverride, _exerciseNotes, sessTimeSec } = input;
+  const autoLogged = input.autoLogged || {};
   const dMin=Math.max(1,Math.round(sessTimeSec/60));
   let volume=0;
   sessExs.forEach((ex,i)=>{
@@ -359,7 +389,23 @@ function _buildSessionRecord(input){
       // NUMBER inside each value survives jsonb intact, so order-sensitive
       // views can re-sort by it. (Array/number values keep their order in
       // jsonb; only object KEY order is normalized.)
-      setLog[ex.name]={ord:i,sets:done,reps:Object.values(rl),weight:_exW,bw:!!ex.bw,setWeights:_swArr,equipOverride:equipOverride[i]||null,note:_exerciseNotes[ex.name]||null,restSecs:restSecs.length?restSecs:undefined,...(_rpeArr.length?{rpe:_rpeArr}:{})};
+      const _entry={ord:i,sets:done,reps:Object.values(rl),weight:_exW,bw:!!ex.bw,setWeights:_swArr,equipOverride:equipOverride[i]||null,note:_exerciseNotes[ex.name]||null,restSecs:restSecs.length?restSecs:undefined,...(_rpeArr.length?{rpe:_rpeArr}:{})};
+      // timed = the numbers in reps are seconds; auto = a workout clock logged
+      // them (targets, not a count). Both only change how history words them.
+      if(_isTimedTarget(ex)) _entry.timed=true;
+      if(autoLogged[i]) _entry.auto=true;
+      // The same exercise can sit in the list more than once (block classes
+      // repeat their circuit). setLog is keyed by name, so add to the entry
+      // instead of letting the last occurrence replace the others.
+      const _prev=setLog[ex.name];
+      if(_prev){
+        _prev.sets+=done; _prev.reps=_prev.reps.concat(_entry.reps); _prev.setWeights=_prev.setWeights.concat(_swArr);
+        _prev.weight=Math.max(_prev.weight,_exW);
+        if(_entry.restSecs) _prev.restSecs=(_prev.restSecs||[]).concat(_entry.restSecs);
+        if(_entry.rpe) _prev.rpe=(_prev.rpe||[]).concat(_entry.rpe);
+        if(_entry.timed) _prev.timed=true;
+        if(_entry.auto) _prev.auto=true;
+      } else setLog[ex.name]=_entry;
     }
   });
   // Top lifts for the summary header / share card — derived from the
@@ -420,6 +466,19 @@ function _amrapTargetText(c){
   return [reps, load].filter(Boolean).join(' · ');
 }
 
+// One setLog entry in a few characters: "8/8/6r @ 80kg", "8 × 20s · BW",
+// "5 × 12r @ 12kg", or "3 sets" when no numbers were kept.
+function _setsSummaryText(v){
+  if(!v) return '';
+  const reps = Array.isArray(v.reps) ? v.reps : [];
+  const unit = v.timed ? 's' : 'r';
+  const load = Number(v.weight) > 0 ? ' @ ' + v.weight + 'kg' : (v.bw ? ' · BW' : '');
+  const n = Number(v.sets) || 0;
+  if(!reps.length) return n + ' set' + (n === 1 ? '' : 's') + load;
+  const same = reps.every(r => r === reps[0]);
+  return ((same && reps.length > 3) ? reps.length + ' × ' + reps[0] + unit : reps.join('/') + unit) + load;
+}
+
 // ── Timer-run sessions (EMOM, Tabata, Core/Timed, block classes) ───────────
 // These run on a clock: nobody logs reps, so the saved session has no per-set
 // detail (often no setLog at all). History then had nothing to show. This
@@ -439,10 +498,10 @@ function _planSecsText(n){
   if(!n) return '';
   return n % 60 === 0 ? (n / 60) + ' min' : n + 's';
 }
-function _sessPlanFromDef(s, hiitList){
+function _sessPlanFromDef(s, hiitList, evenIfLogged){
   if(!s || s.manualActivity) return null;
   const log = (s.setLog && typeof s.setLog === 'object') ? s.setLog : {};
-  if(Object.keys(log).some(k => log[k] && Array.isArray(log[k].reps) && log[k].reps.length)) return null;
+  if(!evenIfLogged && Object.keys(log).some(k => log[k] && Array.isArray(log[k].reps) && log[k].reps.length)) return null;
   const def = (hiitList || []).find(h => h && h.name === s.day);
   if(!def || def.amrapMinutes) return null;   // AMRAP: _sessAmrapInfo
   const item = ex => ({ name: String(ex.name || ''), detail: [String(ex.reps == null ? '' : ex.reps).trim(), _planLoadText(ex)].filter(Boolean).join(' · ') });
