@@ -7473,6 +7473,19 @@ SESSION_MODULE_SCENARIOS = {
         && _sessAmrapInfo({ day: 'Push', setLog: { A: { sets: 3 } } }, [def]) === null
         && _sessAmrapInfo({ day: 'AMRAP 20', manualActivity: true }, [def]) === null && _sessAmrapInfo(null, [def]) === null;
     """,
+    'AMRAP rounds stated outright; core circuit: moves and per-round status saved, only rounds done this session': r"""
+      const m = _amrapMeta(20, [{ name: 'Burpees', reps: '10' }], 9);
+      const info = _sessAmrapInfo({ day: 'A', setLog: { Burpees: { sets: 18, reps: [], amrap: m } } }, []);   // 18 sets (name twice in the circuit) is still 9 rounds
+      const exs = [{ name: 'Decline Crunch', reps: '15' }, { name: 'Bear Hold', reps: '30s', isTimer: true }];
+      const logs = { 0: [{ actual: { name: 'Decline Crunch', status: 'completed' } }, { actual: 'partial' }], 1: [{ actual: { status: 'failed' } }, { actual: { status: 'nonsense' } }], 7: [{ actual: 'failed' }, { actual: 'failed' }] };
+      const c = _coreCircuitMeta(exs, logs, [1, 0, 2]);                                                         // round 2 has no log; round 7 is a stale leftover
+      return m.rounds === 9 && info.rounds === 9 && info.exact === true && _amrapMeta(20, []).rounds === undefined
+        && JSON.stringify(c.exercises) === '[{"name":"Decline Crunch","reps":"15","timed":false},{"name":"Bear Hold","reps":"30s","timed":true}]'
+        && JSON.stringify(c.rounds) === '[["completed","partial"],["failed","completed"],["completed","completed"]]'
+        && _coreCircuitStatusText(c, 0) === '2 done · 1 missed' && _coreCircuitStatusText(c, 1) === '2 done · 1 partial'
+        && _coreCircuitStatusText({ rounds: [['completed'], ['completed']] }, 0) === '2/2 rounds' && _coreCircuitStatusText(null, 0) === ''
+        && _coreCircuitMeta([], logs, [0]) === null && _coreCircuitMeta(exs, null, []).rounds.length === 0;
+    """,
     'timer-run sessions: history rebuilds the workout from its definition; logged reps and AMRAPs are left alone': r"""
       const H = [
         { name: 'E', format: 'EMOM', emomMinutes: 15, exercises: [{ name: 'Push-Ups', reps: '12 reps', weight: 0, bw: true }, { name: 'Curls', reps: '12 reps', weight: 12 }, { name: 'Dips', reps: '12 reps', bw: true }] },

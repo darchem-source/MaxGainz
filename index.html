@@ -4410,8 +4410,9 @@ function _buildSessionRecord(input){
 // says nothing about the rest of the circuit, so finishSession attaches the
 // circuit to that first setLog entry as `amrap`. It lives INSIDE setLog
 // because set_log is the only free-form column the cloud keeps.
-function _amrapMeta(minutes, exs){
+function _amrapMeta(minutes, exs, rounds){
   return {
+    ...(typeof rounds === 'number' && rounds >= 0 ? { rounds } : {}),   // every exercise now holds a set per round, so say it outright
     minutes: Number(minutes) > 0 ? Number(minutes) : 0,
     circuit: (exs || []).filter(ex => ex && ex.name).map(ex => ({
       name: String(ex.name),
@@ -4433,7 +4434,7 @@ function _sessAmrapInfo(s, hiitList){
   for(const k of keys){
     const e = log[k];
     if(e && e.amrap && Array.isArray(e.amrap.circuit) && e.amrap.circuit.length){
-      return { rounds: Number(e.sets) || 0, minutes: Number(e.amrap.minutes) || 0, circuit: e.amrap.circuit, exact: true };
+      return { rounds: typeof e.amrap.rounds === 'number' ? e.amrap.rounds : (Number(e.sets) || 0), minutes: Number(e.amrap.minutes) || 0, circuit: e.amrap.circuit, exact: true };
     }
   }
   if(keys.length > 1) return null;
@@ -4443,6 +4444,37 @@ function _sessAmrapInfo(s, hiitList){
   // The one entry is the circuit's first exercise under the name it was done as.
   if(keys.length === 1 && circuit[0]) circuit[0] = Object.assign({}, circuit[0], { name: keys[0] });
   return { rounds: keys.length ? (Number(log[keys[0]].sets) || 0) : 0, minutes: Number(def.amrapMinutes) || 0, circuit, exact: false };
+}
+
+// ── Core circuit ("Abdominal Work" on a strength day) ──────────────────────
+// It is logged as rounds of one exercise, so on its own the record does not
+// say which three moves the circuit was or how each round went. This is saved
+// on that setLog entry as `circuit`:
+//   { exercises:[{ name, reps, timed }], rounds:[[status per exercise], …] }
+// status: 'completed' | 'partial' | 'failed'. Only rounds in `doneRounds`
+// (the round indices marked done this session) are kept.
+function _coreCircuitMeta(exs, roundLogs, doneRounds){
+  const list = (exs || []).filter(e => e && e.name);
+  if(!list.length) return null;
+  const ok = { completed: 1, partial: 1, failed: 1 };
+  const rounds = (doneRounds || []).slice().sort((a, b) => a - b).map(r => {
+    const row = (roundLogs && roundLogs[r]) || [];
+    return list.map((e, i) => {
+      const a = row[i] && row[i].actual;
+      const st = (a && typeof a === 'object') ? a.status : a;
+      return ok[st] ? st : 'completed';
+    });
+  });
+  return { exercises: list.map(e => ({ name: String(e.name), reps: String(e.reps == null ? '' : e.reps), timed: !!e.isTimer })), rounds };
+}
+// "3/3 rounds" or "2 done · 1 partial" for exercise i of a saved circuit.
+function _coreCircuitStatusText(circuit, i){
+  const rounds = (circuit && Array.isArray(circuit.rounds)) ? circuit.rounds : [];
+  if(!rounds.length) return '';
+  const n = { completed: 0, partial: 0, failed: 0 };
+  rounds.forEach(r => { const st = r && r[i]; n[n[st] === undefined ? 'completed' : st]++; });
+  if(n.completed === rounds.length) return rounds.length + '/' + rounds.length + ' rounds';
+  return [n.completed ? n.completed + ' done' : '', n.partial ? n.partial + ' partial' : '', n.failed ? n.failed + ' missed' : ''].filter(Boolean).join(' · ');
 }
 
 // One line per circuit exercise, e.g. "10 reps · 20kg" / "10 reps · bodyweight".
@@ -13022,6 +13054,9 @@ function pickCoreCircuit(){
     if(!s.setLog) continue;
     Object.keys(s.setLog).forEach(name => {
       if(_CORE_NAMES.has(name)) recentNames.add(name);
+      // The circuit's own moves are saved on its entry, not under their names.
+      const _c = s.setLog[name] && s.setLog[name].circuit;
+      if(_c && Array.isArray(_c.exercises)) _c.exercises.forEach(e => { if(e && _CORE_NAMES.has(e.name)) recentNames.add(e.name); });
     });
   }
 
@@ -13746,9 +13781,11 @@ function adjustAmrapRounds(delta){
 
 function confirmAmrapAndFinish(){
   // Update setsDone to reflect final round count
-  setsDone[0] = [];
-  for(let i = 0; i < _amrapRounds; i++) setsDone[0].push(i + 1);
-  totalSets = _amrapRounds;
+  // The confirmed round count is the truth: rebuild every exercise's sets
+  // from it (a round = one set of each exercise in the circuit).
+  sessExs.forEach((_, i) => { delete setsDone[i]; delete repsLogged[i]; delete setWeights[i]; });
+  totalSets = 0;
+  for(let r = 0; r < _amrapRounds; r++) sessExs.forEach((_, i) => _logClockSet(i));
   window._amrapConfirmed = true;
   finishSession();
 }
@@ -13816,10 +13853,8 @@ function logAmrapRound(){
   const el = document.getElementById('amrapRoundCount');
   if(el) el.textContent = _amrapRounds;
   playCompletionDing();
-  // Track for session save
-  totalSets++;
-  if(!setsDone[0]) setsDone[0]=[];
-  setsDone[0].push(_amrapRounds);
+  // Track for session save: one set of every exercise in the circuit
+  sessExs.forEach((_, i) => _logClockSet(i));
 }
 
 // ── AMRAP TIMER ── big countdown for the whole workout
@@ -17791,10 +17826,18 @@ function finishSession(){
   window._shareTopLifts = topLifts;
   // AMRAP: rounds are saved as the first exercise's sets; keep the circuit
   // with them so history can show what a round was.
-  if(isAMRAP && sessExs[0] && setLog[sessExs[0].name]){
+  if(isAMRAP){
     const _aw = HIIT.find(h => h.name === sessDay && h.amrapMinutes);
-    setLog[sessExs[0].name].amrap = _amrapMeta(_aw && _aw.amrapMinutes, sessExs);
+    const _af = sessExs.find(ex => ex && setLog[ex.name]);
+    if(_af) setLog[_af.name].amrap = _amrapMeta(_aw && _aw.amrapMinutes, sessExs, _amrapRounds);
   }
+  // Core circuit: keep which moves it was and how each round went.
+  sessExs.forEach((ex, i) => {
+    if(!isCoreCircuit(ex) || !setLog[ex.name] || setLog[ex.name].circuit) return;
+    const _cm = _coreCircuitMeta(_currentCircuitExs(), coreRoundLogs, setsDone[i] || []);
+    if(_cm) setLog[ex.name].circuit = _cm;
+  });
+  coreRoundLogs = {}; window.abdominalStatuses = {};   // never carry a round log into the next session
   // console.log('finishSession: step 5 - progressions');
   const progressions=computeProgressionSuggestions();
   // Don't auto-apply — store as pending suggestions for user to confirm
@@ -18727,6 +18770,9 @@ function startNonTabataSession(){
         startCoreTimedAutoTimer(w);
       });
     }
+    // Formats logged set by set (Complex): no work timer to sync with, but
+    // the session clock still has to run or the session saves as 1 minute.
+    if(!isAMRAP && !isEMOM && !isCoreTimed) _startSessionClock();
 
     updateSessUI();
     return;
@@ -31632,7 +31678,13 @@ function openSessDetail(idx){
     } else
     document.getElementById('sessDetailContent').innerHTML=entries.length?entries.map(([name,v])=>{
       const repsArr=v.reps||[], swArr=v.setWeights||[];
-      const setsHtml=Array.from({length:v.sets},(_,i)=>{
+      const pill=t=>`<span style="background:var(--surface2);border-radius:6px;padding:3px 8px;font-size:11px;font-weight:700;margin:2px;">${t}</span>`;
+      const circ=v.circuit&&Array.isArray(v.circuit.exercises)&&v.circuit.exercises.length?v.circuit:null;
+      const setsHtml=circ?
+        `<div style="width:100%;font-size:11px;font-weight:700;color:var(--text2);margin:2px;">${esc(v.sets)} round${v.sets===1?'':'s'} of this circuit</div>`
+        +circ.exercises.map((c,i)=>`<div style="width:100%;display:flex;align-items:baseline;gap:10px;padding:3px 2px;"><div style="flex:1;font-size:12px;font-weight:700;">${esc(c.name)} <span style="color:var(--text2);font-weight:600;">${esc(c.reps)}</span></div><div style="font-size:11px;color:var(--text2);">${esc(_coreCircuitStatusText(circ,i))}</div></div>`).join('')
+        :!repsArr.length?pill(esc(isCoreCircuit({name})?`${v.sets} round${v.sets===1?'':'s'} · circuit not saved`:_setsSummaryText(v)))
+        :Array.from({length:v.sets},(_,i)=>{
         const r=repsArr[i]||'–', w=swArr[i]||v.weight||0;
         return`<span style="background:var(--surface2);border-radius:6px;padding:3px 8px;font-size:11px;font-weight:700;margin:2px;">Set ${i+1}: ${esc(r)}${v.timed?'s':'r'}${w?` @ ${esc(w)}kg`:(v.bw?' · BW':'')}</span>`;
       }).join('');

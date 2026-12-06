@@ -424,8 +424,9 @@ function _buildSessionRecord(input){
 // says nothing about the rest of the circuit, so finishSession attaches the
 // circuit to that first setLog entry as `amrap`. It lives INSIDE setLog
 // because set_log is the only free-form column the cloud keeps.
-function _amrapMeta(minutes, exs){
+function _amrapMeta(minutes, exs, rounds){
   return {
+    ...(typeof rounds === 'number' && rounds >= 0 ? { rounds } : {}),   // every exercise now holds a set per round, so say it outright
     minutes: Number(minutes) > 0 ? Number(minutes) : 0,
     circuit: (exs || []).filter(ex => ex && ex.name).map(ex => ({
       name: String(ex.name),
@@ -447,7 +448,7 @@ function _sessAmrapInfo(s, hiitList){
   for(const k of keys){
     const e = log[k];
     if(e && e.amrap && Array.isArray(e.amrap.circuit) && e.amrap.circuit.length){
-      return { rounds: Number(e.sets) || 0, minutes: Number(e.amrap.minutes) || 0, circuit: e.amrap.circuit, exact: true };
+      return { rounds: typeof e.amrap.rounds === 'number' ? e.amrap.rounds : (Number(e.sets) || 0), minutes: Number(e.amrap.minutes) || 0, circuit: e.amrap.circuit, exact: true };
     }
   }
   if(keys.length > 1) return null;
@@ -457,6 +458,37 @@ function _sessAmrapInfo(s, hiitList){
   // The one entry is the circuit's first exercise under the name it was done as.
   if(keys.length === 1 && circuit[0]) circuit[0] = Object.assign({}, circuit[0], { name: keys[0] });
   return { rounds: keys.length ? (Number(log[keys[0]].sets) || 0) : 0, minutes: Number(def.amrapMinutes) || 0, circuit, exact: false };
+}
+
+// ── Core circuit ("Abdominal Work" on a strength day) ──────────────────────
+// It is logged as rounds of one exercise, so on its own the record does not
+// say which three moves the circuit was or how each round went. This is saved
+// on that setLog entry as `circuit`:
+//   { exercises:[{ name, reps, timed }], rounds:[[status per exercise], …] }
+// status: 'completed' | 'partial' | 'failed'. Only rounds in `doneRounds`
+// (the round indices marked done this session) are kept.
+function _coreCircuitMeta(exs, roundLogs, doneRounds){
+  const list = (exs || []).filter(e => e && e.name);
+  if(!list.length) return null;
+  const ok = { completed: 1, partial: 1, failed: 1 };
+  const rounds = (doneRounds || []).slice().sort((a, b) => a - b).map(r => {
+    const row = (roundLogs && roundLogs[r]) || [];
+    return list.map((e, i) => {
+      const a = row[i] && row[i].actual;
+      const st = (a && typeof a === 'object') ? a.status : a;
+      return ok[st] ? st : 'completed';
+    });
+  });
+  return { exercises: list.map(e => ({ name: String(e.name), reps: String(e.reps == null ? '' : e.reps), timed: !!e.isTimer })), rounds };
+}
+// "3/3 rounds" or "2 done · 1 partial" for exercise i of a saved circuit.
+function _coreCircuitStatusText(circuit, i){
+  const rounds = (circuit && Array.isArray(circuit.rounds)) ? circuit.rounds : [];
+  if(!rounds.length) return '';
+  const n = { completed: 0, partial: 0, failed: 0 };
+  rounds.forEach(r => { const st = r && r[i]; n[n[st] === undefined ? 'completed' : st]++; });
+  if(n.completed === rounds.length) return rounds.length + '/' + rounds.length + ' rounds';
+  return [n.completed ? n.completed + ' done' : '', n.partial ? n.partial + ' partial' : '', n.failed ? n.failed + ' missed' : ''].filter(Boolean).join(' · ');
 }
 
 // One line per circuit exercise, e.g. "10 reps · 20kg" / "10 reps · bodyweight".
