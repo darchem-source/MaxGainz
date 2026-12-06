@@ -7976,8 +7976,8 @@ def gate_build_ignore(root=None, script=None, toml=None):
 # Every emoji font draws the calendar emoji (U+1F4C5, U+1F4C6) with a fixed "July 17",
 # Apple's and Noto's alike, so beside anything about today or this week it shows a wrong
 # date. The Today focus card draws its own calendar with today's date (_calIconSvg);
-# plain calendar labels use the dateless spiral calendar (U+1F5D3). Achievement badge
-# art is exempt: a picture, not a date.
+# plain calendar labels and badges use the dateless spiral calendar (U+1F5D3) or
+# another icon. No exemptions: badge art showed the same wrong date.
 CAL_RUN = r"""
 var P = [];
 function eq(l, g, w){ if(JSON.stringify(g) !== JSON.stringify(w)) P.push(l + ' — got ' + JSON.stringify(g) + ', want ' + JSON.stringify(w)); }
@@ -8012,16 +8012,11 @@ def gate_calendar_icons(html, js):
                  'html[data-theme="nocturne"] .cal-ico .cal-page { fill:none; stroke:currentColor;',
                  'html[data-theme="nocturne"] .cal-ico .cal-mon { fill:var(--cal-ground, var(--surface2)); }']:
         if need not in html: problems.append(f'calendar icon CSS missing: {need}')
-    # no dated calendar emoji anywhere else in the page (achievement badge art exempt)
-    rest = html
-    ach = extract_const_array(js, 'ACHIEVEMENTS')
-    if not ach: problems.append('could not extract ACHIEVEMENTS')
-    else: rest = rest.replace(ach, '')
-    rest = re.sub(r"const catEmoji=\{[^\n]*\};", '', rest)
-    for line in rest.split('\n'):
+    # no dated calendar emoji anywhere in the page, badges included
+    for line in html.split('\n'):
         if '\U0001F4C5' in line or '\U0001F4C6' in line:
             problems.append('dated calendar emoji (always "July 17"): ' + line.strip()[:100])
-    if not problems: print('  ✓ focus card draws today\'s date (local, any day/month, bad input → today), decorative, styled per theme; no "July 17" emoji outside badge art')
+    if not problems: print('  ✓ focus card draws today\'s date (local, any day/month, bad input → today), decorative, styled per theme; no "July 17" emoji anywhere, badges included')
     for p in problems: print('  ✗ ' + p)
     return not problems
 
