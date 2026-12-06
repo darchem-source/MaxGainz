@@ -4357,6 +4357,54 @@ function _buildSessionRecord(input){
     .slice(0, 2);
   return { dMin, volume, setLog, topLifts };
 }
+
+// ── AMRAP sessions: what the circuit was ───────────────────────────────────
+// An AMRAP logs ROUNDS, and stores them as the "sets" of the circuit's first
+// exercise (so set counts and XP stay one-per-round). On its own that record
+// says nothing about the rest of the circuit, so finishSession attaches the
+// circuit to that first setLog entry as `amrap`. It lives INSIDE setLog
+// because set_log is the only free-form column the cloud keeps.
+function _amrapMeta(minutes, exs){
+  return {
+    minutes: Number(minutes) > 0 ? Number(minutes) : 0,
+    circuit: (exs || []).filter(ex => ex && ex.name).map(ex => ({
+      name: String(ex.name),
+      reps: String(ex.reps == null ? '' : ex.reps),
+      weight: (typeof ex.weight === 'number' && isFinite(ex.weight) && ex.weight > 0) ? ex.weight : 0,
+      bw: !!ex.bw
+    }))
+  };
+}
+
+// What a saved session says about its AMRAP: { rounds, minutes, circuit, exact }
+// or null when it is not one. `exact` = the circuit was saved with the session.
+// Sessions saved before that existed fall back to the workout's definition
+// (`hiitList`, matched by name): right unless an exercise was swapped that day.
+function _sessAmrapInfo(s, hiitList){
+  if(!s || s.manualActivity) return null;
+  const log = (s.setLog && typeof s.setLog === 'object') ? s.setLog : {};
+  const keys = Object.keys(log);
+  for(const k of keys){
+    const e = log[k];
+    if(e && e.amrap && Array.isArray(e.amrap.circuit) && e.amrap.circuit.length){
+      return { rounds: Number(e.sets) || 0, minutes: Number(e.amrap.minutes) || 0, circuit: e.amrap.circuit, exact: true };
+    }
+  }
+  if(keys.length > 1) return null;
+  const def = (hiitList || []).find(h => h && h.name === s.day && h.amrapMinutes && Array.isArray(h.exercises) && h.exercises.length);
+  if(!def) return null;
+  const circuit = _amrapMeta(def.amrapMinutes, def.exercises).circuit;
+  // The one entry is the circuit's first exercise under the name it was done as.
+  if(keys.length === 1 && circuit[0]) circuit[0] = Object.assign({}, circuit[0], { name: keys[0] });
+  return { rounds: keys.length ? (Number(log[keys[0]].sets) || 0) : 0, minutes: Number(def.amrapMinutes) || 0, circuit, exact: false };
+}
+
+// One line per circuit exercise, e.g. "10 reps · 20kg" / "10 reps · bodyweight".
+function _amrapTargetText(c){
+  const reps = String((c && c.reps) || '').trim();
+  const load = (c && c.weight > 0) ? c.weight + 'kg' : ((c && c.bw) ? 'bodyweight' : '');
+  return [reps, load].filter(Boolean).join(' · ');
+}
 // ==== END MODULE app/session.js ====
 // ==== BEGIN MODULE app/ai-validators.js — generated: edit app/ai-validators.js, then run python3 tools/bundle.py ====
 // app/ai-validators.js — AI request/answer validators shared by the app and the
@@ -17624,6 +17672,12 @@ function finishSession(){
   // lifts) is computed by the pure _buildSessionRecord in app/session.js.
   const { dMin, volume, setLog, topLifts } = _buildSessionRecord({ sessExs, setsDone, repsLogged, setWeights, setTimestamps, rpeLogged, equipOverride, _exerciseNotes, sessTimeSec });
   window._shareTopLifts = topLifts;
+  // AMRAP: rounds are saved as the first exercise's sets; keep the circuit
+  // with them so history can show what a round was.
+  if(isAMRAP && sessExs[0] && setLog[sessExs[0].name]){
+    const _aw = HIIT.find(h => h.name === sessDay && h.amrapMinutes);
+    setLog[sessExs[0].name].amrap = _amrapMeta(_aw && _aw.amrapMinutes, sessExs);
+  }
   // console.log('finishSession: step 5 - progressions');
   const progressions=computeProgressionSuggestions();
   // Don't auto-apply — store as pending suggestions for user to confirm
@@ -24221,7 +24275,7 @@ function showCalDayDetail(dateStr){
         <div style="flex:1;">
           <div style="font-size:13px;font-weight:700;">${esc(s.day)}${isToday ? ' 🔥' : ''}</div>
           <div style="font-size:12px;color:var(--text2);">${esc(topStr)}</div>
-          <div style="font-size:11px;color:var(--text2);margin-top:2px;">⏱ ${esc(s.durationMin)}min${totalSetsDone ? ' · ' + totalSetsDone + ' sets' : ''}</div>
+          <div style="font-size:11px;color:var(--text2);margin-top:2px;">⏱ ${esc(s.durationMin)}min${_sessAmrapInfo(s, HIIT) ? ' · ' + _sessAmrapInfo(s, HIIT).rounds + (_sessAmrapInfo(s, HIIT).rounds === 1 ? ' round' : ' rounds') : (totalSetsDone ? ' · ' + totalSetsDone + ' sets' : '')}</div>
         </div>
         <div style="text-align:right;">
           <div style="font-size:14px;font-weight:700;color:var(--accent);">${vol}</div>
@@ -31433,6 +31487,16 @@ function openSessDetail(idx){
     document.getElementById('sessDetailContent').innerHTML=`<div style="padding:16px;text-align:center;font-size:32px;">${esc(s.activityEmoji||'🏅')}</div><div style="padding:0 16px 16px;text-align:center;font-size:14px;color:var(--text2);">Intensity: ${esc(s.intensity)} · Duration: ${esc(s.durationMin)}min · XP: +${esc(s.xpAwarded)}</div>`;
   } else {
     const entries=_orderedSetLogEntries(s.setLog);
+    const amrap=_sessAmrapInfo(s, HIIT);
+    if(amrap){
+      const note=(entries.find(([,v])=>v&&v.note)||[])[1];
+      document.getElementById('sessDetailContent').innerHTML=
+        `<div class="sess-detail-row" style="align-items:baseline;gap:8px;"><div style="font-size:30px;font-weight:800;color:var(--accent);line-height:1;">${esc(amrap.rounds)}</div><div style="font-size:13px;font-weight:700;">round${amrap.rounds===1?'':'s'} completed${amrap.minutes?` <span style="color:var(--text2);font-weight:600;">in ${esc(amrap.minutes)} min</span>`:''}</div></div>`
+        +`<div style="padding:10px 16px 4px;font-size:11px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:1px;border-top:0.5px solid var(--border);">Each round</div>`
+        +amrap.circuit.map((c,i)=>`<div style="display:flex;align-items:baseline;gap:10px;padding:7px 16px;"><div style="width:16px;font-size:12px;font-weight:700;color:var(--text2);">${i+1}</div><div style="flex:1;font-size:13px;font-weight:700;">${esc(c.name)}</div><div style="font-size:12px;color:var(--text2);text-align:right;">${esc(_amrapTargetText(c))}</div></div>`).join('')
+        +(amrap.exact?'':`<div style="padding:6px 16px 10px;font-size:11px;color:var(--text2);">Circuit and weights shown as the workout is defined; changes made on the day were not saved for this session.</div>`)
+        +(note&&note.note?`<div style="margin:6px 16px 10px;padding:6px 8px;background:rgba(255,160,0,0.08);border-left:2px solid #ffaa00;border-radius:4px;font-size:11px;color:var(--text2);font-style:italic;">📝 ${esc(note.note)}</div>`:'');
+    } else
     document.getElementById('sessDetailContent').innerHTML=entries.length?entries.map(([name,v])=>{
       const repsArr=v.reps||[], swArr=v.setWeights||[];
       const setsHtml=Array.from({length:v.sets},(_,i)=>{

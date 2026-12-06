@@ -7436,6 +7436,22 @@ SESSION_MODULE_SCENARIOS = {
         && L.Odd.weight === 0 && JSON.stringify(r.topLifts) === '[{"name":"Bench","weight":80},{"name":"Row","weight":50}]'
         && _buildSessionRecord({ sessExs: [], setsDone: {}, repsLogged: {}, setWeights: {}, setTimestamps: {}, rpeLogged: {}, equipOverride: {}, _exerciseNotes: {}, sessTimeSec: 0 }).dMin === 1;
     """,
+    'AMRAP record: circuit saved with the rounds; older sessions fall back to the definition; other sessions are not AMRAPs': r"""
+      const def = { name: 'AMRAP 20', amrapMinutes: 20, exercises: [{ name: 'Burpees', reps: '10 reps', weight: 0, bw: true }, { name: 'Goblet Squats', reps: '10 reps', weight: 20 }, { name: 'Odd', reps: '5', weight: { kg: '12-15' } }] };
+      const m = _amrapMeta(20, def.exercises);
+      const saved = { day: 'AMRAP 20', setLog: { 'Jump Squats': { ord: 0, sets: 9, reps: [], weight: 0, amrap: _amrapMeta(20, [{ name: 'Jump Squats', reps: '12', bw: true }, def.exercises[1]]) } } };
+      const a = _sessAmrapInfo(saved, []);                        // exact: needs no definition
+      const old = _sessAmrapInfo({ day: 'AMRAP 20', setLog: { 'Burpee': { sets: 9, reps: [] } } }, [def]);
+      const none = _sessAmrapInfo({ day: 'AMRAP 20', setLog: {} }, [def]);
+      return m.minutes === 20 && m.circuit.length === 3 && m.circuit[2].weight === 0 && _amrapTargetText(m.circuit[0]) === '10 reps · bodyweight'
+        && _amrapTargetText(m.circuit[1]) === '10 reps · 20kg' && _amrapTargetText(m.circuit[2]) === '5'
+        && a.exact === true && a.rounds === 9 && a.minutes === 20 && a.circuit.map(c => c.name).join() === 'Jump Squats,Goblet Squats'
+        && old.exact === false && old.rounds === 9 && old.circuit.map(c => c.name).join() === 'Burpee,Goblet Squats,Odd' && def.exercises[0].name === 'Burpees'
+        && none.rounds === 0 && none.circuit.length === 3
+        && _sessAmrapInfo({ day: 'AMRAP 20', setLog: { A: { sets: 3 }, B: { sets: 3 } } }, [def]) === null
+        && _sessAmrapInfo({ day: 'Push', setLog: { A: { sets: 3 } } }, [def]) === null
+        && _sessAmrapInfo({ day: 'AMRAP 20', manualActivity: true }, [def]) === null && _sessAmrapInfo(null, [def]) === null;
+    """,
 }
 
 def gate_session_module(html, js, root=None):

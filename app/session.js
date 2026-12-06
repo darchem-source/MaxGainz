@@ -371,3 +371,51 @@ function _buildSessionRecord(input){
     .slice(0, 2);
   return { dMin, volume, setLog, topLifts };
 }
+
+// ── AMRAP sessions: what the circuit was ───────────────────────────────────
+// An AMRAP logs ROUNDS, and stores them as the "sets" of the circuit's first
+// exercise (so set counts and XP stay one-per-round). On its own that record
+// says nothing about the rest of the circuit, so finishSession attaches the
+// circuit to that first setLog entry as `amrap`. It lives INSIDE setLog
+// because set_log is the only free-form column the cloud keeps.
+function _amrapMeta(minutes, exs){
+  return {
+    minutes: Number(minutes) > 0 ? Number(minutes) : 0,
+    circuit: (exs || []).filter(ex => ex && ex.name).map(ex => ({
+      name: String(ex.name),
+      reps: String(ex.reps == null ? '' : ex.reps),
+      weight: (typeof ex.weight === 'number' && isFinite(ex.weight) && ex.weight > 0) ? ex.weight : 0,
+      bw: !!ex.bw
+    }))
+  };
+}
+
+// What a saved session says about its AMRAP: { rounds, minutes, circuit, exact }
+// or null when it is not one. `exact` = the circuit was saved with the session.
+// Sessions saved before that existed fall back to the workout's definition
+// (`hiitList`, matched by name): right unless an exercise was swapped that day.
+function _sessAmrapInfo(s, hiitList){
+  if(!s || s.manualActivity) return null;
+  const log = (s.setLog && typeof s.setLog === 'object') ? s.setLog : {};
+  const keys = Object.keys(log);
+  for(const k of keys){
+    const e = log[k];
+    if(e && e.amrap && Array.isArray(e.amrap.circuit) && e.amrap.circuit.length){
+      return { rounds: Number(e.sets) || 0, minutes: Number(e.amrap.minutes) || 0, circuit: e.amrap.circuit, exact: true };
+    }
+  }
+  if(keys.length > 1) return null;
+  const def = (hiitList || []).find(h => h && h.name === s.day && h.amrapMinutes && Array.isArray(h.exercises) && h.exercises.length);
+  if(!def) return null;
+  const circuit = _amrapMeta(def.amrapMinutes, def.exercises).circuit;
+  // The one entry is the circuit's first exercise under the name it was done as.
+  if(keys.length === 1 && circuit[0]) circuit[0] = Object.assign({}, circuit[0], { name: keys[0] });
+  return { rounds: keys.length ? (Number(log[keys[0]].sets) || 0) : 0, minutes: Number(def.amrapMinutes) || 0, circuit, exact: false };
+}
+
+// One line per circuit exercise, e.g. "10 reps · 20kg" / "10 reps · bodyweight".
+function _amrapTargetText(c){
+  const reps = String((c && c.reps) || '').trim();
+  const load = (c && c.weight > 0) ? c.weight + 'kg' : ((c && c.bw) ? 'bodyweight' : '');
+  return [reps, load].filter(Boolean).join(' · ');
+}
