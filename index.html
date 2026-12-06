@@ -12119,6 +12119,11 @@ function updateSessUI(){
     if(cancelBtn) cancelBtn.style.display = 'block';
   } else {
     // Normal session — ULF, PPL, Complex workouts
+    // #hiitDisplay belongs to the auto-timer formats only. Clear anything a
+    // previous HIIT session left behind (e.g. the "AMRAP COMPLETE" confirm
+    // card, whose button would otherwise finish THIS session).
+    const _staleHiit = document.getElementById('hiitDisplay');
+    if(_staleHiit && _staleHiit.innerHTML){ _staleHiit.innerHTML=''; _staleHiit.style.display='none'; }
     if(actRow) actRow.style.display='flex';
     if(currCard) currCard.style.display='block';
     if(queueWrap) queueWrap.style.display='block';
@@ -17611,6 +17616,9 @@ function finishSession(){
   try{
   // console.log('finishSession: step 1 - cleanup');
   clearInterval(sessInterval);stopRest();dismissCelebrate();releaseWakeLock();stopAmrapEmomTimers();
+  // Drop the finished session's HIIT display (AMRAP confirm card, timers) so
+  // it can't resurface under the next session.
+  { const _hd = document.getElementById('hiitDisplay'); if(_hd){ _hd.innerHTML=''; _hd.style.display='none'; } _hiitDisplayEl = null; }
   // Cooldown teardown — whatever path finished the session, no timer survives.
   if(typeof stopTimer === 'function') stopTimer('cooldown');
   _cooldownState = null;
