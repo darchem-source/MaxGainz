@@ -295,6 +295,9 @@ button.chip { font-family:inherit; }
 #s-progress [data-prog-tab].active { min-height: calc(100vh - 210px); min-height: calc(100dvh - 210px); }
 /* The chip row pins just under the sticky Progress header (its top is set to
    the header's real height in setProgressSubTab), so it never scrolls away. */
+/* Four tabs share the phone's width: no sideways scroll. */
+#progSubTabs .chip { flex:1 1 auto; min-width:0; padding:6px 4px; text-align:center; white-space:nowrap; }
+@media (max-width:350px) { #progSubTabs { gap:4px !important; } #progSubTabs .chip { font-size:11px; padding:6px 2px; } }
 #progSubTabs { position: sticky; top: 58px; z-index: 45; background: var(--bg); padding-top: 8px; padding-bottom: 8px !important; margin-bottom: 4px !important; }
 @keyframes csExpand { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
 .card { background: var(--surface); border: 0.5px solid var(--border); border-radius: 16px; margin: 0 16px 10px; overflow: hidden; }
@@ -1347,7 +1350,7 @@ details.pf-sec:not([open]){gap:0;}
 
       <!-- Sub-tab nav: groups 11 sections into 4 logical buckets so the
            tab is no longer one long scroll of equally-weighted analytics. -->
-      <div id="progSubTabs" role="tablist" aria-label="Progress details" onkeydown="_progTabKey(event)" style="display:flex;gap:6px;margin:0 16px 12px;overflow-x:auto;padding-bottom:2px;">
+      <div id="progSubTabs" role="tablist" aria-label="Progress details" onkeydown="_progTabKey(event)" style="display:flex;gap:6px;margin:0 16px 12px;padding-bottom:2px;">
         <button type="button" role="tab" class="chip active" id="progTab-week"     data-tab="week"     aria-controls="progPane-week"     aria-selected="true"  tabindex="0"  onclick="setProgressSubTab('week',this)">⚡ This week</button>
         <button type="button" role="tab" class="chip"        id="progTab-strength" data-tab="strength" aria-controls="progPane-strength" aria-selected="false" tabindex="-1" onclick="setProgressSubTab('strength',this)">📈 Strength</button>
         <button type="button" role="tab" class="chip"        id="progTab-volume"   data-tab="volume"   aria-controls="progPane-volume"   aria-selected="false" tabindex="-1" onclick="setProgressSubTab('volume',this)">💪 Volume</button>
