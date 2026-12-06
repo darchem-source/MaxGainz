@@ -8007,16 +8007,16 @@ def gate_calendar_icons(html, js):
     rc = extract_decl(js, '_renderDailyFocusCardInner') or ''
     if 'aria-hidden="true">${typeof icon === \'function\' ? icon(now) : icon}</div>' not in rc:
         problems.append("the focus card must draw a function icon with today's date, icon(now), inside its aria-hidden box")
-    # both looks styled: a paper page in the colour themes, a line glyph in Nocturne
-    for need in ['.cal-ico { display:block;', '.cal-ico .cal-page { fill:', '.cal-ico .cal-head { fill:var(--red); }',
-                 'html[data-theme="nocturne"] .cal-ico .cal-page { fill:none; stroke:currentColor;',
-                 'html[data-theme="nocturne"] .cal-ico .cal-mon { fill:var(--cal-ground, var(--surface2)); }']:
+    # one look in every theme: a line glyph in the text colour, the month cut out of the ground
+    for need in ['.cal-ico { display:block;', '.cal-ico .cal-page { fill:none; stroke:currentColor;',
+                 '.cal-ico .cal-head, .cal-ico .cal-day { fill:currentColor; }',
+                 '.cal-ico .cal-mon { fill:var(--cal-ground, var(--surface2)); }']:
         if need not in html: problems.append(f'calendar icon CSS missing: {need}')
     # no dated calendar emoji anywhere in the page, badges included
     for line in html.split('\n'):
         if '\U0001F4C5' in line or '\U0001F4C6' in line:
             problems.append('dated calendar emoji (always "July 17"): ' + line.strip()[:100])
-    if not problems: print('  ✓ focus card draws today\'s date (local, any day/month, bad input → today), decorative, styled per theme; no "July 17" emoji anywhere, badges included')
+    if not problems: print('  ✓ focus card draws today\'s date (local, any day/month, bad input → today), decorative, one line-glyph look in every theme; no "July 17" emoji anywhere, badges included')
     for p in problems: print('  ✗ ' + p)
     return not problems
 
@@ -8097,94 +8097,253 @@ def gate_addon_catchup(html, js):
     print('  ✓ missed add-on is offered on Today and Plan (rest day or planned work done, core first, per-week skip, no carry-over); one Mon–Sun weekly count incl. add-ons')
     return True
 
+# ── Gate 42: themes share one look ────────────────────────────────────────
+# A theme is a palette and nothing else. Every theme draws the same screens (type, icons,
+# layouts), so no CSS or markup may be tied to one theme, each theme supplies the whole
+# set of ground, line and text colours on the same tonal ladder, and switching themes
+# leaves nothing of the previous one behind. The first paint (:root, before any script)
+# is the default theme. Text and accents keep WCAG AA contrast on their surfaces.
+THEME_REQUIRED = ['--bg', '--surface', '--surface2', '--surface3', '--line', '--line2', '--line3', '--rail',
+                  '--border', '--text', '--text-mid', '--text2', '--accent-hi', '--nav-bg']
+THEME_REFERENCE = 'nocturne'    # the design the ladder was drawn for
+THEMES_RUN = r"""
+var P = [];
+var store = {}, props = {}, attrs = {}, sw = { innerHTML: '' };
+var localStorage = { getItem: function(k){ return (k in store) ? store[k] : null; }, setItem: function(k, v){ store[k] = String(v); } };
+var document = { documentElement: { style: { setProperty: function(k, v){ props[k] = String(v); }, removeProperty: function(k){ delete props[k]; } },
+                                    setAttribute: function(k, v){ attrs[k] = String(v); } },
+                 getElementById: function(id){ return id === 'themeSwatches' ? sw : null; } };
+var activeTheme = 'none';
+__SRC__
+function want(t){ var o = { '--accent': t.accent, '--accent2': t.accent2, '--accent-rgb': t.rgb, '--accent2-rgb': t.rgb2 }; for(var k in (t.vars || {})) o[k] = t.vars[k]; return o; }
+function same(a, b){ var ka = Object.keys(a).sort(), kb = Object.keys(b).sort(); if(ka.join() !== kb.join()) return false; return ka.every(function(k){ return a[k] === b[k]; }); }
+function extra(a, b){ return Object.keys(a).filter(function(k){ return !(k in b) || a[k] !== b[k]; }); }
+// every switch, from every theme to every theme: exactly the new palette, nothing left over
+THEMES.forEach(function(from){ THEMES.forEach(function(to){
+  applyTheme(from.id); applyTheme(to.id);
+  var w = want(to);
+  if(!same(props, w)) P.push('switching ' + from.id + ' → ' + to.id + ' leaves the wrong colours set: ' + extra(props, w).concat(extra(w, props)).join(', '));
+  if(attrs['data-theme'] !== to.id) P.push('applyTheme(' + to.id + ') must set data-theme on <html>');
+  if(store.appTheme !== to.id) P.push('applyTheme(' + to.id + ') must remember the theme');
+  var saved = null; try { saved = JSON.parse(store.appThemeVars); } catch(e){}
+  if(!saved || !same(saved, w)) P.push('applyTheme(' + to.id + ') must save the whole palette for the first paint of the next launch');
+  if(activeTheme !== to.id) P.push('activeTheme not updated for ' + to.id);
+}); });
+// an unknown id falls back to the default theme
+applyTheme('no-such-theme');
+if(attrs['data-theme'] !== THEMES[0].id || !same(props, want(THEMES[0]))) P.push('an unknown theme id must fall back to the default theme');
+// the picker: one button per theme, the active one pressed
+THEMES.forEach(function(t){
+  applyTheme(t.id);
+  var btns = sw.innerHTML.split('<button').slice(1);
+  if(btns.length !== THEMES.length) P.push('picker draws ' + btns.length + ' buttons for ' + THEMES.length + ' themes');
+  var on = btns.filter(function(b){ return b.indexOf('aria-pressed="true"') >= 0; });
+  if(on.length !== 1 || on[0].indexOf("applyTheme('" + t.id + "')") < 0 || on[0].indexOf(t.name) < 0) P.push('picker must mark exactly the active theme as pressed (' + t.id + ')');
+  if(btns.some(function(b){ return b.indexOf('type="button"') < 0 || b.indexOf('aria-pressed="') < 0; })) P.push('picker buttons need type="button" and aria-pressed');
+});
+JSON.stringify({ problems: P, themes: THEMES, vars: THEME_VARS });
+"""
+
+def _hex_rgb(h):
+    h = h.lstrip('#'); return tuple(int(h[i:i+2], 16) for i in (0, 2, 4))
+def _lum(h):
+    f = lambda c: c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+    r, g, b = [f(v / 255) for v in _hex_rgb(h)]
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+def _contrast(a, b):
+    la, lb = _lum(a), _lum(b); hi, lo = max(la, lb), min(la, lb)
+    return (hi + 0.05) / (lo + 0.05)
+
+def gate_themes(html, js):
+    problems = []
+    HEX = re.compile(r'^#[0-9a-fA-F]{6}$')
+    pieces = [extract_const_array(js, 'THEMES'), extract_const_array(js, 'THEME_VARS'), extract_decl(js, 'applyTheme'), extract_decl(js, 'renderThemeSwatches')]
+    if not all(pieces):
+        print('  ✗ could not extract THEMES / THEME_VARS / applyTheme / renderThemeSwatches'); return False
+    out, _ = run_jxa(THEMES_RUN.replace('__SRC__', '\n'.join(pieces)))
+    try: res = json.loads(out)
+    except Exception:
+        print('  ✗ theme runner errored: ' + out[:300]); return False
+    problems += res['problems']
+    themes, tvars = res['themes'], res['vars']
+    ids = [t.get('id') for t in themes]
+    if len(set(ids)) != len(ids) or not all(ids): problems.append('theme ids must be unique and non-empty')
+    if not set(THEME_REQUIRED) <= set(tvars): problems.append('THEME_VARS must list every required colour: ' + ', '.join(sorted(set(THEME_REQUIRED) - set(tvars))))
+
+    # ── a theme is a whole palette ──
+    rgbs = lambda h: ','.join(str(v) for v in _hex_rgb(h))
+    full = {}
+    m = re.search(r':root\s*\{(.*?)\n\}', html, re.S)
+    root = dict((k, v.strip()) for k, v in re.findall(r'(--[a-z0-9-]+)\s*:\s*([^;]+);', re.sub(r'/\*.*?\*/', '', m.group(1), flags=re.S))) if m else {}
+    if not root: problems.append('could not read the :root colour tokens')
+    for t in themes:
+        tid, v = t.get('id'), t.get('vars') or {}
+        miss = [k for k in THEME_REQUIRED if not v.get(k)]
+        if miss: problems.append(f'{tid}: missing {", ".join(miss)} (every theme supplies its own ground, lines and text)')
+        stray = [k for k in v if k not in tvars]
+        if stray: problems.append(f'{tid}: sets {", ".join(stray)}, not in THEME_VARS, so applyTheme would never set or clear it')
+        if not t.get('name'): problems.append(f'{tid}: no name for the picker')
+        for k in ('accent', 'accent2'):
+            if not HEX.match(str(t.get(k, ''))): problems.append(f'{tid}: {k} must be a #rrggbb colour')
+        for k, val in v.items():
+            if k not in ('--border', '--nav-bg') and not k.endswith('-rgb') and not HEX.match(val): problems.append(f'{tid}: {k} must be a #rrggbb colour, got {val}')
+        if problems: continue
+        if t.get('rgb') != rgbs(t['accent']) or t.get('rgb2') != rgbs(t['accent2']):
+            problems.append(f'{tid}: rgb / rgb2 must be the accent colours as r,g,b (tints are drawn from them)')
+        for c in ('red', 'orange', 'green'):
+            a, b = v.get('--' + c), v.get('--' + c + '-rgb')
+            if (a or b) and (not a or not b or rgbs(a) != b):
+                problems.append(f'{tid}: --{c} and --{c}-rgb must be set together and be the same colour')
+        if v['--nav-bg'].replace(' ', '') != f'rgba({rgbs(v["--bg"])},0.97)': problems.append(f'{tid}: --nav-bg must be its --bg at 0.97')
+        if v['--border'].replace(' ', '') != f'rgba({rgbs(v["--text"])},0.12)': problems.append(f'{tid}: --border must be its --text at 0.12')
+        pal = dict((k, val) for k, val in root.items() if HEX.match(val))     # what the theme leaves out falls back to :root
+        pal.update(dict((k, val) for k, val in v.items() if HEX.match(val)))
+        pal['--accent'], pal['--accent2'] = t['accent'], t['accent2']
+        full[tid] = pal
+
+    # ── the first paint is the default theme ──
+    if themes and not problems:
+        d = themes[0]
+        exp = dict(d['vars']); exp.update({'--accent': d['accent'], '--accent2': d['accent2'], '--accent-rgb': d['rgb'], '--accent2-rgb': d['rgb2']})
+        off = [k for k, val in exp.items() if root.get(k, '').replace(' ', '') != val.replace(' ', '')]
+        if off: problems.append(f':root must hold the default theme ({d["id"]}) so the first paint matches it; differs: {", ".join(sorted(off))}')
+        if not re.search(r'<html\b[^>]*\bdata-theme="' + re.escape(d['id']) + '"', html):
+            problems.append(f'<html> must carry data-theme="{d["id"]}" in the markup (the shared look is keyed on the attribute)')
+        if f"let activeTheme = localStorage.getItem('appTheme') || '{d['id']}';" not in js:
+            problems.append('activeTheme must default to the first theme')
+
+    # ── nothing is tied to one theme ──
+    if '[data-theme=' in html: problems.append('CSS or script selects one theme by id ([data-theme="…"]): a theme may only change colours')
+    for cls in ('nq-only', 'std-only'):
+        if cls in html: problems.append(f'"{cls}" is back: no markup may be shown or hidden per theme')
+    for fn in ('_emojiLineMode', '_progLayoutSync'):
+        if fn + '(' in js: problems.append(f'{fn}() is back: icons and layouts must not switch with the theme')
+    if not re.search(r"\napplyTheme\(activeTheme\);\s*\n_emojiLineStart\(\);", js): problems.append('line icons must start once at load, for every theme (_emojiLineStart after applyTheme)')
+    look = [l for l in html.split('\n') if l.startswith('html[data-theme] ')]
+    for need in ("html[data-theme] .btn-p {", "html[data-theme] body { font-family: 'Inter', 'Noto Emoji',"):
+        if not any(l.startswith(need) for l in look): problems.append('shared look rule missing: ' + need)
+    hard = [l[:80] for l in look if re.search(r'#[0-9a-fA-F]{3,8}\b', l.split('{', 1)[-1])]
+    if hard: problems.append('the shared look must use colour tokens only; hard-coded colour in: ' + ' | '.join(hard[:3]))
+    head = html.split('</head>')[0]
+    if not re.search(r"<script>\(function\(\)\{try\{var d=document\.documentElement,t=localStorage\.getItem\('appTheme'\)[^<]*d\.setAttribute\('data-theme',t\)[^<]*d\.style\.setProperty\(k,[^<]*</script>", head):
+        problems.append('the early <head> script must restore the saved theme and its colours before the first paint')
+
+    # ── one tonal ladder, readable everywhere ──
+    if full and not problems:
+        ref = full.get(THEME_REFERENCE)
+        if not ref: problems.append(f'reference theme "{THEME_REFERENCE}" is gone: pick the new reference for the tonal ladder')
+        LADDER = [('--text', '--bg'), ('--text-mid', '--bg'), ('--text2', '--bg'), ('--text2', '--surface2'), ('--surface', '--bg'),
+                  ('--surface2', '--bg'), ('--surface3', '--bg'), ('--line', '--bg'), ('--line2', '--bg'), ('--line3', '--bg'), ('--rail', '--bg')]
+        AA = [('--text2', '--surface2'), ('--text-mid', '--surface3'), ('--accent', '--surface2'), ('--accent2', '--surface2'), ('--accent-hi', '--surface2'),
+              ('--red', '--surface2'), ('--orange', '--surface2'), ('--green', '--surface2'), ('--purple', '--surface2')]
+        for tid, pal in full.items():
+            order = [['--bg', '--surface', '--surface2', '--surface3'], ['--line', '--line2', '--line3'], ['--text2', '--text-mid', '--text']]
+            for row in order:
+                ls = [_lum(pal[k]) for k in row]
+                if ls != sorted(ls) or len(set(ls)) != len(ls): problems.append(f'{tid}: {" < ".join(row)} must step from dark to light')
+            for a, b in AA:
+                c = _contrast(pal[a], pal[b])
+                if c < 4.5: problems.append(f'{tid}: {a} on {b} is {c:.2f}:1, below 4.5:1')
+            c = _contrast('#000000', pal['--accent'])
+            if c < 4.5: problems.append(f'{tid}: dark text on a solid accent button is {c:.2f}:1, below 4.5:1')
+            if ref and tid != THEME_REFERENCE:
+                for a, b in LADDER:
+                    c, r = _contrast(pal[a], pal[b]), _contrast(ref[a], ref[b])
+                    if abs(c - r) / r > 0.10: problems.append(f'{tid}: {a} on {b} is {c:.2f}:1 but {r:.2f}:1 in {THEME_REFERENCE}; grounds, lines and text share one tonal ladder')
+    if not problems: print(f'  ✓ {len(themes)} themes, each a whole palette on one tonal ladder (AA contrast); nothing tied to one theme; every switch leaves exactly the new palette; first paint = default theme; picker marks the active one')
+    for p in problems: print('  ✗ ' + p)
+    return not problems
+
 def main():
     html = read_index()
     js = inline_script(html)
     print('Max Gainz checks:')
-    print('[1/41] parse')
+    print('[1/42] parse')
     p = gate_parse(js)
-    print('[2/41] invariants')
+    print('[2/42] invariants')
     inv = gate_invariants(js)
-    print('[3/41] video map')
+    print('[3/42] video map')
     vm = gate_videomap(js)
-    print('[4/41] inline handler wiring')
+    print('[4/42] inline handler wiring')
     wi = gate_wiring(html, js)
-    print('[5/41] auth log hygiene')
+    print('[5/42] auth log hygiene')
     au = gate_authlogs(js)
-    print('[6/41] sign-out scrub')
+    print('[6/42] sign-out scrub')
     sc = gate_logout_scrub(js)
-    print('[7/41] safe rendering of user text')
+    print('[7/42] safe rendering of user text')
     sr = gate_safe_render(html, js)
-    print('[8/41] sync honesty')
+    print('[8/42] sync honesty')
     sy = gate_sync(js)
-    print('[9/41] media fallback + reminder copy')
+    print('[9/42] media fallback + reminder copy')
     mf = gate_media_fallback(js, html)
-    print('[10/41] Phase 1 session logic (last time, repeat, feedback)')
+    print('[10/42] Phase 1 session logic (last time, repeat, feedback)')
     ps = gate_phase1_session(js)
-    print('[11/41] core-journey accessibility (session + dialogs)')
+    print('[11/42] core-journey accessibility (session + dialogs)')
     ca = gate_core_a11y(html, js)
-    print('[12/41] Start today (first-use flow) + shortened Path wizard')
+    print('[12/42] Start today (first-use flow) + shortened Path wizard')
     st = gate_start_today(html, js)
-    print('[13/41] simplified navigation (default, reversible, one-time notice)')
+    print('[13/42] simplified navigation (default, reversible, one-time notice)')
     nv = gate_nav_v2(html, js)
-    print('[14/41] Progress weekly briefing')
+    print('[14/42] Progress weekly briefing')
     br = gate_briefing(html, js)
-    print('[15/41] Phase 2 AI foundation (consent, gated calls, validation, limits)')
+    print('[15/42] Phase 2 AI foundation (consent, gated calls, validation, limits)')
     ai = gate_ai_foundation(html, js)
-    print('[16/41] Phase 2 Today coach card (engine-built, undoable)')
+    print('[16/42] Phase 2 Today coach card (engine-built, undoable)')
     cc = gate_coach_card(html, js)
-    print('[17/41] Phase 2 typed sets (preview before save)')
+    print('[17/42] Phase 2 typed sets (preview before save)')
     nl = gate_nl_log(html, js)
-    print('[18/41] Phase 2 weekly AI recap + measurement')
+    print('[18/42] Phase 2 weekly AI recap + measurement')
     rc = gate_recap(html, js)
-    print('[19/41] Phase 3 offline media (download, cache versioning, fallback order)')
+    print('[19/42] Phase 3 offline media (download, cache versioning, fallback order)')
     om = gate_offline_media(html, js)
-    print('[20/41] Phase 3 programme discovery (metadata, finder, why, switch preview)')
+    print('[20/42] Phase 3 programme discovery (metadata, finder, why, switch preview)')
     dc = gate_discovery(html, js)
-    print('[21/41] Phase 3 private sharing (whitelist, viewer isolation, links, revocation)')
+    print('[21/42] Phase 3 private sharing (whitelist, viewer isolation, links, revocation)')
     sh = gate_sharing(html, js)
-    print('[22/41] Phase 3 leftovers (self-hosted Lottie, anonymous feedback, data download before deletion)')
+    print('[22/42] Phase 3 leftovers (self-hosted Lottie, anonymous feedback, data download before deletion)')
     lf = gate_leftovers(html, js)
-    print('[23/41] Phase 4 training-day reminders (opt-in, payload privacy, capability)')
+    print('[23/42] Phase 4 training-day reminders (opt-in, payload privacy, capability)')
     rm = gate_reminders(html, js)
-    print('[24/41] Phase 4 reminders server (scheduler, payload privacy, cleanup, SQL)')
+    print('[24/42] Phase 4 reminders server (scheduler, payload privacy, cleanup, SQL)')
     rs = gate_reminders_server(html, js)
-    print('[25/41] Profile & settings information model (flagged)')
+    print('[25/42] Profile & settings information model (flagged)')
     pv = gate_profile_v2(html, js)
-    print('[26/41] rollout registry + configuration in Data health')
+    print('[26/42] rollout registry + configuration in Data health')
     ro = gate_rollout(html, js)
-    print('[27/41] Today headline metric (context-sensitive, pinnable)')
+    print('[27/42] Today headline metric (context-sensitive, pinnable)')
     tm = gate_today_metric(html, js)
-    print('[28/41] authentication forms (Enter, password managers, errors, local data kept)')
+    print('[28/42] authentication forms (Enter, password managers, errors, local data kept)')
     af = gate_auth_forms(html, js)
-    print('[29/41] product-wide accessibility (click targets, state, dialog names)')
+    print('[29/42] product-wide accessibility (click targets, state, dialog names)')
     ax = gate_a11y_product(html, js)
-    print('[30/41] offline coverage explained (what works in the gym, what removal deletes)')
+    print('[30/42] offline coverage explained (what works in the gym, what removal deletes)')
     oc = gate_offline_coverage(html, js)
-    print('[31/41] feedback operational controls (bounded payloads, safe retries, rate limits, receipt)')
+    print('[31/42] feedback operational controls (bounded payloads, safe retries, rate limits, receipt)')
     fo = gate_feedback_ops(html, js)
-    print('[32/41] controlled AI beta (cohort, explanations, outcomes, failure review)')
+    print('[32/42] controlled AI beta (cohort, explanations, outcomes, failure review)')
     ab = gate_ai_beta(html, js)
-    print('[33/41] extracted modules (app/rollout.js: verbatim bundle, works standalone, one source of truth)')
+    print('[33/42] extracted modules (app/rollout.js: verbatim bundle, works standalone, one source of truth)')
     md = gate_modules(html, js)
-    print('[34/41] sync module (app/sync.js: verbatim bundle, no duplicate declarations, works standalone)')
+    print('[34/42] sync module (app/sync.js: verbatim bundle, no duplicate declarations, works standalone)')
     sm = gate_sync_module(html, js)
-    print('[35/41] session module (app/session.js: state, pure session logic and transitions, works standalone)')
+    print('[35/42] session module (app/session.js: state, pure session logic and transitions, works standalone)')
     ss = gate_session_module(html, js)
-    print('[36/41] AI modules (app/ai-validators.js one source for app + server; app/ai.js client works standalone)')
+    print('[36/42] AI modules (app/ai-validators.js one source for app + server; app/ai.js client works standalone)')
     am = gate_ai_module(html, js)
-    print('[37/41] rules module (app/rules.js: data contracts + pure training rules, works standalone)')
+    print('[37/42] rules module (app/rules.js: data contracts + pure training rules, works standalone)')
     ru = gate_rules_module(html, js)
-    print('[38/41] module files (sw.js precaches + serves app modules; lazy candidates data-only; page still inlined)')
+    print('[38/42] module files (sw.js precaches + serves app modules; lazy candidates data-only; page still inlined)')
     mf2 = gate_module_files(html, js)
-    print('[39/41] build-credit saver (Netlify ignore: skip non-site changes and non-release previews)')
+    print('[39/42] build-credit saver (Netlify ignore: skip non-site changes and non-release previews)')
     bi = gate_build_ignore()
-    print('[40/41] calendar icons show the real date (no fixed "July 17" emoji)')
+    print('[40/42] calendar icons show the real date (no fixed "July 17" emoji)')
     ci = gate_calendar_icons(html, js)
-    print('[41/41] add-on catch-up (missed add-on offered on rest days; one weekly count)')
+    print('[41/42] add-on catch-up (missed add-on offered on rest days; one weekly count)')
     ac = gate_addon_catchup(html, js)
+    print('[42/42] themes share one look (palettes only, one tonal ladder, clean switching)')
+    th = gate_themes(html, js)
     print()
-    if p and inv and vm and wi and au and sc and sr and sy and mf and ps and ca and st and nv and br and ai and cc and nl and rc and om and dc and sh and lf and rm and rs and pv and ro and tm and af and ax and oc and fo and ab and md and sm and ss and am and ru and mf2 and bi and ci and ac:
+    if p and inv and vm and wi and au and sc and sr and sy and mf and ps and ca and st and nv and br and ai and cc and nl and rc and om and dc and sh and lf and rm and rs and pv and ro and tm and af and ax and oc and fo and ab and md and sm and ss and am and ru and mf2 and bi and ci and ac and th:
         print('✅ ALL CHECKS PASSED'); return 0
     print('❌ CHECKS FAILED'); return 1
 
