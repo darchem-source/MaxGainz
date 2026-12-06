@@ -8025,92 +8025,171 @@ def gate_calendar_icons(html, js):
     for p in problems: print('  ✗ ' + p)
     return not problems
 
+# ── Gate 41: add-on catch-up ──────────────────────────────────────────────
+# A missed add-on from earlier in the week is offered on Today and Plan. The
+# date maths is pure; the offer rules and the weekly count are checked in source.
+ADDON_CATCHUP_RUN = r"""
+var problems = [];
+function eq(got, want, msg){ if(JSON.stringify(got) !== JSON.stringify(want)) problems.push(msg + ': got ' + JSON.stringify(got)); }
+var at = function(y, m, d, h){ return new Date(y, m - 1, d, h == null ? 12 : h).getTime(); };
+var HIIT_TUE = [{ type:'HIIT', preferredDays:['Tuesday'] }];
+var slim = function(a){ return a.map(function(g){ return g.dayName + ':' + g.state; }); };
+// Week of Mon 30 Nov 2026. Sunday 6 Dec, nothing logged → Tuesday missed.
+eq(slim(_addOnWeekGaps(HIIT_TUE, {}, at(2026,12,6), 0)), ['Tuesday:missed'], 'missed Tuesday on Sunday');
+// Monday and Tuesday itself: the slot has not passed yet.
+eq(slim(_addOnWeekGaps(HIIT_TUE, {}, at(2026,11,30), 0)), [], 'Monday: nothing owed');
+eq(slim(_addOnWeekGaps(HIIT_TUE, {}, at(2026,12,1,7), 0)), [], 'Tuesday morning: slot still live');
+// Done on the day → no gap. Done on another day → moved, not missed.
+eq(slim(_addOnWeekGaps(HIIT_TUE, { HIIT:[at(2026,12,1,18)] }, at(2026,12,6), 0)), [], 'done on Tuesday');
+eq(slim(_addOnWeekGaps(HIIT_TUE, { HIIT:[at(2026,12,5,9)] }, at(2026,12,6), 0)), ['Tuesday:moved'], 'caught up on Saturday');
+// Last week's session does not cover this week; nothing carries over.
+eq(slim(_addOnWeekGaps(HIIT_TUE, { HIIT:[at(2026,11,24)] }, at(2026,12,6), 0)), ['Tuesday:missed'], 'last week does not count');
+eq(slim(_addOnWeekGaps(HIIT_TUE, {}, at(2026,12,7), 0)), [], 'new week starts clean');
+// A Path that started after the slot owes nothing for it.
+eq(slim(_addOnWeekGaps(HIIT_TUE, {}, at(2026,12,6), at(2026,12,2,0))), [], 'path started Wednesday');
+eq(slim(_addOnWeekGaps(HIIT_TUE, {}, at(2026,12,6), at(2026,12,1,0))), ['Tuesday:missed'], 'path started Tuesday');
+// Two slots, one extra session on a non-slot day covers the earliest only.
+var TWO = [{ type:'HIIT', preferredDays:['Thursday','Tuesday'] }];
+eq(slim(_addOnWeekGaps(TWO, { HIIT:[at(2026,12,5)] }, at(2026,12,6), 0)), ['Tuesday:moved','Thursday:missed'], 'one spare covers the earliest');
+eq(slim(_addOnWeekGaps(TWO, { HIIT:[at(2026,12,3)] }, at(2026,12,6), 0)), ['Tuesday:missed'], 'a session on its own day is not a spare');
+// Types are independent; bad input is ignored.
+eq(slim(_addOnWeekGaps([{ type:'HIIT', preferredDays:['Tuesday'] }, { type:'PPL', preferredDays:['Wednesday'] }], { PPL:[at(2026,12,2)] }, at(2026,12,6), 0)), ['Tuesday:missed'], 'per-type');
+eq(slim(_addOnWeekGaps([null, { type:'HIIT' }, { type:'HIIT', preferredDays:['Someday'] }], null, at(2026,12,6), 0)), [], 'bad input');
+eq(_addOnWeekGaps(HIIT_TUE, {}, at(2026,12,6), 0)[0].dayIdx, 1, 'dayIdx is Monday-based');
+eq(_focusCatchUpText({ done:3, planned:4 }, 'Tuesday'), "3 of 4 sessions this week — Tuesday's add-on would make it 4.", 'focus line');
+JSON.stringify(problems);
+"""
+
+def gate_addon_catchup(html, js):
+    problems = []
+    pieces = [extract_decl(js, f) or '' for f in ['_addOnWeekGaps', '_focusCatchUpText']]
+    if not all(pieces): problems.append('could not extract the add-on catch-up functions')
+    else:
+        out, _ = run_jxa('\n'.join(pieces) + '\n' + ADDON_CATCHUP_RUN)
+        try: problems += json.loads(out)
+        except Exception: problems.append('runner errored: ' + out[:300])
+    sg = extract_decl(js, '_getAddOnCatchUpSuggestion') or ''
+    for need, why in [
+        ("g.state === 'missed'", 'only a missed (not moved) add-on is offered'),
+        ('_addOnCatchUpSkipped()', '"Skip this week" hides the offer'),
+        ('if(_getPathCatchUpSuggestion()) return null;', 'a missed core session comes first'),
+        ('t.coreWorkout && !hasCorePathWorkoutBeenCompletedToday(t.coreWorkout)', "not before today's core session is done"),
+        ('t.addOnWorkout && !hasAddOnBeenCompletedToday(t.addOnWorkout)', "not while today's own add-on is open"),
+    ]:
+        if need not in sg: problems.append(f'offer rule missing: {why}')
+    if 'window._currentSessionIsAdhoc = true' not in (extract_decl(js, 'startAddOnWorkout') or '') or "startAddOnWorkout('HIIT', c.name)" not in (extract_decl(js, 'startAddOnCatchUp') or ''):
+        problems.append('a catch-up must be logged as an add-on session (adhoc), so it is matched to the week')
+    sk = extract_decl(js, 'skipAddOnCatchUp') or ''
+    if '_addOnCatchUpWeekKey()' not in sk or 'renderToday()' not in sk or 'renderPathTab()' not in sk: problems.append('skip must be per-week and redraw both tabs')
+    card = extract_decl(js, '_addOnCatchUpCardHtml') or ''
+    for need in ['${esc(c.label)}', '${esc(c.missedDay)}', '<button type="button" onclick="startAddOnCatchUp()"', '<button type="button" onclick="skipAddOnCatchUp()"']:
+        if need not in card: problems.append(f'the card must escape its text and use real buttons ({need})')
+    tw = extract_decl(js, 'renderTodayWithPath') or ''
+    if tw.count('_addOnCatchUpCardHtml(addOnCatchUp') != 3: problems.append('Today must draw the offer on a rest day, an active rest day and after the planned session')
+    pt = extract_decl(js, '_renderPathTabActive') or ''
+    for need in ['onclick="startAddOnCatchUp()"', "label = 'Missed'", "label = 'Moved'", "label = 'Add-on?'", '_hiitScheduledThisWeek.add(_aoCatchUp.name)']:
+        if need not in pt: problems.append(f'Plan tab must show the offer and the missed day ({need})')
+    # one definition of "this week": Mon–Sun, core + add-on sessions
+    ad = extract_decl(js, 'getPathAdherenceThisWeek') or ''
+    if 'currentWeek' in ad or '_pathSessionCounter()' not in ad or '(weekStart.getDay() + 6) % 7' not in ad:
+        problems.append('the weekly count must be Mon–Sun and count core + add-on sessions (not the path-week window)')
+    pc = extract_decl(js, '_pathSessionCounter') or ''
+    if '!s.manualActivity' not in pc or '!s.adhoc || matchers.some' not in pc: problems.append('manual activities and non-add-on extras must not count toward the Path target')
+    if '_pathSessionCounter()' not in pt: problems.append('Plan adherence must use the same counting rule')
+    if problems:
+        for x in problems: print('  ✗ ' + x)
+        return False
+    print('  ✓ missed add-on is offered on Today and Plan (rest day or planned work done, core first, per-week skip, no carry-over); one Mon–Sun weekly count incl. add-ons')
+    return True
+
 def main():
     html = read_index()
     js = inline_script(html)
     print('Max Gainz checks:')
-    print('[1/40] parse')
+    print('[1/41] parse')
     p = gate_parse(js)
-    print('[2/40] invariants')
+    print('[2/41] invariants')
     inv = gate_invariants(js)
-    print('[3/40] video map')
+    print('[3/41] video map')
     vm = gate_videomap(js)
-    print('[4/40] inline handler wiring')
+    print('[4/41] inline handler wiring')
     wi = gate_wiring(html, js)
-    print('[5/40] auth log hygiene')
+    print('[5/41] auth log hygiene')
     au = gate_authlogs(js)
-    print('[6/40] sign-out scrub')
+    print('[6/41] sign-out scrub')
     sc = gate_logout_scrub(js)
-    print('[7/40] safe rendering of user text')
+    print('[7/41] safe rendering of user text')
     sr = gate_safe_render(html, js)
-    print('[8/40] sync honesty')
+    print('[8/41] sync honesty')
     sy = gate_sync(js)
-    print('[9/40] media fallback + reminder copy')
+    print('[9/41] media fallback + reminder copy')
     mf = gate_media_fallback(js, html)
-    print('[10/40] Phase 1 session logic (last time, repeat, feedback)')
+    print('[10/41] Phase 1 session logic (last time, repeat, feedback)')
     ps = gate_phase1_session(js)
-    print('[11/40] core-journey accessibility (session + dialogs)')
+    print('[11/41] core-journey accessibility (session + dialogs)')
     ca = gate_core_a11y(html, js)
-    print('[12/40] Start today (first-use flow) + shortened Path wizard')
+    print('[12/41] Start today (first-use flow) + shortened Path wizard')
     st = gate_start_today(html, js)
-    print('[13/40] simplified navigation (default, reversible, one-time notice)')
+    print('[13/41] simplified navigation (default, reversible, one-time notice)')
     nv = gate_nav_v2(html, js)
-    print('[14/40] Progress weekly briefing')
+    print('[14/41] Progress weekly briefing')
     br = gate_briefing(html, js)
-    print('[15/40] Phase 2 AI foundation (consent, gated calls, validation, limits)')
+    print('[15/41] Phase 2 AI foundation (consent, gated calls, validation, limits)')
     ai = gate_ai_foundation(html, js)
-    print('[16/40] Phase 2 Today coach card (engine-built, undoable)')
+    print('[16/41] Phase 2 Today coach card (engine-built, undoable)')
     cc = gate_coach_card(html, js)
-    print('[17/40] Phase 2 typed sets (preview before save)')
+    print('[17/41] Phase 2 typed sets (preview before save)')
     nl = gate_nl_log(html, js)
-    print('[18/40] Phase 2 weekly AI recap + measurement')
+    print('[18/41] Phase 2 weekly AI recap + measurement')
     rc = gate_recap(html, js)
-    print('[19/40] Phase 3 offline media (download, cache versioning, fallback order)')
+    print('[19/41] Phase 3 offline media (download, cache versioning, fallback order)')
     om = gate_offline_media(html, js)
-    print('[20/40] Phase 3 programme discovery (metadata, finder, why, switch preview)')
+    print('[20/41] Phase 3 programme discovery (metadata, finder, why, switch preview)')
     dc = gate_discovery(html, js)
-    print('[21/40] Phase 3 private sharing (whitelist, viewer isolation, links, revocation)')
+    print('[21/41] Phase 3 private sharing (whitelist, viewer isolation, links, revocation)')
     sh = gate_sharing(html, js)
-    print('[22/40] Phase 3 leftovers (self-hosted Lottie, anonymous feedback, data download before deletion)')
+    print('[22/41] Phase 3 leftovers (self-hosted Lottie, anonymous feedback, data download before deletion)')
     lf = gate_leftovers(html, js)
-    print('[23/40] Phase 4 training-day reminders (opt-in, payload privacy, capability)')
+    print('[23/41] Phase 4 training-day reminders (opt-in, payload privacy, capability)')
     rm = gate_reminders(html, js)
-    print('[24/40] Phase 4 reminders server (scheduler, payload privacy, cleanup, SQL)')
+    print('[24/41] Phase 4 reminders server (scheduler, payload privacy, cleanup, SQL)')
     rs = gate_reminders_server(html, js)
-    print('[25/40] Profile & settings information model (flagged)')
+    print('[25/41] Profile & settings information model (flagged)')
     pv = gate_profile_v2(html, js)
-    print('[26/40] rollout registry + configuration in Data health')
+    print('[26/41] rollout registry + configuration in Data health')
     ro = gate_rollout(html, js)
-    print('[27/40] Today headline metric (context-sensitive, pinnable)')
+    print('[27/41] Today headline metric (context-sensitive, pinnable)')
     tm = gate_today_metric(html, js)
-    print('[28/40] authentication forms (Enter, password managers, errors, local data kept)')
+    print('[28/41] authentication forms (Enter, password managers, errors, local data kept)')
     af = gate_auth_forms(html, js)
-    print('[29/40] product-wide accessibility (click targets, state, dialog names)')
+    print('[29/41] product-wide accessibility (click targets, state, dialog names)')
     ax = gate_a11y_product(html, js)
-    print('[30/40] offline coverage explained (what works in the gym, what removal deletes)')
+    print('[30/41] offline coverage explained (what works in the gym, what removal deletes)')
     oc = gate_offline_coverage(html, js)
-    print('[31/40] feedback operational controls (bounded payloads, safe retries, rate limits, receipt)')
+    print('[31/41] feedback operational controls (bounded payloads, safe retries, rate limits, receipt)')
     fo = gate_feedback_ops(html, js)
-    print('[32/40] controlled AI beta (cohort, explanations, outcomes, failure review)')
+    print('[32/41] controlled AI beta (cohort, explanations, outcomes, failure review)')
     ab = gate_ai_beta(html, js)
-    print('[33/40] extracted modules (app/rollout.js: verbatim bundle, works standalone, one source of truth)')
+    print('[33/41] extracted modules (app/rollout.js: verbatim bundle, works standalone, one source of truth)')
     md = gate_modules(html, js)
-    print('[34/40] sync module (app/sync.js: verbatim bundle, no duplicate declarations, works standalone)')
+    print('[34/41] sync module (app/sync.js: verbatim bundle, no duplicate declarations, works standalone)')
     sm = gate_sync_module(html, js)
-    print('[35/40] session module (app/session.js: state, pure session logic and transitions, works standalone)')
+    print('[35/41] session module (app/session.js: state, pure session logic and transitions, works standalone)')
     ss = gate_session_module(html, js)
-    print('[36/40] AI modules (app/ai-validators.js one source for app + server; app/ai.js client works standalone)')
+    print('[36/41] AI modules (app/ai-validators.js one source for app + server; app/ai.js client works standalone)')
     am = gate_ai_module(html, js)
-    print('[37/40] rules module (app/rules.js: data contracts + pure training rules, works standalone)')
+    print('[37/41] rules module (app/rules.js: data contracts + pure training rules, works standalone)')
     ru = gate_rules_module(html, js)
-    print('[38/40] module files (sw.js precaches + serves app modules; lazy candidates data-only; page still inlined)')
+    print('[38/41] module files (sw.js precaches + serves app modules; lazy candidates data-only; page still inlined)')
     mf2 = gate_module_files(html, js)
-    print('[39/40] build-credit saver (Netlify ignore: skip non-site changes and non-release previews)')
+    print('[39/41] build-credit saver (Netlify ignore: skip non-site changes and non-release previews)')
     bi = gate_build_ignore()
-    print('[40/40] calendar icons show the real date (no fixed "July 17" emoji)')
+    print('[40/41] calendar icons show the real date (no fixed "July 17" emoji)')
     ci = gate_calendar_icons(html, js)
+    print('[41/41] add-on catch-up (missed add-on offered on rest days; one weekly count)')
+    ac = gate_addon_catchup(html, js)
     print()
-    if p and inv and vm and wi and au and sc and sr and sy and mf and ps and ca and st and nv and br and ai and cc and nl and rc and om and dc and sh and lf and rm and rs and pv and ro and tm and af and ax and oc and fo and ab and md and sm and ss and am and ru and mf2 and bi and ci:
+    if p and inv and vm and wi and au and sc and sr and sy and mf and ps and ca and st and nv and br and ai and cc and nl and rc and om and dc and sh and lf and rm and rs and pv and ro and tm and af and ax and oc and fo and ab and md and sm and ss and am and ru and mf2 and bi and ci and ac:
         print('✅ ALL CHECKS PASSED'); return 0
     print('❌ CHECKS FAILED'); return 1
 

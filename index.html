@@ -440,6 +440,9 @@ html[data-theme="nocturne"] .pth-week.nq-only { display:grid !important; grid-te
 .pth-day.rest .pth-l { font-weight:400; color:var(--text2); }
 .pth-day.done { border-color:rgba(var(--green-rgb),0.5); background:rgba(var(--green-rgb),0.08); }
 .pth-day.done .pth-l { color:var(--green); }
+.pth-day.missed { border-style:dashed; border-color:rgba(var(--orange-rgb),0.7); }
+.pth-day.missed .pth-l { color:var(--orange); font-size:10px; white-space:nowrap; overflow-wrap:normal; }
+.pth-day.offer .pth-l { color:var(--accent2); }
 .pth-day.today { border-color:var(--accent); box-shadow:0 0 12px rgba(var(--accent-rgb),0.35); }
 .pth-day.today .pth-d { color:var(--accent); }
 html[data-theme="nocturne"] .pth-empty { padding:22px 22px 0 !important; text-align:left !important; }
@@ -26816,6 +26819,10 @@ function _focusFacts(sessions, opts){
     target: lift ? { weight: Number(L.weight), reps: L.reps + 1 } : null,
     week, sessions4w: s4, sessionsPrev4w: p4, windowWeeks: 4, daysSinceLast: gap };
 }
+// Pure: the weekly-target line when a missed add-on is on offer today.
+function _focusCatchUpText(W, missedDay){
+  return W.done + ' of ' + W.planned + ' sessions this week — ' + missedDay + "'s add-on would make it " + (W.done + 1) + '.';
+}
 // Pure: the app's own line for those facts ({EX} = the lift's name).
 function _focusText(f){
   const W = f.week;
@@ -26906,6 +26913,10 @@ function _renderDailyFocusCardInner(){
     }
     aiWorded = !!(entry && entry.text);
     bodyHtml = _coachAiHtml(aiWorded ? entry.text : _focusText(facts), name);
+    // A missed add-on on offer: say which session would move the count (app wording).
+    let cu = null;
+    try { cu = facts.pick === 'week' ? _getAddOnCatchUpSuggestion() : null; } catch(e){ cu = null; }
+    if(cu){ aiWorded = false; bodyHtml = esc(_focusCatchUpText(facts.week, cu.missedDay)); }
   }
   let html = `
     <div style="margin:12px 16px 0;background:var(--surface2);border:0.5px solid var(--border);border-radius:14px;padding:13px 14px;display:flex;align-items:center;gap:12px;">
@@ -27518,19 +27529,20 @@ function getTodayPathWorkout() {
   };
 }
 
+// This week's progress against the Path's weekly target. "This week" is the
+// calendar week (Mon–Sun) everywhere — the week strip, the catch-up cards and
+// Today's focus all use it — clipped to the Path's start date. Counts core and
+// add-on sessions (the target includes both); not manual activities or extras.
 function getPathAdherenceThisWeek() {
   if (!userPath) return { planned: 0, completed: 0, pct: 0 };
-  const weekStart = new Date(userPath.startDate);
-  weekStart.setDate(weekStart.getDate() + (userPath.currentWeek - 1) * 7);
-  const weekEnd = new Date(weekStart);
-  weekEnd.setDate(weekEnd.getDate() + 7);
-  const weekSessions = completedSessions.filter(s => {
-    const d = new Date(s.date);
-    return d >= weekStart && d < weekEnd && !s.adhoc;
-  });
+  const weekStart = new Date(); weekStart.setHours(0, 0, 0, 0);
+  weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7));
+  const pathStart = new Date(userPath.startDate + 'T00:00:00');
+  const from = isFinite(pathStart.getTime()) && pathStart > weekStart ? pathStart : weekStart;
+  const counts = _pathSessionCounter();
   const planned = userPath.coreSchedule.daysPerWeek +
     userPath.addOns.reduce((sum, a) => sum + a.frequency, 0);
-  const completed = weekSessions.length;
+  const completed = completedSessions.filter(s => new Date(s.date) >= from && counts(s)).length;
   const pct = planned > 0 ? Math.round((completed / planned) * 100) : 0;
   return { planned, completed, pct };
 }
@@ -27563,19 +27575,14 @@ function checkPathWeekProgression() {
 // Core session finder — shared by hasAddOnBeenCompletedToday and getAddOnCompletionTime.
 // Only falls back to the adhoc flag when core programme == add-on programme (same type),
 // so HIIT sessions started from the Programme tab still count for a HIIT add-on.
-function _findTodayAddOnSession(addOnType) {
-  const today = new Date(); today.setHours(0,0,0,0);
-  const tomorrow = new Date(today); tomorrow.setDate(today.getDate() + 1);
+function _addOnSessionMatcher(addOnType) {
   const ulfDays  = ['Upper','Lower','Full Body'];
   const pplDays  = Object.keys(PPL);
   const hiitNames = new Set(HIIT.map(w => w.name));
   if(typeof customHIITs !== 'undefined') customHIITs.forEach(w => hiitNames.add(w.name));
   const coreProg = userPath ? userPath.programme : null;
-
-  return completedSessions.find(s => {
-    if(s.manualActivity) return false;
-    const sd = s.date instanceof Date ? s.date : new Date(s.date);
-    if(sd < today || sd >= tomorrow) return false;
+  return s => {
+    if(!s || s.manualActivity) return false;
     if(addOnType === 'HIIT') {
       if(!hiitNames.has(s.day)) return false;
       // If core path is also HIIT, use adhoc flag to distinguish core vs. add-on
@@ -27593,7 +27600,141 @@ function _findTodayAddOnSession(addOnType) {
       return true;
     }
     return s.day === addOnType;
+  };
+}
+function _findTodayAddOnSession(addOnType) {
+  const today = new Date(); today.setHours(0,0,0,0);
+  const tomorrow = new Date(today); tomorrow.setDate(today.getDate() + 1);
+  const isAddOn = _addOnSessionMatcher(addOnType);
+  return completedSessions.find(s => {
+    const sd = s.date instanceof Date ? s.date : new Date(s.date);
+    if(sd < today || sd >= tomorrow) return false;
+    return isAddOn(s);
   }) || null;
+}
+
+// True when a session counts toward the Path's weekly target: a core session,
+// or an add-on session (add-ons are stored adhoc:true, so they are matched by
+// type). Manual activities and other ad-hoc extras don't count.
+function _pathSessionCounter() {
+  const matchers = ((userPath && userPath.addOns) || []).map(a => _addOnSessionMatcher(a.type));
+  return s => !!s && !s.manualActivity && (!s.adhoc || matchers.some(m => m(s)));
+}
+
+// ── Add-on catch-up ──
+// Pure: the add-on days of this Mon–Sun week that have passed without their
+// session. addOns = [{type, preferredDays}], doneByType = {type:[ms,…]} (add-on
+// sessions logged, any date), pathStartMs = the Path's first day (or 0).
+// A session on one of the add-on's own days covers that day; a session on any
+// other day covers the earliest open day ('moved'). The rest are 'missed'.
+// Today's and future slots are never reported.
+function _addOnWeekGaps(addOns, doneByType, nowMs, pathStartMs){
+  const DOW = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+  const now = new Date(nowMs);
+  const wStart = new Date(now); wStart.setHours(0,0,0,0);
+  wStart.setDate(wStart.getDate() - ((wStart.getDay() + 6) % 7));
+  const todayIdx = (now.getDay() + 6) % 7;
+  const from = Math.max(wStart.getTime(), Number(pathStartMs) || 0);
+  const out = [];
+  (addOns || []).forEach(a => {
+    if(!a || !Array.isArray(a.preferredDays)) return;
+    const own = new Set(a.preferredDays.map(n => DOW.indexOf(n)).filter(i => i >= 0));
+    const dateOf = i => { const d = new Date(wStart); d.setDate(wStart.getDate() + i); return d.getTime(); };
+    const passed = [...own].filter(i => i < todayIdx && dateOf(i) >= from).sort((x, y) => x - y);
+    const hit = new Set(); let spare = 0;
+    ((doneByType && doneByType[a.type]) || []).forEach(ms => {
+      if(!(ms >= from) || ms > nowMs) return;
+      const i = (new Date(ms).getDay() + 6) % 7;
+      if(own.has(i)){ hit.add(i); } else spare++;
+    });
+    passed.forEach(i => {
+      if(hit.has(i)) return;
+      const state = spare > 0 ? 'moved' : 'missed';
+      if(spare > 0) spare--;
+      out.push({ type: a.type, dayIdx: i, dayName: DOW[i], state });
+    });
+  });
+  return out;
+}
+// This week's add-on gaps from the live log (empty when no Path / no add-ons).
+function _addOnWeekGapsNow(){
+  if(typeof isPathActive !== 'function' || !isPathActive() || !userPath || !Array.isArray(userPath.addOns) || !userPath.addOns.length) return [];
+  const doneByType = {};
+  userPath.addOns.forEach(a => {
+    const m = _addOnSessionMatcher(a.type);
+    doneByType[a.type] = completedSessions.filter(m).map(s => new Date(s.date).getTime());
+  });
+  const ps = userPath.startDate ? new Date(userPath.startDate + 'T00:00:00').getTime() : 0;
+  return _addOnWeekGaps(userPath.addOns, doneByType, Date.now(), isFinite(ps) ? ps : 0);
+}
+const ADDON_CATCHUP_SKIP_KEY = 'maxgainz_addOnCatchUpSkip';   // holds the Monday (YYYY-MM-DD) of the skipped week
+function _addOnCatchUpWeekKey(){
+  const d = new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function _addOnCatchUpSkipped(){
+  try { return localStorage.getItem(ADDON_CATCHUP_SKIP_KEY) === _addOnCatchUpWeekKey(); } catch(e){ return false; }
+}
+// The add-on catch-up offer, or null. Offered only when: an add-on day earlier
+// this week was missed, the week's offer hasn't been skipped, no core session
+// is owed (core catch-up comes first), and today has nothing planned left to do
+// (a rest day, or today's own sessions are already logged).
+function _getAddOnCatchUpSuggestion(){
+  const gap = _addOnWeekGapsNow().find(g => g.state === 'missed');
+  if(!gap || _addOnCatchUpSkipped()) return null;
+  if(_getPathCatchUpSuggestion()) return null;
+  const t = getTodayPathWorkout();
+  if(!t) return null;
+  if(t.coreWorkout && !hasCorePathWorkoutBeenCompletedToday(t.coreWorkout)) return null;
+  if(t.addOnWorkout && !hasAddOnBeenCompletedToday(t.addOnWorkout)) return null;
+  // HIIT add-ons name a specific workout — the same muscle-balance pick the
+  // Plan schedule shows. Strength add-ons open the selector instead.
+  let name = null, durationMin = null;
+  if(gap.type === 'HIIT'){
+    try {
+      const cutoff = Date.now() - 14 * 864e5, names = new Set(HIIT.map(h => h.name));
+      if(typeof customHIITs !== 'undefined') customHIITs.forEach(h => names.add(h.name));
+      const recent = new Set(completedSessions.filter(s => !s.manualActivity && names.has(s.day) && new Date(s.date).getTime() >= cutoff).map(s => s.day));
+      const rec = getAddOnRecommendations('HIIT', calcMuscleImbalance(4), recent, 1)[0];
+      if(rec && rec.name){ name = rec.name; const w = HIIT.find(h => h.name === rec.name); durationMin = (w && Number(w.duration)) || null; }
+    } catch(e){ name = null; }
+  }
+  const todayIdx = (new Date().getDay() + 6) % 7;
+  return { type: gap.type, name, durationMin, missedDay: gap.dayName, daysLeftInclToday: 7 - todayIdx,
+           label: name || (gap.type + ' add-on') };
+}
+function startAddOnCatchUp(){
+  const c = _getAddOnCatchUpSuggestion();
+  if(!c) return;
+  if(c.type === 'HIIT' && c.name) startAddOnWorkout('HIIT', c.name);
+  else openAddOnSelector(c.type);
+}
+function skipAddOnCatchUp(){
+  try { localStorage.setItem(ADDON_CATCHUP_SKIP_KEY, _addOnCatchUpWeekKey()); } catch(e){}
+  if(typeof renderToday === 'function') renderToday();
+  if(typeof renderPathTab === 'function') renderPathTab();
+}
+// The offer as a card. inRest = drawn inside the Rest Day card (no outer margin).
+function _addOnCatchUpCardHtml(c, inRest){
+  const left = c.daysLeftInclToday === 1 ? 'last day this week' : c.daysLeftInclToday + ' days left this week';
+  const sub = c.name ? (c.durationMin ? c.durationMin + ' min · ' : '') + 'counts toward this week' : 'Pick a session — it counts toward this week';
+  return `
+    <div style="${inRest ? 'margin:0 0 12px;' : 'margin:12px 16px 0;'}text-align:left;">
+      <div style="background:rgba(var(--accent2-rgb),0.07);border:1px solid rgba(var(--accent2-rgb),0.45);border-radius:14px;padding:14px;">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
+          <span style="font-size:11px;font-weight:800;color:var(--accent2);text-transform:uppercase;letter-spacing:1.5px;">↩ Catch up · add-on</span>
+          <span style="font-size:11px;color:var(--text2);">Missed ${esc(c.missedDay)} · ${left}</span>
+        </div>
+        <div style="font-size:15px;font-weight:800;color:var(--text);">${esc(c.label)}</div>
+        <div style="font-size:11px;color:var(--text2);margin:2px 0 12px;">${esc(sub)}</div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button type="button" onclick="startAddOnCatchUp()"
+            style="flex:1;background:var(--accent2);color:#000;border:none;border-radius:10px;padding:12px;font-size:14px;font-weight:800;cursor:pointer;">▶ Start add-on</button>
+          <button type="button" onclick="skipAddOnCatchUp()"
+            style="background:transparent;border:none;padding:12px 8px;font-size:12px;font-weight:700;color:var(--text2);cursor:pointer;">Skip this week</button>
+        </div>
+      </div>
+    </div>`;
 }
 
 // Returns true if the user completed an add-on session of the given type today.
@@ -27829,6 +27970,11 @@ function renderTodayWithPath() {
       </div>`;
   }
 
+  // ── ADD-ON CATCH-UP ── (a missed add-on from earlier this week; see
+  // _getAddOnCatchUpSuggestion for when it is offered)
+  let addOnCatchUp = null;
+  try { addOnCatchUp = _getAddOnCatchUpSuggestion(); } catch(e){ addOnCatchUp = null; }
+
   // ── REST DAY ──
   if(todayInfo.isRestDay){
     // If the user already logged something today, the day isn't really a
@@ -27836,6 +27982,7 @@ function renderTodayWithPath() {
     // show secondary "log more" buttons. The "✓ LOGGED TODAY" card above
     // already communicates what was done.
     if(_loggedToday.length){
+      if(addOnCatchUp) html += _addOnCatchUpCardHtml(addOnCatchUp, false);
       html += `
         <div style="margin:16px;display:flex;flex-direction:column;gap:10px;">
           <button onclick="openActivityLog()"
@@ -27855,6 +28002,7 @@ function renderTodayWithPath() {
           <div style="font-size:36px;margin-bottom:8px;">😴</div>
           <div style="font-size:18px;font-weight:800;color:var(--text);margin-bottom:4px;">Rest Day</div>
           <div style="font-size:13px;color:var(--text2);margin-bottom:16px;">Recovery is part of the programme. Eat well, sleep well.</div>
+          ${addOnCatchUp ? _addOnCatchUpCardHtml(addOnCatchUp, true) : ''}
           ${typeof _renderActiveRecovery === 'function' ? _renderActiveRecovery() : ''}
           <div style="display:flex;flex-direction:column;gap:10px;">
             <button onclick="openActivityLog()"
@@ -27865,7 +28013,7 @@ function renderTodayWithPath() {
                 <div style="font-size:11px;font-weight:500;color:rgba(var(--accent-rgb),0.7);margin-top:1px;">Run, yoga, tennis, cycling…</div>
               </div>
             </button>
-            ${(userPath && userPath.programme && userPath.programme !== 'HIIT') ? `
+            ${(!addOnCatchUp && userPath && userPath.programme && userPath.programme !== 'HIIT') ? `
             <button data-prog="${esc(userPath.programme)}" onclick="openPathDayPicker(this.dataset.prog)"
               style="background:rgba(var(--accent-rgb),0.07);border:1px solid rgba(var(--accent-rgb),0.3);border-radius:12px;padding:13px 16px;font-size:13px;font-weight:700;color:var(--accent);cursor:pointer;text-align:left;display:flex;align-items:center;gap:10px;">
               <span style="font-size:18px;">💪</span>
@@ -27882,6 +28030,15 @@ function renderTodayWithPath() {
                 <div style="font-size:11px;font-weight:500;color:var(--text2);margin-top:1px;opacity:0.7;">Full ULF / PPL / HIIT workout</div>
               </div>
             </button>
+            ${(addOnCatchUp && userPath && userPath.programme && userPath.programme !== 'HIIT') ? `
+            <button data-prog="${esc(userPath.programme)}" onclick="openPathDayPicker(this.dataset.prog)"
+              style="background:rgba(var(--accent-rgb),0.07);border:1px solid rgba(var(--accent-rgb),0.3);border-radius:12px;padding:13px 16px;font-size:13px;font-weight:700;color:var(--accent);cursor:pointer;text-align:left;display:flex;align-items:center;gap:10px;">
+              <span style="font-size:18px;">💪</span>
+              <div>
+                <div>Train anyway — next up: ${getNextPathDay(userPath.programme) || 'your call'}</div>
+                <div style="font-size:11px;font-weight:500;opacity:0.7;margin-top:1px;">Rest days are a rhythm, not a rule</div>
+              </div>
+            </button>` : ''}
           </div>
         </div>`;
     }
@@ -28107,6 +28264,7 @@ function renderTodayWithPath() {
 
   // ── EXTRA BUTTONS (non-rest days only — rest day has its own buttons above) ──
   if(!todayInfo.isRestDay){
+    if(addOnCatchUp) html += _addOnCatchUpCardHtml(addOnCatchUp, false);
     html += `
       <div style="margin:12px 16px 0;display:flex;flex-direction:column;gap:8px;">
         <button onclick="openActivityLog()"
@@ -29413,11 +29571,14 @@ function _renderPathTabActive() {
   const daysSinceStart = Math.floor((Date.now() - pathStart) / (1000 * 60 * 60 * 24));
   const weeksCompleted = Math.floor(daysSinceStart / 7);
   const plannedSoFar = weeksCompleted * sessPerWeek;
-  const pathSessions = completedSessions.filter(s =>
-    new Date(s.date) >= pathStart && !s.adhoc && !s.manualActivity
-  );
+  const _countsToPath = _pathSessionCounter();
+  const pathSessions = completedSessions.filter(s => new Date(s.date) >= pathStart && _countsToPath(s));
   const adherencePct = plannedSoFar > 0 ? Math.min(100, Math.round((pathSessions.length / plannedSoFar) * 100)) : 100;
   const adherence = getPathAdherenceThisWeek();
+  // Missed add-on from earlier this week (offer + what the week strip shows).
+  let _aoCatchUp = null, _aoGaps = [];
+  try { _aoCatchUp = _getAddOnCatchUpSuggestion(); _aoGaps = _addOnWeekGapsNow(); } catch(e){ _aoCatchUp = null; _aoGaps = []; }
+  const _aoSkipped = _addOnCatchUpSkipped();
 
   // Upcoming schedule — today + next 6 days (7 days total)
   // ── Core workout rotation ──
@@ -29487,6 +29648,9 @@ function _renderPathTabActive() {
     // Exhausted unique recs (more HIIT days than recs) — fall back to top.
     return _hiitRecs[0]?.name || null;
   };
+  // The catch-up offer takes the top pick, so the upcoming add-on days show
+  // different workouts from the one offered today.
+  if(_aoCatchUp && _aoCatchUp.name) _hiitScheduledThisWeek.add(_aoCatchUp.name);
 
   // Detect today's actual completed core session by name. _baseCoreSessionsDone
   // counts ALL non-adhoc core sessions (including today's if done), so the
@@ -29594,6 +29758,16 @@ function _renderPathTabActive() {
       const allDone = (!sd.isCoreDay || sd.completed) && (!sd.addOnForDay || sd.addOnCompleted);
       cls = allDone ? ' done' : '';
     } else if(logged){ label = logged.day || 'Done'; cls = ' done'; }
+    else if(!sd){
+      // A past add-on day with nothing logged: say so instead of "Rest".
+      const gap = _aoGaps.find(g => g.dayIdx === i);
+      if(gap){
+        if(gap.state === 'moved'){ label = 'Moved'; }
+        else if(_aoSkipped){ label = 'Skipped'; }
+        else { label = 'Missed'; cls = ' missed'; }
+      }
+    }
+    if(sd && sd.isToday && sd.isRest && !logged && _aoCatchUp){ label = 'Add-on?'; cls = ' offer'; }
     if(sd && sd.isToday) cls += ' today';
     return `<div class="pth-day${cls}"><div class="pth-d">${'MTWTFSS'[i]}</div><div class="pth-l">${esc(String(label))}</div></div>`;
   }).join('');
@@ -29679,9 +29853,21 @@ function _renderPathTabActive() {
       _occSeen[_sumDay] = _occ + 1;
     }
 
+    // Today's row carries the add-on catch-up offer as its own button, drawn
+    // as a strip joined to the bottom of the row.
+    const _cuRow = (d.isToday && _aoCatchUp) ? `
+      <button type="button" onclick="startAddOnCatchUp()" style="display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:10px 14px;margin:-7px 0 6px;
+        background:rgba(var(--accent2-rgb),0.07);border:1px solid rgba(var(--accent2-rgb),0.45);border-radius:0 0 12px 12px;cursor:pointer;">
+        <div style="width:22px;text-align:center;font-size:14px;color:var(--accent2);flex-shrink:0;" aria-hidden="true">↩</div>
+        <div style="flex:1;min-width:0;">
+          <div style="font-size:12px;font-weight:700;color:var(--accent2);">Catch up: ${esc(_aoCatchUp.label)}</div>
+          <div style="font-size:10px;color:var(--text2);margin-top:1px;font-weight:500;">Add-on missed ${esc(_aoCatchUp.missedDay)} · tap to start</div>
+        </div>
+        <div style="flex-shrink:0;color:var(--accent2);font-size:13px;" aria-hidden="true">▶</div>
+      </button>` : '';
     return `
       <div ${_sumTap ? `data-prog="${esc(_sumProg)}" data-day="${esc(_sumDay)}" onclick="openWorkoutSummary(this.dataset.prog,this.dataset.day,${_occ})"` : ''} style="display:flex;align-items:center;gap:10px;padding:10px 14px;
-        background:${bg};border:1px solid ${border};border-radius:12px;margin-bottom:6px;cursor:${_sumTap ? 'pointer' : 'default'};
+        background:${bg};border:1px solid ${border};border-radius:${_cuRow ? '12px 12px 0 0' : '12px'};margin-bottom:6px;cursor:${_sumTap ? 'pointer' : 'default'};
         ${d.isToday ? 'font-weight:700;' : ''}">
         ${indicator}
         <div style="flex:1;min-width:0;">
@@ -29691,7 +29877,7 @@ function _renderPathTabActive() {
           <div style="margin-top:2px;">${workoutLabel}</div>
         </div>
         ${_sumTap ? `<div style="flex-shrink:0;color:var(--text2);font-size:16px;opacity:0.5;">›</div>` : ''}
-      </div>`;
+      </div>${_cuRow}`;
   }).join('');
 
   return `
@@ -33327,8 +33513,8 @@ function buildDashboardSummary(){
     const wStart = new Date(now); wStart.setDate(now.getDate() - ((now.getDay() + 6) % 7)); wStart.setHours(0, 0, 0, 0);
     const weekGym = gym.filter(s => D(s) >= wStart);
     const weekActs = all.filter(s => s.manualActivity && D(s) >= wStart);
-    // done/target match what the app shows: the Path header's adherence (path-week
-    // window, core sessions only) when a path is active, else Mon–Sun sessions vs 3.
+    // done/target match what the app shows: the Path header's adherence (Mon–Sun,
+    // core + add-on sessions) when a path is active, else Mon–Sun sessions vs 3.
     let done = weekGym.length, target = 3; // 3 = the app's streak / weekly-challenge threshold
     if(isPathActive()){
       try { const a = getPathAdherenceThisWeek(); if(a && a.planned > 0){ done = a.completed; target = a.planned; } } catch(e) {}
