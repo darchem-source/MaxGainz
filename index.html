@@ -17405,8 +17405,10 @@ function scrollToActiveEx(){
 function jumpTo(i){
   if(i === curIdx) return; // already here
   curIdx=i;
-  stopRest();
-  window._restStoppedManually = false; // navigation stop ≠ manual user skip — don't suppress rest on next exercise
+  // A running rest keeps counting: peeking at another exercise mid-rest and
+  // coming back must not cancel it. Logging a set or starting a timed set
+  // on the exercise jumped to still ends the rest (those paths stop it).
+  window._restStoppedManually = false;
   dismissCelebrate();
   updateSessUI();
   scrollToActiveEx();
