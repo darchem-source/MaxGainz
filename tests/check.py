@@ -8465,11 +8465,32 @@ def gate_today_after(html, js):
     for need in ['sessionFeel: (sessionFeel && typeof sessionFeel', 'sessionFeel = blob.sessionFeel;', 'sessionFeel = m.sessionFeel;',
                  'out.sessionFeel[k] = lf[k]', 'sessionFeel:    (sessionFeel && typeof sessionFeel', 'Object.assign(sessionFeel, payload.sessionFeel);']:
         if need not in js: problems.append(f'sessionFeel must sync, merge and back up like dailyNotes ({need})')
+    # the weekly active-minutes target is the user's own: clamped, synced, backed up, editable on the card and in settings
+    ct = extract_decl(js, '_clampActiveTarget'); cr = extract_const_line(js, 'ACTIVE_MIN_RANGE'); cd = extract_const_line(js, 'ACTIVE_MIN_TARGET')
+    if not (ct and cr and cd): problems.append('could not extract _clampActiveTarget / ACTIVE_MIN_RANGE / ACTIVE_MIN_TARGET')
+    else:
+        out, _ = run_jxa(cd + '\n' + cr + '\n' + ct + '\nJSON.stringify([null, undefined, "", "abc", "200", 10, 9999, 157, 150, 180].map(_clampActiveTarget))')
+        if out.strip() != '[150,150,150,150,195,30,600,150,150,180]':
+            problems.append('active-minutes target must default to 150 and clamp to 30–600 in 15s: got ' + out.strip()[:120])
+    am = extract_decl(js, '_todayActiveHtml') or ''
+    if 'const target = _activeMinTarget();' not in am or 'ACTIVE_MIN_TARGET' in am or 'aria-expanded="${_activeTargetOpen}"' not in am:
+        problems.append('the Active minutes card must use the user\'s target and offer a labelled Edit toggle')
+    sp = extract_decl(js, '_activeTargetStepperHtml') or ''
+    if 'aria-label="Lower target by' not in sp or 'aria-label="Raise target by' not in sp or 'type="button"' not in sp:
+        problems.append('the target stepper must be real, labelled −/+ buttons')
+    st = extract_decl(js, 'setActiveMinTarget') or ''
+    if "localStorage.setItem('maxgainz_activeMinTarget'" not in st or 'cloudSaveProfile()' not in st:
+        problems.append('changing the target must save locally and to the profile')
+    for need in ['activeMinTarget: (typeof _clampActiveTarget', 'userPreferences.activeMinTarget = _clampActiveTarget(blob.prefs.activeMinTarget);',
+                 "activeMinTarget: _clampActiveTarget(lsReadRaw('maxgainz_activeMinTarget'))", 'userPreferences.activeMinTarget = _clampActiveTarget(p.activeMinTarget);',
+                 "'train-periodize', 'train-active',", '<div id="activeTargetRow"></div>']:
+        if need not in html: problems.append(f'the active-minutes target must sync, back up and sit in Training settings ({need})')
     for p in problems: print('  ✗ ' + p)
     if not problems:
         print('  ✓ highlights (PRs, best e1RM, vs last time), weekly sets per group vs plan, next core day, next-lift lines and the one note are right on fixed data')
         print('  ✓ HIIT: rounds/holds/reps/load highlights, active minutes by kind, areas, effort strip and hard streak, repeat run, picks, targets, one note — on fixed data')
         print('  ✓ one done card, no repeated "done"; look-ahead on rest/done days; check-ins escaped, toggle buttons, synced/backed up/cleared like notes')
+        print('  ✓ weekly active-minutes target: 150 default, 30–600 in 15s, −/+ on the card and in settings, synced and backed up')
     return not problems
 
 def main():

@@ -562,6 +562,7 @@ async function cloudSaveProfile(opts) {
       runnerLevel:  localStorage.getItem('userRunnerLevel')  || 'intermediate',
       trackRPE:     !!userPreferences.trackRPE,
       periodize:    !!userPreferences.periodize,
+      activeMinTarget: (typeof _clampActiveTarget === 'function') ? _clampActiveTarget(userPreferences.activeMinTarget) : (userPreferences.activeMinTarget || 150),
       rotateExercises: userPreferences.rotateExercises !== false,
       demoSex:      userPreferences.demoSex === 'female' ? 'female' : 'male',
       ai:           _aiPrefsNormalize(userPreferences.ai)
@@ -810,6 +811,10 @@ async function cloudLoadAll() {
             if (blob.prefs.periodize !== undefined) {
               userPreferences.periodize = !!blob.prefs.periodize;
               localStorage.setItem('maxgainz_periodize', userPreferences.periodize ? '1' : '0');
+            }
+            if (blob.prefs.activeMinTarget !== undefined && typeof _clampActiveTarget === 'function') {
+              userPreferences.activeMinTarget = _clampActiveTarget(blob.prefs.activeMinTarget);
+              localStorage.setItem('maxgainz_activeMinTarget', String(userPreferences.activeMinTarget));
             }
             if (blob.prefs.rotateExercises !== undefined) {
               userPreferences.rotateExercises = !(blob.prefs.rotateExercises === false || blob.prefs.rotateExercises === 0 || blob.prefs.rotateExercises === '0' || blob.prefs.rotateExercises === 'false');

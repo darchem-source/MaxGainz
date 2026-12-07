@@ -365,6 +365,12 @@ button.chip { font-family:inherit; }
 .td-rot div.n { box-shadow: inset 0 0 0 1.5px var(--accent); color: var(--accent-hi); background: rgba(var(--accent-rgb),0.12); }
 .td-stack { display: flex; height: 12px; border-radius: 7px; overflow: hidden; background: var(--line2); margin-top: 12px; }
 .td-stack i { display: block; height: 100%; }
+.td-tgt-edit { margin-left: 8px; background: none; border: 0; padding: 4px 2px; font: inherit; font-size: 12px; font-weight: 700; color: var(--accent); cursor: pointer; }
+.td-tgt-wrap { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; padding: 8px 10px; border-radius: 10px; background: var(--surface2); }
+.td-tgt { display: inline-flex; align-items: center; gap: 4px; }
+.td-tgt-b { width: 34px; height: 34px; border-radius: 9px; border: 0.5px solid var(--line2); background: var(--surface3); color: var(--text); font-size: 18px; font-weight: 700; line-height: 1; cursor: pointer; }
+.td-tgt-b:disabled { opacity: .35; cursor: default; }
+.td-tgt-v { min-width: 64px; text-align: center; font-size: 14px; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; }
 .td-lg { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 9px; font-size: 11.5px; color: var(--text-mid); }
 .td-lg span::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 3px; margin-right: 5px; background: var(--c); }
 .td-areas { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
@@ -1884,6 +1890,9 @@ details.pf-sec:not([open]){gap:0;}
           <!-- Effort (RPE) tracking -->
           <button data-pb="train-rpe" id="trackRpeBtn" onclick="toggleTrackRPE()" style="width:100%;background:var(--surface2);border:0.5px solid var(--border);border-radius:10px;padding:11px;font-size:13px;font-weight:700;color:var(--text);cursor:pointer;margin-bottom:2px;">📊 Track effort (RPE): Off</button>
           <div data-pb="train-rpe" style="font-size:10px;color:var(--text2);text-align:center;margin-bottom:10px;line-height:1.4;">Adds an optional effort chip when logging a set — the coach uses it to fine-tune weight suggestions.</div>
+          <!-- Weekly active-minutes target (HIIT paths' Today card) -->
+          <div data-pb="train-active" style="display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--surface2);border:0.5px solid var(--border);border-radius:10px;padding:8px 11px;margin-bottom:2px;"><span style="font-size:13px;font-weight:700;color:var(--text);">⏱ Weekly active minutes</span><div id="activeTargetRow"></div></div>
+          <div data-pb="train-active" style="font-size:10px;color:var(--text2);text-align:center;margin-bottom:10px;line-height:1.4;">The weekly goal on Today's Active minutes card. 150 is the common guideline; set it anywhere from 30 to 600.</div>
           <!-- Periodization -->
           <button data-pb="train-periodize" id="periodizeBtn" onclick="togglePeriodize()" style="width:100%;background:var(--surface2);border:0.5px solid var(--border);border-radius:10px;padding:11px;font-size:13px;font-weight:700;color:var(--text);cursor:pointer;margin-bottom:2px;">🗓 Periodize training: Off</button>
           <div data-pb="train-periodize" style="font-size:10px;color:var(--text2);text-align:center;margin-bottom:10px;line-height:1.4;">A rolling 4-week rhythm (build → push → recover) that eases off borderline jumps on recovery weeks.</div>
@@ -3694,6 +3703,7 @@ async function cloudSaveProfile(opts) {
       runnerLevel:  localStorage.getItem('userRunnerLevel')  || 'intermediate',
       trackRPE:     !!userPreferences.trackRPE,
       periodize:    !!userPreferences.periodize,
+      activeMinTarget: (typeof _clampActiveTarget === 'function') ? _clampActiveTarget(userPreferences.activeMinTarget) : (userPreferences.activeMinTarget || 150),
       rotateExercises: userPreferences.rotateExercises !== false,
       demoSex:      userPreferences.demoSex === 'female' ? 'female' : 'male',
       ai:           _aiPrefsNormalize(userPreferences.ai)
@@ -3942,6 +3952,10 @@ async function cloudLoadAll() {
             if (blob.prefs.periodize !== undefined) {
               userPreferences.periodize = !!blob.prefs.periodize;
               localStorage.setItem('maxgainz_periodize', userPreferences.periodize ? '1' : '0');
+            }
+            if (blob.prefs.activeMinTarget !== undefined && typeof _clampActiveTarget === 'function') {
+              userPreferences.activeMinTarget = _clampActiveTarget(blob.prefs.activeMinTarget);
+              localStorage.setItem('maxgainz_activeMinTarget', String(userPreferences.activeMinTarget));
             }
             if (blob.prefs.rotateExercises !== undefined) {
               userPreferences.rotateExercises = !(blob.prefs.rotateExercises === false || blob.prefs.rotateExercises === 0 || blob.prefs.rotateExercises === '0' || blob.prefs.rotateExercises === 'false');
@@ -9560,6 +9574,7 @@ function _buildExportPayload(){
       runnerLevel:  lsReadRaw('userRunnerLevel')  || 'intermediate',
       demoSex:      lsReadRaw('userDemoSex') === 'female' ? 'female' : 'male',
       rotateExercises: lsReadRaw('maxgainz_rotateExercises') !== '0',
+      activeMinTarget: _clampActiveTarget(lsReadRaw('maxgainz_activeMinTarget')),
     },
     // Optional UI state
     progSections:  lsRead('maxgainz_progSections', {}),
@@ -9722,6 +9737,7 @@ function applyImportPayload(payload){
   if(p.weightUnit)   { localStorage.setItem('userWeightUnit',   p.weightUnit);   userPreferences.weightUnit   = p.weightUnit; }
   if(p.demoSex === 'male' || p.demoSex === 'female'){ localStorage.setItem('userDemoSex', p.demoSex); userPreferences.demoSex = p.demoSex; }
   if(p.rotateExercises !== undefined){ userPreferences.rotateExercises = !(p.rotateExercises === false || p.rotateExercises === 0 || p.rotateExercises === '0' || p.rotateExercises === 'false'); localStorage.setItem('maxgainz_rotateExercises', userPreferences.rotateExercises ? '1' : '0'); }
+  if(p.activeMinTarget !== undefined){ userPreferences.activeMinTarget = _clampActiveTarget(p.activeMinTarget); localStorage.setItem('maxgainz_activeMinTarget', String(userPreferences.activeMinTarget)); }
   if(p.audioEnabled !== undefined){
     userPreferences.audioEnabled = !!p.audioEnabled;
     localStorage.setItem('userAudioEnabled', userPreferences.audioEnabled ? '1' : '0');
@@ -28557,7 +28573,41 @@ function _todayLookAheadHtml(prog, todayOpen){
 // the next workout's format and targets (or, freestyle, a few suggestions);
 // the Summer Series rotation; and a 7-day effort strip. Pure parts take
 // everything as arguments (gate 43); the glue below them reads app state.
-const ACTIVE_MIN_TARGET = 150;   // a week's active minutes: the common general guideline
+const ACTIVE_MIN_TARGET = 150;   // default week's active minutes: the common general guideline
+const ACTIVE_MIN_RANGE = [30, 600, 15];   // min, max, step for the user's own target
+// Any stored value → a whole number of minutes on the step, inside the range; junk → the default.
+function _clampActiveTarget(v){
+  const [lo, hi, step] = ACTIVE_MIN_RANGE;
+  const n = Number(v);
+  if(v === null || v === undefined || v === '' || !isFinite(n)) return ACTIVE_MIN_TARGET;
+  return Math.min(hi, Math.max(lo, Math.round(n / step) * step));
+}
+function _activeMinTarget(){
+  return _clampActiveTarget(typeof userPreferences === 'object' && userPreferences ? userPreferences.activeMinTarget : null);
+}
+let _activeTargetOpen = false;
+function toggleActiveTargetEdit(){ _activeTargetOpen = !_activeTargetOpen; if(typeof renderToday === 'function') renderToday(); }
+function setActiveMinTarget(delta){
+  const next = _clampActiveTarget(_activeMinTarget() + delta);
+  if(next === _activeMinTarget()) return;
+  userPreferences.activeMinTarget = next;
+  localStorage.setItem('maxgainz_activeMinTarget', String(next));
+  _refreshActiveTargetRow();
+  if(typeof cloudSaveProfile === 'function') cloudSaveProfile();
+  if(typeof renderToday === 'function' && document.getElementById('todayActiveCard')) renderToday();
+}
+function _activeTargetStepperHtml(where){
+  const t = _activeMinTarget(), [lo, hi, step] = ACTIVE_MIN_RANGE;
+  return `<div class="td-tgt" role="group" aria-label="Weekly active minutes target">
+    <button type="button" class="td-tgt-b" onclick="setActiveMinTarget(-${step})" aria-label="Lower target by ${step} minutes"${t <= lo ? ' disabled' : ''}>−</button>
+    <span class="td-tgt-v" ${where === 'settings' ? 'id="activeTargetVal" ' : ''}aria-live="polite">${t} min</span>
+    <button type="button" class="td-tgt-b" onclick="setActiveMinTarget(${step})" aria-label="Raise target by ${step} minutes"${t >= hi ? ' disabled' : ''}>+</button>
+  </div>`;
+}
+function _refreshActiveTargetRow(){
+  const el = document.getElementById('activeTargetRow');
+  if(el) el.innerHTML = _activeTargetStepperHtml('settings');
+}
 const TODAY_AREAS = [['core','Core'],['obliques','Obliques'],['glutes','Glutes'],['legs','Lower body'],['upper','Upper body']];
 const _AREA_OF_TAG = { core:'core', obliques:'obliques', glutes:'glutes', legs:'legs', calves:'legs', hips:'legs', chest:'upper', back:'upper', shoulders:'upper', triceps:'upper', biceps:'upper', forearms:'upper', grip:'upper' };
 
@@ -28812,10 +28862,11 @@ const _MIN_COLORS = ['var(--accent)', 'var(--accent2)', 'var(--green)', 'var(--o
 function _todayActiveHtml(nextDay, when, areas){
   const ws = _weekStartMs();
   const A = _activeMinutes(completedSessions, ws, ws + 7 * 864e5, _activityKind);
-  const pct = m => Math.min(100, m / Math.max(ACTIVE_MIN_TARGET, A.total) * 100);
+  const target = _activeMinTarget();
+  const pct = m => Math.min(100, m / Math.max(target, A.total) * 100);
   const bar = A.parts.map((p, i) => `<i style="width:${pct(p.min).toFixed(1)}%;background:${_MIN_COLORS[i % _MIN_COLORS.length]}"></i>`).join('');
   const lg = A.parts.map((p, i) => `<span style="--c:${_MIN_COLORS[i % _MIN_COLORS.length]}">${esc(p.kind)} ${esc(p.min)}</span>`).join('');
-  const left = ACTIVE_MIN_TARGET - A.total;
+  const left = target - A.total;
   const chips = TODAY_AREAS.map(([a, label]) => areas.count[a] > 0
     ? `<span class="y">${label}<b>×${areas.count[a]}</b></span>` : `<span>${label}</span>`).join('');
   let hint = '';
@@ -28826,9 +28877,11 @@ function _todayActiveHtml(nextDay, when, areas){
     if(fills.length) hint = `<div class="td-foot">${esc(nextDay.replace(/^Summer Series · /, ''))} ${esc(when)} covers ${esc(fills.join(' & '))}</div>`;
   }
   return _todaySection('Active minutes · this week')
-    + `<div class="td-card">
-      <div class="td-row"><div><span class="td-big">${esc(A.total)}</span><span class="td-sub"> / ${ACTIVE_MIN_TARGET} min</span></div><span class="td-sub">${left > 0 ? esc(left) + ' to go' : 'Target met ✓'}</span></div>
-      <div class="td-stack" role="img" aria-label="${esc(A.total)} of ${ACTIVE_MIN_TARGET} active minutes this week">${bar}</div>
+    + `<div class="td-card" id="todayActiveCard">
+      <div class="td-row"><div><span class="td-big">${esc(A.total)}</span><span class="td-sub"> / ${target} min</span>
+        <button type="button" class="td-tgt-edit" onclick="toggleActiveTargetEdit()" aria-expanded="${_activeTargetOpen}">${_activeTargetOpen ? 'Done' : 'Edit'}</button></div><span class="td-sub">${left > 0 ? esc(left) + ' to go' : 'Target met ✓'}</span></div>
+      ${_activeTargetOpen ? `<div class="td-tgt-wrap"><span class="td-sub">Weekly target</span>${_activeTargetStepperHtml('card')}</div>` : ''}
+      <div class="td-stack" role="img" aria-label="${esc(A.total)} of ${target} active minutes this week">${bar}</div>
       ${lg ? `<div class="td-lg">${lg}</div>` : ''}
       <div class="td-hr"></div>
       <div class="td-lbl">Areas covered</div>
@@ -32898,7 +32951,7 @@ const AVATARS=['🏋️','💪','🏆','⚡','🔥','🎯','🚀','💯','😤',
 const PROFILE_V2_LAYOUT = [
   { id:'pfAccount',  title:'Account',          blocks:['account-icon', 'prefname', 'email', 'account-cloud', 'account-sync'] },
   { id:'pfTraining', title:'Your training',    note:'How Max Gainz plans and progresses your workouts.',
-    blocks:['train-recommend', 'train-path', 'train-finetune', 'train-rpe', 'train-periodize', 'train-variety', { k:'train-runner', caption:'🏃 For Garry\'s treadmill workouts' }, '#aiSettings'] },
+    blocks:['train-recommend', 'train-path', 'train-finetune', 'train-rpe', 'train-periodize', 'train-active', 'train-variety', { k:'train-runner', caption:'🏃 For Garry\'s treadmill workouts' }, '#aiSettings'] },
   { id:'pfBody',     title:'Body',             note:'Your current weight is used for bodyweight exercises and the Muscle Balance chart.',
     blocks:['body-weight', 'body-history', 'body-measure'] },
   { id:'pfAbout',    title:'About you',        collapsed:true, note:'Optional. Saved on this device, and to your account when you\'re signed in. Not used to change your training today.',
@@ -33144,6 +33197,7 @@ function renderProfile(){
   if(typeof renderRemindersCard === 'function'){ renderRemindersCard(); _pushRefreshMetrics(); }
   if(typeof _refreshTrackRPEBtn === 'function') _refreshTrackRPEBtn();
   if(typeof _refreshPeriodizeBtn === 'function') _refreshPeriodizeBtn();
+  if(typeof _refreshActiveTargetRow === 'function') _refreshActiveTargetRow();
   if(typeof _refreshRotateExBtn === 'function') _refreshRotateExBtn();
   if(typeof _renderAiSettings === 'function') _renderAiSettings();
   document.getElementById('profileFirstName').value=userProfile.firstName||'';
@@ -33346,6 +33400,8 @@ let userPreferences = {
   // Opt-in light periodization (default OFF) — a rolling 4-week
   // accumulate→intensify→recover rhythm that softens borderline increases.
   periodize:    localStorage.getItem('maxgainz_periodize') === '1',
+  // Weekly active-minutes target on HIIT paths' Today card (default 150).
+  activeMinTarget: _clampActiveTarget(localStorage.getItem('maxgainz_activeMinTarget')),
   // Phase 2: AI coaching consent (per account, default OFF; see _aiPrefsNormalize).
   ai:           _aiPrefsLoadLocal(),
   // Exercise variety (default ON) — accessory slots rotate through curated
