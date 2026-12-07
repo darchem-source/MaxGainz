@@ -14,18 +14,12 @@
 // One description of every device-level rollout flag: what it is, what a
 // fresh device gets, who it is for, how to switch it off, where it is stored,
 // who owns it and when it goes away. docs/rollout.md mirrors this table.
-// The flag functions (_navV2On, _p3FlagOn, _p4FlagOn, _p5FlagOn, _aiFlagOn)
+// The flag functions (_p3FlagOn, _p4FlagOn, _aiFlagOn)
 // still decide behaviour; gate 26 runs them against this registry so the two
 // can never disagree. mode: 'optIn' = on only when the key is '1';
 // 'optOut' = on unless the key is '0'. requires = another entry that must be on.
-const APP_VERSION = '2026.12.07.6';   // bump on every production push (shown in Data health)
+const APP_VERSION = '2026.12.07.7';   // bump on every production push (shown in Data health)
 const ROLLOUT_REGISTRY = [
-  { id:'nav_v2', key:'maxgainz_nav_v2', mode:'optOut', label:'Simplified navigation',
-    audience:'Everyone since 25 Nov 2026 (existing users get a one-time notice)', killSwitch:"Profile → Simplified navigation: Off, or 'Use classic navigation' on the notice (stores '0')",
-    scope:'device', owner:'Phase 1 · UX', removeWhen:'Default-on for everyone for 4 weeks with no rollback needed → delete the classic nav bar and this key' },
-  { id:'p5_profile', key:'maxgainz_p5_profile', mode:'optOut', label:'Grouped Profile layout',
-    audience:'Everyone', killSwitch:"?p5=0 (stores '0')",
-    scope:'device', owner:'Profile & settings', removeWhen:'4 weeks after rollout (25 Nov 2026) with no opt-outs → delete the old Profile layout and this key' },
   { id:'p4_reminders', key:'maxgainz_p4_reminders', mode:'optOut', label:'Training-day reminders',
     audience:'Everyone (the reminder itself is off until the user turns it on)', killSwitch:"?p4=0 on a device; PUSH_ENABLED unset on the server stops all sends",
     scope:'device + account', owner:'Phase 4', removeWhen:'4 weeks after rollout (25 Nov 2026) → keep the server kill switch, delete this key' },
@@ -66,34 +60,11 @@ function _rolloutSnapshot(reg, getItem){
   return out;
 }
 
-// ═══ Simplified navigation (Phase 1 / Priority 0 slice 2) ════════
-const NAV_V2_KEY = 'maxgainz_nav_v2';
-// One-time notice for people moved from the classic nav: 'pending:<ms>' from
-// the first open after the default changed, 'done' once answered.
-const NAV_NOTICE_KEY = 'maxgainz_nav_notice_v1';
-// Pure: is the simplified nav on for this stored value? Only '0' (a choice) keeps classic.
-function _navV2On(raw){ return raw !== '0'; }
-// Pure: the notice value to store on this open, or null for no change. Only a
-// device that never chose (raw null) and never had a notice starts one.
-function _navMigrationStep(raw, notice, nowMs){
-  return raw === null && notice === null ? 'pending:' + nowMs : null;
-}
-// Pure: show the one-time notice now? Only while it is pending, the simplified
-// nav is showing, and there is a session from BEFORE the switch (a brand-new
-// user has nothing to compare with, so never sees it).
-function _navNoticeDue(notice, sessions, navOn){
-  if(!navOn) return false;
-  const m = /^pending:(\d+)$/.exec(String(notice || ''));
-  if(!m) return false;
-  const at = Number(m[1]);
-  return (Array.isArray(sessions) ? sessions : []).some(x => { const t = x ? new Date(x.date).getTime() : NaN; return isFinite(t) && t < at; });
-}
-function _navMigrate(){
-  try {
-    const next = _navMigrationStep(localStorage.getItem(NAV_V2_KEY), localStorage.getItem(NAV_NOTICE_KEY), Date.now());
-    if(next) localStorage.setItem(NAV_NOTICE_KEY, next);
-  } catch(e){}
-}
+// ═══ One layout for everyone (since 7 Dec 2026) ══════════════════
+// The simplified navigation (Today · Plan · Progress · Profile) and the
+// Profile list are no longer flags: every device gets them, with no notice
+// and no way back. The old keys (maxgainz_nav_v2, maxgainz_nav_notice_v1,
+// maxgainz_p5_profile) are no longer read; stored values are left alone.
 
 // ═══ Phase 3 (offline, discovery, sharing) ═══════════════════════
 const P3_FLAG_KEYS = { offline:'maxgainz_p3_offline', discover:'maxgainz_p3_discover', share:'maxgainz_p3_share' };
@@ -170,41 +141,6 @@ function _p4FlagOn(name){
   try { return !!P4_FLAG_KEYS[name] && localStorage.getItem(P4_FLAG_KEYS[name]) !== '0'; } catch(e){ return !!P4_FLAG_KEYS[name]; }
 }
 
-// ═══ Profile layout ══════════════════════════════════════════════
-const P5_FLAG_KEYS = { profile:'maxgainz_p5_profile' };
-// Groups the Profile screen into Account · Your training · Body · About you ·
-// Preferences · Data & account (audit P2). The flag only MOVES the existing
-// elements (tagged data-pb) into new sections — nothing is duplicated, every id
-// and handler stays the same, and with the flag off the screen is untouched.
-function _p5FlagsFromQuery(search){
-  const m = /[?&]p5=([^&#]*)/.exec(String(search || ''));
-  if(!m) return null;
-  let v = '';
-  try { v = decodeURIComponent(m[1]).toLowerCase(); } catch(e){ return null; }
-  const all = Object.keys(P5_FLAG_KEYS);
-  if(v === '0' || v === 'off'){ const o = {}; all.forEach(k => { o[k] = false; }); return o; }
-  const want = (v === 'all' || v === '1') ? all : v.split(',').map(x => x.trim()).filter(x => all.indexOf(x) !== -1);
-  if(!want.length) return null;
-  const out = {};
-  all.forEach(k => { out[k] = want.indexOf(k) !== -1; });
-  return out;
-}
-function _p5ApplyFlagQuery(){
-  let f = null;
-  try { f = _p5FlagsFromQuery(location.search); } catch(e){ f = null; }
-  if(!f) return;
-  try {
-    // Rolled out: on unless this device opted out (?p5=0 stores '0'; ?p5=1 clears it).
-    Object.keys(P5_FLAG_KEYS).forEach(k => { if(f[k]) localStorage.removeItem(P5_FLAG_KEYS[k]); else localStorage.setItem(P5_FLAG_KEYS[k], '0'); });
-    const rest = location.search.replace(/[?&]p5=[^&#]*/, '').replace(/^&/, '?');
-    history.replaceState(null, '', location.pathname + (rest && rest !== '?' ? rest : '') + location.hash);
-  } catch(e){}
-}
-function _p5FlagOn(name){
-  // Rolled out to everyone; a device can still opt out with ?p5=0.
-  try { return !!P5_FLAG_KEYS[name] && localStorage.getItem(P5_FLAG_KEYS[name]) !== '0'; } catch(e){ return !!P5_FLAG_KEYS[name]; }
-}
-
 // ═══ AI (Phase 2 + Priority 6 beta) ══════════════════════════════
 const AI_FLAG_KEYS = { master:'maxgainz_ai_v1', coach:'maxgainz_ai_coach', nl:'maxgainz_nl_log', recap:'maxgainz_ai_recap' };
 const AI_COHORT_KEY = 'maxgainz_ai_cohort';
@@ -233,7 +169,7 @@ function _aiApplyFlagQuery(){
     history.replaceState(null, '', location.pathname + location.hash);
   } catch(e){}
 }
-// Device-level rollout flag (like maxgainz_nav_v2). Features need master + own flag.
+// Device-level rollout flag (like maxgainz_p4_reminders). Features need master + own flag.
 function _aiFlagOn(name){
   try {
     if(localStorage.getItem(AI_FLAG_KEYS.master) !== '1') return false;

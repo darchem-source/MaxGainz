@@ -217,7 +217,6 @@ html[data-theme] .plan-first .plan-wt { font-weight:500; color:var(--accent-hi);
 html.nav-v2 .nav:not(#navV2) { display:none !important; }
 html.nav-v2 #navV2 { display:flex; }
 html.nav-v2 #nav-profile-btn { display:none !important; }
-html.nav-v2 .v1-only { display:none !important; }
 .nav-v2-list { display:flex; width:100%; }
 .nav-item2 { flex:1; display:flex; flex-direction:column; align-items:center; gap:3px; cursor:pointer; padding:4px; background:none; border:none; color:var(--text2); font-family:inherit; min-height:44px; }
 .nav-item2.active, .nav-item2[aria-selected="true"] { color:var(--accent); }
@@ -1166,12 +1165,6 @@ details.pf-sec:not([open]){gap:0;}
     <!-- TODAY -->
     <div class="screen active" id="s-today">
       <button type="button" id="resumeSessBtn" class="resume-pill" onclick="resumeSession()" hidden>▶ Resume your workout</button>
-      <section id="navNotice" class="ach-card" aria-labelledby="navNoticeTitle" hidden>
-        <h2 id="navNoticeTitle" style="font-size:15px;font-weight:800;margin:0;">🧭 A simpler layout</h2>
-        <p style="font-size:13px;color:var(--text2);line-height:1.45;margin:6px 0 0;">Max Gainz now has four tabs: <b>Today</b>, <b>Plan</b> (your Path and programmes), <b>Progress</b> (stats, ranks and achievements) and <b>Profile</b>. Your workouts, history and settings are unchanged.</p>
-        <button type="button" class="st-secondary" onclick="navNoticeDone()">Got it</button>
-        <button type="button" class="st-secondary" onclick="navNoticeClassic()">Use classic navigation</button>
-      </section>
       <div class="page-header">
         <div class="page-title" id="todayGreeting">Good morning, <span class="ac">Max</span></div>
         <div style="font-size:13px;color:var(--text2);margin-top:2px;" id="todayMeta"></div>
@@ -1934,9 +1927,7 @@ details.pf-sec:not([open]){gap:0;}
           </div>
           <button data-pb="data-health" onclick="openDataHealth()" style="width:100%;background:var(--surface2);border:0.5px solid var(--border);border-radius:10px;padding:11px;font-size:13px;font-weight:700;color:var(--text);cursor:pointer;margin-bottom:10px;">🩺 Data health check</button>
           <!-- Path -->
-          <button data-pb="train-recommend" class="v1-only" onclick="openStartTodayFromProfile()" style="width:100%;background:var(--surface2);border:0.5px solid var(--border);border-radius:10px;padding:11px;font-size:13px;font-weight:700;color:var(--text);cursor:pointer;margin-bottom:10px;">⚡ Recommend a plan for me</button>
           <button data-pb="train-finetune" onclick="openDetailedSetup()" style="width:100%;background:var(--surface2);border:0.5px solid var(--border);border-radius:10px;padding:11px;font-size:13px;font-weight:700;color:var(--text);cursor:pointer;margin-bottom:10px;">🎚 Fine-tune starting weights</button>
-          <button data-pb="train-path" class="v1-only" onclick="openPathWizard()" style="width:100%;background:var(--surface2);border:0.5px solid var(--border);border-radius:10px;padding:11px;font-size:13px;font-weight:700;color:var(--text);cursor:pointer;margin-bottom:10px;">🎯 Change My Path</button>
           <!-- Training-day reminders (Phase 4, ?p4=reminders) -->
           <div id="remindersCard" hidden></div>
           <!-- In-app alerts (only when the app is open) -->
@@ -1952,8 +1943,6 @@ details.pf-sec:not([open]){gap:0;}
           <button data-pb="train-periodize" id="periodizeBtn" onclick="togglePeriodize()" style="width:100%;background:var(--surface2);border:0.5px solid var(--border);border-radius:10px;padding:11px;font-size:13px;font-weight:700;color:var(--text);cursor:pointer;margin-bottom:2px;">🗓 Periodize training: Off</button>
           <div data-pb="train-periodize" style="font-size:10px;color:var(--text2);text-align:center;margin-bottom:10px;line-height:1.4;">A rolling 4-week rhythm (build → push → recover) that eases off borderline jumps on recovery weeks.</div>
           <!-- Exercise rotation -->
-          <button data-pb="pref-nav" id="navV2Btn" onclick="toggleNavV2()" style="width:100%;background:var(--surface2);border:0.5px solid var(--border);border-radius:10px;padding:11px;font-size:13px;font-weight:700;color:var(--text);cursor:pointer;margin-bottom:2px;" aria-pressed="false">🧭 Simplified navigation: Off</button>
-          <div data-pb="pref-nav" style="font-size:10px;color:var(--text2);text-align:center;margin-bottom:10px;line-height:1.4;">Today · Plan · Progress · Profile, with the workout as a full-screen mode. Switch back any time.</div>
           <button data-pb="train-variety" id="rotateExBtn" onclick="toggleRotateExercises()" style="width:100%;background:var(--surface2);border:0.5px solid var(--border);border-radius:10px;padding:11px;font-size:13px;font-weight:700;color:var(--text);cursor:pointer;margin-bottom:2px;">🔄 Exercise variety: On</button>
           <div data-pb="train-variety" style="font-size:10px;color:var(--text2);text-align:center;margin-bottom:10px;line-height:1.4;">Accessory exercises rotate through fresh variations each time you repeat a workout day. Main lifts never change.</div>
           <!-- Phase 2: AI coaching consent (shown only when the maxgainz_ai_v1 rollout flag is on) -->
@@ -2027,8 +2016,8 @@ details.pf-sec:not([open]){gap:0;}
       <div class="nav-label">Gainz</div>
     </div>
   </nav>
-  <!-- Phase 1 simplified navigation (default since 25 Nov 2026; maxgainz_nav_v2='0' restores classic; the
-       original nav above stays in the DOM because many callers use its ids). -->
+  <!-- The navigation for everyone (since 7 Dec 2026). The original nav above stays in
+       the DOM, hidden, because many callers use its ids. -->
   <nav class="nav" id="navV2" aria-label="Main">
    <div class="nav-v2-list" role="tablist" aria-label="Main sections" onkeydown="_navKey(event)">
     <button type="button" role="tab" class="nav-item2 active" id="nav2-today" data-tab="today" aria-selected="true" aria-controls="s-today" tabindex="0" onclick="goTab2(this.dataset.tab)"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z" fill="currentColor"/></svg><span class="nav-label">Today</span></button>
@@ -2959,18 +2948,12 @@ details.pf-sec:not([open]){gap:0;}
 // One description of every device-level rollout flag: what it is, what a
 // fresh device gets, who it is for, how to switch it off, where it is stored,
 // who owns it and when it goes away. docs/rollout.md mirrors this table.
-// The flag functions (_navV2On, _p3FlagOn, _p4FlagOn, _p5FlagOn, _aiFlagOn)
+// The flag functions (_p3FlagOn, _p4FlagOn, _aiFlagOn)
 // still decide behaviour; gate 26 runs them against this registry so the two
 // can never disagree. mode: 'optIn' = on only when the key is '1';
 // 'optOut' = on unless the key is '0'. requires = another entry that must be on.
-const APP_VERSION = '2026.12.07.6';   // bump on every production push (shown in Data health)
+const APP_VERSION = '2026.12.07.7';   // bump on every production push (shown in Data health)
 const ROLLOUT_REGISTRY = [
-  { id:'nav_v2', key:'maxgainz_nav_v2', mode:'optOut', label:'Simplified navigation',
-    audience:'Everyone since 25 Nov 2026 (existing users get a one-time notice)', killSwitch:"Profile → Simplified navigation: Off, or 'Use classic navigation' on the notice (stores '0')",
-    scope:'device', owner:'Phase 1 · UX', removeWhen:'Default-on for everyone for 4 weeks with no rollback needed → delete the classic nav bar and this key' },
-  { id:'p5_profile', key:'maxgainz_p5_profile', mode:'optOut', label:'Grouped Profile layout',
-    audience:'Everyone', killSwitch:"?p5=0 (stores '0')",
-    scope:'device', owner:'Profile & settings', removeWhen:'4 weeks after rollout (25 Nov 2026) with no opt-outs → delete the old Profile layout and this key' },
   { id:'p4_reminders', key:'maxgainz_p4_reminders', mode:'optOut', label:'Training-day reminders',
     audience:'Everyone (the reminder itself is off until the user turns it on)', killSwitch:"?p4=0 on a device; PUSH_ENABLED unset on the server stops all sends",
     scope:'device + account', owner:'Phase 4', removeWhen:'4 weeks after rollout (25 Nov 2026) → keep the server kill switch, delete this key' },
@@ -3011,34 +2994,11 @@ function _rolloutSnapshot(reg, getItem){
   return out;
 }
 
-// ═══ Simplified navigation (Phase 1 / Priority 0 slice 2) ════════
-const NAV_V2_KEY = 'maxgainz_nav_v2';
-// One-time notice for people moved from the classic nav: 'pending:<ms>' from
-// the first open after the default changed, 'done' once answered.
-const NAV_NOTICE_KEY = 'maxgainz_nav_notice_v1';
-// Pure: is the simplified nav on for this stored value? Only '0' (a choice) keeps classic.
-function _navV2On(raw){ return raw !== '0'; }
-// Pure: the notice value to store on this open, or null for no change. Only a
-// device that never chose (raw null) and never had a notice starts one.
-function _navMigrationStep(raw, notice, nowMs){
-  return raw === null && notice === null ? 'pending:' + nowMs : null;
-}
-// Pure: show the one-time notice now? Only while it is pending, the simplified
-// nav is showing, and there is a session from BEFORE the switch (a brand-new
-// user has nothing to compare with, so never sees it).
-function _navNoticeDue(notice, sessions, navOn){
-  if(!navOn) return false;
-  const m = /^pending:(\d+)$/.exec(String(notice || ''));
-  if(!m) return false;
-  const at = Number(m[1]);
-  return (Array.isArray(sessions) ? sessions : []).some(x => { const t = x ? new Date(x.date).getTime() : NaN; return isFinite(t) && t < at; });
-}
-function _navMigrate(){
-  try {
-    const next = _navMigrationStep(localStorage.getItem(NAV_V2_KEY), localStorage.getItem(NAV_NOTICE_KEY), Date.now());
-    if(next) localStorage.setItem(NAV_NOTICE_KEY, next);
-  } catch(e){}
-}
+// ═══ One layout for everyone (since 7 Dec 2026) ══════════════════
+// The simplified navigation (Today · Plan · Progress · Profile) and the
+// Profile list are no longer flags: every device gets them, with no notice
+// and no way back. The old keys (maxgainz_nav_v2, maxgainz_nav_notice_v1,
+// maxgainz_p5_profile) are no longer read; stored values are left alone.
 
 // ═══ Phase 3 (offline, discovery, sharing) ═══════════════════════
 const P3_FLAG_KEYS = { offline:'maxgainz_p3_offline', discover:'maxgainz_p3_discover', share:'maxgainz_p3_share' };
@@ -3115,41 +3075,6 @@ function _p4FlagOn(name){
   try { return !!P4_FLAG_KEYS[name] && localStorage.getItem(P4_FLAG_KEYS[name]) !== '0'; } catch(e){ return !!P4_FLAG_KEYS[name]; }
 }
 
-// ═══ Profile layout ══════════════════════════════════════════════
-const P5_FLAG_KEYS = { profile:'maxgainz_p5_profile' };
-// Groups the Profile screen into Account · Your training · Body · About you ·
-// Preferences · Data & account (audit P2). The flag only MOVES the existing
-// elements (tagged data-pb) into new sections — nothing is duplicated, every id
-// and handler stays the same, and with the flag off the screen is untouched.
-function _p5FlagsFromQuery(search){
-  const m = /[?&]p5=([^&#]*)/.exec(String(search || ''));
-  if(!m) return null;
-  let v = '';
-  try { v = decodeURIComponent(m[1]).toLowerCase(); } catch(e){ return null; }
-  const all = Object.keys(P5_FLAG_KEYS);
-  if(v === '0' || v === 'off'){ const o = {}; all.forEach(k => { o[k] = false; }); return o; }
-  const want = (v === 'all' || v === '1') ? all : v.split(',').map(x => x.trim()).filter(x => all.indexOf(x) !== -1);
-  if(!want.length) return null;
-  const out = {};
-  all.forEach(k => { out[k] = want.indexOf(k) !== -1; });
-  return out;
-}
-function _p5ApplyFlagQuery(){
-  let f = null;
-  try { f = _p5FlagsFromQuery(location.search); } catch(e){ f = null; }
-  if(!f) return;
-  try {
-    // Rolled out: on unless this device opted out (?p5=0 stores '0'; ?p5=1 clears it).
-    Object.keys(P5_FLAG_KEYS).forEach(k => { if(f[k]) localStorage.removeItem(P5_FLAG_KEYS[k]); else localStorage.setItem(P5_FLAG_KEYS[k], '0'); });
-    const rest = location.search.replace(/[?&]p5=[^&#]*/, '').replace(/^&/, '?');
-    history.replaceState(null, '', location.pathname + (rest && rest !== '?' ? rest : '') + location.hash);
-  } catch(e){}
-}
-function _p5FlagOn(name){
-  // Rolled out to everyone; a device can still opt out with ?p5=0.
-  try { return !!P5_FLAG_KEYS[name] && localStorage.getItem(P5_FLAG_KEYS[name]) !== '0'; } catch(e){ return !!P5_FLAG_KEYS[name]; }
-}
-
 // ═══ AI (Phase 2 + Priority 6 beta) ══════════════════════════════
 const AI_FLAG_KEYS = { master:'maxgainz_ai_v1', coach:'maxgainz_ai_coach', nl:'maxgainz_nl_log', recap:'maxgainz_ai_recap' };
 const AI_COHORT_KEY = 'maxgainz_ai_cohort';
@@ -3178,7 +3103,7 @@ function _aiApplyFlagQuery(){
     history.replaceState(null, '', location.pathname + location.hash);
   } catch(e){}
 }
-// Device-level rollout flag (like maxgainz_nav_v2). Features need master + own flag.
+// Device-level rollout flag (like maxgainz_p4_reminders). Features need master + own flag.
 function _aiFlagOn(name){
   try {
     if(localStorage.getItem(AI_FLAG_KEYS.master) !== '1') return false;
@@ -8505,16 +8430,13 @@ function _configRows(ctx){
   const oo = b => b ? 'on' : 'off';
   const rows = [
     ['App build', String(ctx.version || '?') + (ctx.sw ? ' · offline shell active' : ' · no service worker')],
-    ['Navigation', (on('nav_v2') ? 'Simplified (Today · Plan · Progress · Profile)' : 'Classic') + ' — ' + src('nav_v2')],
-    ['Profile layout', (on('p5_profile') ? 'Grouped sections' : 'Classic list') + ' — ' + src('p5_profile')],
     ['Phase 3', 'offline downloads ' + oo(on('p3_offline')) + ' · programme finder ' + oo(on('p3_discover')) + ' · private links ' + oo(on('p3_share'))],
     ['AI rollout', on('ai_v1') ? 'coach ' + oo(on('ai_coach')) + ' · typed sets ' + oo(on('ai_nl')) + ' · recap ' + oo(on('ai_recap')) : 'off on this device'],
     ['AI consent', ctx.aiConsent ? 'on for this account' : 'off — nothing is sent'],
     ['Reminders', (on('p4_reminders') ? 'available' : 'hidden') + ' · ' + (PUSH_CAP_LABELS[ctx.pushCap] || String(ctx.pushCap || 'unknown')) + ' · ' + (ctx.pushOn ? 'on for this account' : 'off')]
   ];
   const b = id => on(id) ? '1' : '0';
-  const code = 'mg ' + String(ctx.version || '?') + ' nav:' + b('nav_v2') + (src('nav_v2') === 'default' ? 'd' : 's')
-    + ' pf:' + b('p5_profile') + ' p3:' + b('p3_offline') + b('p3_discover') + b('p3_share')
+  const code = 'mg ' + String(ctx.version || '?') + ' p3:' + b('p3_offline') + b('p3_discover') + b('p3_share')
     + ' ai:' + b('ai_v1') + b('ai_coach') + b('ai_nl') + b('ai_recap') + (ctx.aiConsent ? 'c' : '-')
     + ' rem:' + b('p4_reminders') + (ctx.pushOn ? '1' : '0') + ' sw:' + (ctx.sw ? '1' : '0');
   return { rows, code };
@@ -11100,34 +11022,10 @@ async function _recapRequest(facts, key, names){
 }
 
 // ── Phase 1: simplified navigation (Today · Plan · Progress · Profile) ─────
-// The default since 25 Nov 2026 (Priority 0 slice 2). Device-local and
-// reversible: maxgainz_nav_v2 = '0' keeps the classic nav, anything else
-// (including never set) is the simplified nav. The original six-item nav and
-// every screen stay in the DOM as the fallback.
-// NAV_V2_KEY / NAV_NOTICE_KEY + flag, migration and notice rules: app/rollout.js
+// Everyone's navigation since 7 Dec 2026 (no flag, no notice, no way back).
+// The original six-item nav stays in the DOM, hidden, because callers use its ids.
 const NAV_V2_TAB_FOR = { today:'today', path:'path', workout:'path', progress:'progress', game:'progress', profile:'profile', active:null };
 
-function _navNoticeClose(){
-  try { localStorage.setItem(NAV_NOTICE_KEY, 'done'); } catch(e){}
-  const el = document.getElementById('navNotice');
-  if(el) el.hidden = true;
-}
-function renderNavNotice(){
-  const el = document.getElementById('navNotice');
-  if(!el) return;
-  let notice = null;
-  try { notice = localStorage.getItem(NAV_NOTICE_KEY); } catch(e){}
-  el.hidden = !_navNoticeDue(notice, typeof completedSessions !== 'undefined' ? completedSessions : [], isNavV2());
-}
-function navNoticeDone(){ _navNoticeClose(); _focusAfterSwitch('today'); }
-function navNoticeClassic(){
-  _navNoticeClose();
-  try { localStorage.setItem(NAV_V2_KEY, '0'); } catch(e){}
-  applyNavMode();
-  showToast('🧭 Classic navigation restored — switch any time in Profile → Preferences');
-  const t = document.getElementById('nav-today');
-  if(t && t.offsetParent !== null) t.focus({ preventScroll: true });
-}
 // Pure: which V2 tab lights up for a screen (null = none: full-screen session).
 function _navV2TabFor(tab){ return Object.prototype.hasOwnProperty.call(NAV_V2_TAB_FOR, tab) ? NAV_V2_TAB_FOR[tab] : 'today'; }
 // Pure: roving-tab index after a key (Left/Right wrap, Home/End), or -1.
@@ -11187,30 +11085,18 @@ function minimiseSession(){ goTab('today', document.getElementById('nav-today'))
 function resumeSession(){ if(_sessionRunning()){ goTab('active', document.getElementById('nav-active')); _focusAfterSwitch('active'); } }
 function openPlanLibrary(){ goTab('workout', document.getElementById('nav-workout')); _focusAfterSwitch('workout'); }
 
+// One layout for everyone: the simplified navigation is always on (the
+// classic nav bar stays in the page, hidden, because older code addresses it).
 function applyNavMode(){
-  let raw = null;
-  try { raw = localStorage.getItem(NAV_V2_KEY); } catch(e){}
-  const on = _navV2On(raw);
-  document.documentElement.classList.toggle('nav-v2', on);
-  // Screens are tab panels only while the V2 tablist exists.
+  document.documentElement.classList.add('nav-v2');
   ['today','path','progress','profile'].forEach(k => {
     const s = document.getElementById('s-' + k);
     if(!s) return;
-    if(on){ s.setAttribute('role', 'tabpanel'); s.setAttribute('aria-labelledby', 'nav2-' + (k === 'path' ? 'plan' : k)); }
-    else { s.removeAttribute('role'); s.removeAttribute('aria-labelledby'); }
+    s.setAttribute('role', 'tabpanel');
+    s.setAttribute('aria-labelledby', 'nav2-' + (k === 'path' ? 'plan' : k));
   });
-  const btn = document.getElementById('navV2Btn');
-  if(btn) _settingSwitch(btn, '🧭 Simplified navigation: ', 'Simplified navigation', on);
   const cur = document.querySelector('.screen.active');
   _syncNavV2(cur ? cur.id.replace(/^s-/, '') : 'today');
-}
-
-function toggleNavV2(){
-  const on = !isNavV2();
-  try { localStorage.setItem(NAV_V2_KEY, on ? '1' : '0'); } catch(e){}
-  _navNoticeClose();   // an explicit choice answers the one-time notice
-  applyNavMode();
-  showToast(on ? '🧭 Simplified navigation on — Today · Plan · Progress · Profile' : '🧭 Classic navigation restored');
 }
 
 // Gainz as an achievements layer inside Progress (V2): rank, XP, next rank,
@@ -11238,7 +11124,7 @@ function renderProgressAchievements(){
 }
 function openAchievements(){ goTab('game', document.getElementById('nav-game')); _focusAfterSwitch('game'); }
 
-function _navBoot(){ _navMigrate(); applyNavMode(); }
+function _navBoot(){ applyNavMode(); }
 if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', _navBoot);
 else _navBoot();
 
@@ -11529,7 +11415,6 @@ function renderToday(){
   } catch(e){}
   if(_isColdSyncing()){ _renderTodaySkeleton(); return; }
   _renderGreeting();
-  renderNavNotice();
   renderTodayMetric();
   if(typeof renderTrainingReminder === 'function') renderTrainingReminder();
   if(isPathActive()){ renderTodayWithPath(); return; }
@@ -21755,8 +21640,6 @@ function _stSaveProfile(rec){
   Object.entries(w).forEach(([ex, wt]) => { if(customWeights[ex] === undefined) customWeights[ex] = wt; });
   applyCustomWeights();
   localStorage.setItem('maxgainz_onboarded', '1');
-  // New users start on the simplified navigation (never overrides a choice).
-  if(!_st.fromProfile){ try { if(localStorage.getItem(NAV_V2_KEY) === null){ localStorage.setItem(NAV_V2_KEY, '1'); applyNavMode(); } } catch(e){} }
   saveLocalCache();
   cloudSaveProfile();   // persists answers + onboarded even if no plan is confirmed afterwards
 }
@@ -33006,12 +32889,12 @@ function _renderProfileIconGrid(){
 }
 const AVATARS=['🏋️','💪','🏆','⚡','🔥','🎯','🚀','💯','😤','🤸'];
 
-// ── PROFILE LAYOUT (flag ?p5=profile): a short list, with the detail one tap down ──
+// ── PROFILE LAYOUT: a short list, with the detail one tap down (everyone, since 7 Dec 2026) ──
 //
 // Move-only. Every Profile control lives in an element tagged data-pb="<key>"
 // (or a flag-gated card named by its id). The layout MOVES each one onto a
-// sub-page, or into a row of the top-level list; nothing is copied, every id
-// and handler stays, and with the flag off the old screen is untouched.
+// sub-page, or into a row of the top-level list; nothing is copied and every
+// id and handler stays.
 // Gate 25 checks that every tagged block is placed exactly once.
 //
 // The top-level list. A row opens a page (focus: the block to bring into
@@ -33029,8 +32912,7 @@ const PROFILE_V2_HOME = [
     { page:'units', label:'Units', icon:'ruler', val:'units' },
     { block:'pref-theme', icon:'palette' },
     { block:'pref-sound', icon:'sound' },
-    { page:'reminders', label:'Reminders', icon:'bell' },
-    { page:'nav', label:'Navigation', icon:'compass', val:'nav' } ] },
+    { page:'reminders', label:'Reminders', icon:'bell' } ] },
   { title:'Data & support', rows:[
     { page:'data', label:'Your data', icon:'cloud', val:'data' },
     { block:'data-feedback', icon:'chat' } ] }
@@ -33044,33 +32926,31 @@ const PROFILE_V2_PAGES = [
     { title:'Progression', blocks:['train-variety', 'train-rpe', 'train-periodize'] },
     { title:'Weekly target', blocks:['train-active'] },
     { title:'Weights & cardio', blocks:['train-finetune', { k:'train-runner', caption:'For Garry\'s treadmill workouts' }] },
-    { title:'AI coaching', when:'ai', blocks:['#aiSettings'] },
-    { title:'Your plan', cls:'v1-only', blocks:['train-recommend', 'train-path'] } ] },
+    { title:'AI coaching', when:'ai', blocks:['#aiSettings'] } ] },
   { id:'body', title:'Body', secs:[
     { title:'Body weight', note:'Used for bodyweight exercises and the Muscle Balance chart.', blocks:['body-weight', 'body-history'], status:'pfBodyStatus' },
     { blocks:['body-measure'] },   // the block has its own label and Log button
     { title:'About you · optional', note:'Saved to your account when you\'re signed in. Not used to change your training today.', blocks:['about-height', 'about-dob', 'about-gender'], status:'pfAboutStatus' } ] },
   { id:'units', title:'Units', secs:[ { blocks:['pref-weightunit', 'pref-speed'] } ] },
   { id:'reminders', title:'Reminders', secs:[ { blocks:['#remindersCard', 'pref-alerts'] } ] },
-  { id:'nav', title:'Navigation', secs:[ { blocks:['pref-nav'] } ] },
   { id:'data', title:'Your data', secs:[
     { blocks:['account-sync'] },
     { title:'Backup', blocks:['data-backup'] },
     { title:'Sharing & checks', blocks:['data-shares', 'data-health'] },
     { title:'Erase', blocks:['data-clear', 'data-delete'] } ] }
 ];
-// Shown in the old layout only: replaced by the pages' own wording / autosave / the full export.
+// Old Profile blocks the list never shows: replaced by the pages' own wording / autosave / the full export.
 const PROFILE_V2_HIDDEN = ['garry', 'save', 'info', 'settings-head', 'data-exportjson', 'names'];
 const PROFILE_V2_KEEP = ['runner-modal'];   // overlays: moved, never hidden
 // On/off settings drawn as switches here: the switch shows the state (aria-pressed), the label stays plain.
-const PROFILE_V2_SWITCHES = ['rotateExBtn', 'trackRpeBtn', 'periodizeBtn', 'aiCoachBtn', 'aiNotesBtn', 'navV2Btn'];
+const PROFILE_V2_SWITCHES = ['rotateExBtn', 'trackRpeBtn', 'periodizeBtn', 'aiCoachBtn', 'aiNotesBtn'];
 const PF_ICON_PATHS = {
   trend:['M3 17l6-6 4 4 8-8', 'M14 7h7v7'], clock:['M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0', 'M12 7v5l3 2'],
   weights:['M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12'], spark:['M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z'],
   scale:['M7 4h10a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3z', 'M9 10a3 3 0 0 1 6 0', 'M12 10l1.5-2'],
   person:['M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0', 'M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7'], ruler:['M4 17L17 4l3 3L7 20z', 'M8 13l2 2M11 10l2 2M14 7l2 2'],
   palette:['M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0', 'M12 3v18'], sound:['M4 9v6h4l5 4V5L8 9z', 'M16.5 8.5a5 5 0 0 1 0 7'],
-  bell:['M6 16v-5a6 6 0 0 1 12 0v5l2 2H4z', 'M10 20a2 2 0 0 0 4 0'], compass:['M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0', 'M15.5 8.5l-2 5-5 2 2-5z'],
+  bell:['M6 16v-5a6 6 0 0 1 12 0v5l2 2H4z', 'M10 20a2 2 0 0 0 4 0'],
   cloud:['M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.1 11 3.5 3.5 0 0 0 7 18z'], chat:['M4 5h16v11H9l-5 4z'],
   chev:['M9 6l6 6-6 6'], back:['M15 6l-6 6 6 6']
 };
@@ -33098,7 +32978,7 @@ function _profileV2Icon(name, extra){
   return s;
 }
 function _profileApplyLayoutV2(){
-  if(_profileV2Applied || !_p5FlagOn('profile')) return false;
+  if(_profileV2Applied) return false;
   const screen = document.getElementById('s-profile');
   if(!screen) return false;
   const header = screen.querySelector('.page-header');
@@ -33222,8 +33102,6 @@ function _profileApplyLayoutV2(){
   PROFILE_V2_SWITCHES.forEach(id => { const el = document.getElementById(id); if(el) el.classList.add('pf-switch'); });
   const snd = document.getElementById('audioToggleBtn');
   if(snd){ snd.classList.add('pf-switch', 'pf-switch-only'); snd.setAttribute('aria-label', 'Timer sounds'); }
-  const navBtn = document.getElementById('navV2Btn');   // applyNavMode ran before the class was there
-  if(navBtn) _settingSwitch(navBtn, '🧭 Simplified navigation: ', 'Simplified navigation', navBtn.getAttribute('aria-pressed') === 'true');
   // Each field saves itself, right away, as you leave it (no Save button here).
   Object.keys(PROFILE_FIELD_RULES).forEach(id => {
     const el = document.getElementById(id);
@@ -33289,7 +33167,6 @@ function _profileV2Refresh(){
   set('weight', kg > 0 ? (unit === 'lbs' ? Math.round(kg * PROFILE_LB_PER_KG * 10) / 10 : Math.round(kg * 10) / 10) + ' ' + unit : 'Not set');
   set('about', 'Optional');
   set('units', unit + ' · ' + (up.speedUnit === 'kph' ? 'km/h' : 'mph'));
-  set('nav', typeof isNavV2 === 'function' && isNavV2() ? 'Simplified' : 'Classic');
   set('data', 'Backup, sharing');
   const signedIn = typeof isAuthenticated === 'function' && isAuthenticated();
   const n = typeof completedSessions !== 'undefined' && completedSessions ? completedSessions.length : 0;
@@ -33436,7 +33313,6 @@ function _profileFlushCloud(seq){
   }).catch(() => {});
 }
 if(typeof document !== 'undefined') document.addEventListener('DOMContentLoaded', () => {
-  try { _p5ApplyFlagQuery(); } catch(e){}
   try { _profileApplyLayoutV2(); } catch(e){ console.warn('[profile v2] layout failed:', e); }
 });
 
