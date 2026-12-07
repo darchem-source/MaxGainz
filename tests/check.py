@@ -2470,29 +2470,11 @@ def gate_start_today(html, js):
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Gate 13 — Phase 1 simplified navigation (flagged, reversible)
+# Gate 13 — simplified navigation (one layout for everyone since 7 Dec 2026)
 # ─────────────────────────────────────────────────────────────────────────────
 NAV_ASSERTIONS = r"""
 var fails = [];
 function eq(label, got, want){ if(JSON.stringify(got)!==JSON.stringify(want)) fails.push(label+' — got '+JSON.stringify(got)+', want '+JSON.stringify(want)); }
-// Default since 25 Nov 2026 (Priority 0 slice 2): only a stored '0' keeps classic.
-eq('on when never set (fresh device, existing user who never chose)', _navV2On(null), true);
-eq('off for "0" (an opt-out always wins)', _navV2On('0'), false);
-eq('on for "1"', _navV2On('1'), true);
-// migration: start the one-time notice only for a device that never chose
-eq('never chose, no notice yet → notice pending from now', _navMigrationStep(null, null, 1000), 'pending:1000');
-eq('opted out → never moved, no notice', _navMigrationStep('0', null, 1000), null);
-eq('already on → no notice', _navMigrationStep('1', null, 1000), null);
-eq('notice already started → unchanged (not restarted every open)', _navMigrationStep(null, 'pending:5', 1000), null);
-eq('notice answered → never again', _navMigrationStep(null, 'done', 1000), null);
-var T0 = Date.UTC(2026, 10, 25);
-var OLD = [{ date: new Date(T0 - 864e5).toISOString() }], NEW = [{ date: new Date(T0 + 864e5).toISOString() }];
-eq('existing user with history from before the switch sees it', _navNoticeDue('pending:' + T0, OLD, true), true);
-eq('brand-new user (only sessions after the switch) never sees it', _navNoticeDue('pending:' + T0, NEW, true), false);
-eq('no history → no notice', _navNoticeDue('pending:' + T0, [], true), false);
-eq('answered → hidden', _navNoticeDue('done', OLD, true), false);
-eq('classic showing → hidden', _navNoticeDue('pending:' + T0, OLD, false), false);
-eq('junk notice / bad dates / null sessions are safe', [_navNoticeDue('pending:x', OLD, true), _navNoticeDue('pending:' + T0, [{date:'nope'}, null], true), _navNoticeDue('pending:' + T0, null, true)], [false, false, false]);
 eq('screens map to the 4 tabs', ['today','path','workout','progress','game','profile'].map(_navV2TabFor), ['today','path','path','progress','progress','profile']);
 eq('session lights no tab (full-screen mode)', _navV2TabFor('active'), null);
 eq('unknown screen falls back to Today', _navV2TabFor('nope'), 'today');
@@ -2506,7 +2488,7 @@ JSON.stringify(fails);
 def gate_nav_v2(html, js):
     ok_all = True
     pieces = [extract_const_line(js, 'NAV_V2_TAB_FOR')]
-    for fn in ['_navV2On', '_navV2TabFor', '_navKeyIndex', '_navMigrationStep', '_navNoticeDue']:
+    for fn in ['_navV2TabFor', '_navKeyIndex']:
         pieces.append(extract_decl(js, fn))
     if not all(pieces):
         print('  ✗ could not extract the nav helpers'); return False
@@ -2517,7 +2499,7 @@ def gate_nav_v2(html, js):
         fails = ['nav runner errored: ' + out[:300]]
     for f in fails: print('  ✗ ' + f)
     if fails: ok_all = False
-    else: print('  ✓ simplified nav is the default, a stored opt-out wins; one-time notice only for users with earlier history; screens map to Today/Plan/Progress/Profile; session is full-screen; arrow keys wrap')
+    else: print('  ✓ screens map to Today/Plan/Progress/Profile; session is full-screen; arrow keys wrap')
 
     lint = []
     m = re.search(r'<nav class="nav" id="navV2"[\s\S]*?</nav>', html)
@@ -2540,35 +2522,28 @@ def gate_nav_v2(html, js):
         if need not in sy: lint.append(f'_syncNavV2 does not handle {need}')
     css = html
     for rule in [r'html\.nav-v2 \.nav:not\(#navV2\)\s*\{\s*display:none', r'html\.nav-v2\.in-session #navV2\s*\{\s*display:none',
-                 r'html\.nav-v2 \.v1-only\s*\{\s*display:none', r'html\.nav-v2 #nav-profile-btn\s*\{\s*display:none']:
+                 r'html\.nav-v2 #nav-profile-btn\s*\{\s*display:none']:
         if not re.search(rule, css): lint.append(f'missing CSS rule /{rule}/')
-    if len(re.findall(r'class="v1-only" onclick="(?:openPathWizard|openStartTodayFromProfile)\(\)"', html)) != 2:
-        lint.append('Profile still offers programme changes under the simplified nav (Plan should be the one place)')
-    if 'id="navV2Btn"' not in html or 'toggleNavV2' not in (extract_decl(js, 'toggleNavV2') and 'toggleNavV2' or ''):
-        lint.append('no reversible toggle for the simplified nav in Profile')
-    # migration wiring: runs before the nav is drawn, notice on Today, every exit answers it
+    # Plan is the one place to change the programme: no Profile control opens the wizard or Start today
+    m3 = re.search(r'<div class="screen" id="s-profile"[\s\S]*?(?=<nav )', html)
+    prof = m3.group(0) if m3 else ''
+    if not prof: lint.append('#s-profile markup not found')
+    elif re.search(r'onclick="(?:openPathWizard|openStartTodayFromProfile)\(\)"', prof):
+        lint.append('Profile still offers programme changes (Plan should be the one place)')
+    # one layout for everyone: no notice, no toggle, no opt-out
+    am = (extract_decl(js, 'applyNavMode') or '').replace(' ', '')
+    if "document.documentElement.classList.add('nav-v2');" not in am or 'remove(' in am or 'toggle(' in am or 'localStorage' in am:
+        lint.append('applyNavMode must always switch the simplified nav on, whatever is stored')
     boot = extract_decl(js, '_navBoot') or ''
-    if boot.replace(' ', '') != 'function_navBoot(){_navMigrate();applyNavMode();}': lint.append('the migration must run before the nav is first drawn')
+    if boot.replace(' ', '') != 'function_navBoot(){applyNavMode();}': lint.append('_navBoot must only draw the nav')
     if "document.addEventListener('DOMContentLoaded', _navBoot);" not in js or '\nelse _navBoot();' not in js: lint.append('_navBoot is not the boot path')
-    if 'renderNavNotice();' not in (extract_decl(js, 'renderToday') or ''): lint.append('Today does not show the one-time notice')
-    for fn in ['navNoticeDone', 'navNoticeClassic', 'toggleNavV2']:
-        if '_navNoticeClose()' not in (extract_decl(js, fn) or ''): lint.append(f'{fn} must answer the notice so it never returns')
-    if "localStorage.setItem(NAV_V2_KEY, '0')" not in (extract_decl(js, 'navNoticeClassic') or ''): lint.append('"Use classic navigation" must store the opt-out')
-    mig = extract_decl(js, '_navMigrate') or ''
-    if 'NAV_V2_KEY, ' in mig.replace('getItem(NAV_V2_KEY)', ''): lint.append('the migration must never write the nav choice itself (an opt-out must survive)')
-    m2 = re.search(r'<section id="navNotice"[\s\S]*?</section>', html)
-    card = m2.group(0) if m2 else ''
-    if not card or ' hidden>' not in card.split('\n')[0] or 'aria-labelledby="navNoticeTitle"' not in card or 'id="navNoticeTitle"' not in card:
-        lint.append('#navNotice must be a labelled section, hidden until due')
-    if card.count('type="button"') != 2: lint.append('#navNotice needs exactly two real buttons (Got it / Use classic navigation)')
-    sv = extract_decl(js, '_stSaveProfile') or ''
-    if 'getItem(NAV_V2_KEY) === null' not in sv:
-        lint.append('Start today may override an existing navigation choice')
+    for gone in ['id="navNotice"', 'toggleNavV2', 'navNoticeClassic', 'id="navV2Btn"', "'maxgainz_nav_v2'", "'maxgainz_nav_notice_v1'", 'NAV_V2_KEY', 'v1-only']:
+        if gone in html: lint.append(f'retired layout switch still present: {gone}')
     if lint:
         for f in lint: print('  ✗ ' + f)
         ok_all = False
     else:
-        print('  ✓ 4-tab tablist with roles/state/keys; old nav kept; Plan owns programme changes; session full-screen; reversible')
+        print('  ✓ 4-tab tablist with roles/state/keys; old nav kept hidden; Plan owns programme changes; session full-screen; one layout, no notice or opt-out')
     return ok_all
 
 
@@ -6095,21 +6070,6 @@ t(E.profileWeight.value === '17', 'refill clobbered the focused field');
 JSON.stringify(fails);
 """
 
-P5_PURE = r"""
-var fails = [];
-function t(c, m){ if(!c) fails.push(m); }
-t(_p5FlagsFromQuery('') === null && _p5FlagsFromQuery('?p4=reminders') === null, 'no p5 → null');
-t(_p5FlagsFromQuery('?p5=profile').profile === true && _p5FlagsFromQuery('?p5=1').profile === true, 'on');
-t(_p5FlagsFromQuery('?p5=0').profile === false && _p5FlagsFromQuery('?p5=off').profile === false, 'off');
-t(_p5FlagsFromQuery('?p5=nope') === null, 'unknown ignored');
-var LS = {}; var localStorage = { getItem: function(k){ return LS.hasOwnProperty(k) ? LS[k] : null; } };
-t(_p5FlagOn('profile') === true, 'rolled out: on by default');
-LS[P5_FLAG_KEYS.profile] = '0'; t(_p5FlagOn('profile') === false, '?p5=0 opts a device out');
-LS[P5_FLAG_KEYS.profile] = '1'; t(_p5FlagOn('profile') === true, 'old opt-in value still on');
-t(_p5FlagOn('nope') === false, 'unknown flag off');
-JSON.stringify(fails);
-"""
-
 def rp_src(js):
     return extract_decl(js, 'renderProfile') or ''
 
@@ -6165,7 +6125,7 @@ def gate_profile_v2(html, js):
     for o, why in orphans: problems.append(f'control {o!r} on Profile {why} — it would vanish in the new layout')
     # (b) flag, move-only
     ap = extract_decl(js, '_profileApplyLayoutV2') or ''
-    if "if(_profileV2Applied || !_p5FlagOn('profile')) return false;" not in ap: problems.append('the new layout must only run behind the ?p5=profile flag, once')
+    if "if(_profileV2Applied) return false;" not in ap: problems.append('the Profile list must be built once, on every device')
     if 'cloneNode' in ap or 'innerHTML' in ap or 'outerHTML' in ap: problems.append('the new layout must move existing elements, never copy them (duplicate ids / lost handlers)')
     if "screen.querySelectorAll('[data-pbc]').forEach(c => { c.hidden = true; c.style.display = 'none'; });" not in ap:
         problems.append('the emptied old containers must be hidden for real (inline display:flex beats [hidden])')
@@ -6188,7 +6148,7 @@ def gate_profile_v2(html, js):
     sw = extract_decl(js, '_settingSwitch') or ''
     if "btn.setAttribute('aria-pressed', String(!!on));" not in sw:
         problems.append('a settings switch must expose its state as aria-pressed')
-    for fn in ('_refreshTrackRPEBtn', '_refreshPeriodizeBtn', '_refreshRotateExBtn', '_renderAiSettings', 'applyNavMode'):
+    for fn in ('_refreshTrackRPEBtn', '_refreshPeriodizeBtn', '_refreshRotateExBtn', '_renderAiSettings'):
         if '_settingSwitch(' not in (extract_decl(js, fn) or ''): problems.append(f'{fn} must draw its button with _settingSwitch (state in aria-pressed, plain label as a switch)')
     # (c) per-field autosave: valid values only, own field only, honest status
     rules = extract_const_object(js, 'PROFILE_FIELD_RULES') or ''
@@ -6226,12 +6186,10 @@ def gate_profile_v2(html, js):
     # (d) honest copy everywhere
     for bad in ['Height helps track body composition', 'All data is saved locally on your device']:
         if bad in html: problems.append(f'over-promising copy still present: {bad!r}')
-    # pure flag parser
-    pieces = [extract_const_line(js, 'P5_FLAG_KEYS') or '', extract_decl(js, '_p5FlagsFromQuery') or '', extract_decl(js, '_p5FlagOn') or '']
-    out, _ = run_jxa('\n'.join(pieces) + '\n' + P5_PURE)
-    try: problems += json.loads(out)
-    except Exception: problems.append('flag runner errored: ' + out[:200])
-    if not problems: print(f'  ✓ {len(tree.controls)} Profile controls all in tagged blocks; {len(tree.blocks)} blocks each placed once (sections/hidden/overlay); flag-only, move-only; quiet honest autosave; honest copy')
+    # one layout for everyone: no ?p5 opt-out left
+    for gone in ['_p5FlagOn', '_p5ApplyFlagQuery', 'P5_FLAG_KEYS', "'maxgainz_p5_profile'"]:
+        if gone in html: problems.append(f'retired Profile opt-out still present: {gone}')
+    if not problems: print(f'  ✓ {len(tree.controls)} Profile controls all in tagged blocks; {len(tree.blocks)} blocks each placed once (sections/hidden/overlay); on for everyone, move-only; quiet honest autosave; honest copy')
     for p in problems: print('  ✗ ' + p)
     return not problems
 
@@ -6251,14 +6209,13 @@ ROLLOUT_REGISTRY.forEach(function(e){
   if(e.requires && !ROLLOUT_REGISTRY.some(function(x){ return x.id === e.requires; })) P.push(e.id + ' requires unknown ' + e.requires);
 });
 // every real flag key is registered, and nothing registered is made up
-var real = [NAV_V2_KEY];
-[P3_FLAG_KEYS, P4_FLAG_KEYS, P5_FLAG_KEYS, AI_FLAG_KEYS].forEach(function(o){ Object.keys(o).forEach(function(k){ real.push(o[k]); }); });
+var real = [];
+[P3_FLAG_KEYS, P4_FLAG_KEYS, AI_FLAG_KEYS].forEach(function(o){ Object.keys(o).forEach(function(k){ real.push(o[k]); }); });
 real.forEach(function(k){ if(!keys[k]) P.push('flag key ' + k + ' is used by the app but missing from ROLLOUT_REGISTRY'); });
 Object.keys(keys).forEach(function(k){ if(real.indexOf(k) === -1) P.push('registry key ' + k + ' is not a real flag key'); });
 // the registry agrees with the real flag functions for every stored value
 var REAL = {
-  nav_v2: function(){ return _navV2On(localStorage.getItem(NAV_V2_KEY)); },
-  p5_profile: function(){ return _p5FlagOn('profile'); }, p4_reminders: function(){ return _p4FlagOn('reminders'); },
+  p4_reminders: function(){ return _p4FlagOn('reminders'); },
   p3_offline: function(){ return _p3FlagOn('offline'); }, p3_discover: function(){ return _p3FlagOn('discover'); }, p3_share: function(){ return _p3FlagOn('share'); },
   ai_v1: function(){ return _aiFlagOn('master'); }, ai_coach: function(){ return _aiFlagOn('coach'); }, ai_nl: function(){ return _aiFlagOn('nl'); }, ai_recap: function(){ return _aiFlagOn('recap'); }
 };
@@ -6281,20 +6238,21 @@ ROLLOUT_REGISTRY.forEach(function(e){
 });
 // a throwing storage (private mode) never breaks the snapshot
 var thrown = _rolloutSnapshot(ROLLOUT_REGISTRY, function(){ throw new Error('denied'); });
-if(!thrown.p5_profile || thrown.p5_profile.on !== true || thrown.nav_v2.on !== true || thrown.p3_offline.on !== true || thrown.p3_share.on !== false) P.push('snapshot with blocked storage must fall back to defaults');
+if(!thrown.p4_reminders || thrown.p4_reminders.on !== true || thrown.p3_offline.on !== true || thrown.p3_share.on !== false) P.push('snapshot with blocked storage must fall back to defaults');
 // fresh device: what a new install gets (documented in docs/rollout.md)
 store = {};
 var fresh = _rolloutSnapshot(ROLLOUT_REGISTRY, function(k){ return localStorage.getItem(k); });
 var c = _configRows({ version:'2026.11.25', sw:false, snap:fresh, aiConsent:false, pushCap:'ok', pushOn:false });
 var txt = JSON.stringify(c.rows);
-['Simplified (Today · Plan · Progress · Profile) — default', 'Grouped sections — default', 'offline downloads on · programme finder off · private links off', 'AI rollout","off on this device', 'off — nothing is sent', 'available · supported · off', 'no service worker'].forEach(function(s){ if(txt.indexOf(s) === -1) P.push('fresh-device configuration should show ' + s + ': ' + txt); });
-if(c.code !== 'mg 2026.11.25 nav:1d pf:1 p3:100 ai:0000- rem:10 sw:0') P.push('fresh support code wrong: ' + c.code);
+['offline downloads on · programme finder off · private links off', 'AI rollout","off on this device', 'off — nothing is sent', 'available · supported · off', 'no service worker'].forEach(function(s){ if(txt.indexOf(s) === -1) P.push('fresh-device configuration should show ' + s + ': ' + txt); });
+if(c.code !== 'mg 2026.11.25 p3:100 ai:0000- rem:10 sw:0') P.push('fresh support code wrong: ' + c.code);
 store = { maxgainz_nav_v2:'0', maxgainz_ai_v1:'1', maxgainz_ai_recap:'1', maxgainz_p3_share:'1', maxgainz_p5_profile:'0' };
 var s2 = _rolloutSnapshot(ROLLOUT_REGISTRY, function(k){ return localStorage.getItem(k); });
 var c2 = _configRows({ version:'X', sw:true, snap:s2, aiConsent:true, pushCap:'denied', pushOn:true });
 var t2 = JSON.stringify(c2.rows);
-['Classic — set on this device', 'Classic list — set on this device', 'private links on', 'coach off · typed sets off · recap on', 'on for this account', 'notifications blocked', 'offline shell active'].forEach(function(s){ if(t2.indexOf(s) === -1) P.push('configured device should show ' + s + ': ' + t2); });
-if(c2.code !== 'mg X nav:0s pf:0 p3:101 ai:1001c rem:11 sw:1') P.push('configured support code wrong: ' + c2.code);
+['private links on', 'coach off · typed sets off · recap on', 'on for this account', 'notifications blocked', 'offline shell active'].forEach(function(s){ if(t2.indexOf(s) === -1) P.push('configured device should show ' + s + ': ' + t2); });
+if(c2.code !== 'mg X p3:101 ai:1001c rem:11 sw:1') P.push('configured support code wrong: ' + c2.code);
+if(/Navigation|Profile layout|Classic|Grouped/.test(t2)) P.push('retired layout keys must not show in the configuration: ' + t2);
 var c3 = _configRows({ version:'v', snap:{}, pushCap:'weird' });
 if(JSON.stringify(c3.rows).indexOf('weird') === -1) P.push('unknown capability must be shown as-is (escaped by the caller)');
 JSON.stringify(P);
@@ -6314,10 +6272,8 @@ def gate_rollout(html, js, doc=None):
         for st in set(re.findall(r"return (?:[^;]*\? )?'([a-z-]+)'", cap_fn)) | set(re.findall(r": '([a-z-]+)'", cap_fn)) | set(re.findall(r"\? '([a-z-]+)'", cap_fn)):
             if f"'{st}'" not in caps and f"{st}:" not in caps: problems.append(f'reminder capability {st!r} has no Data health label')
     pieces = [ver or '', reg or '', extract_decl(js, '_rolloutOn') or '', extract_decl(js, '_rolloutSnapshot') or '', caps or '', extract_decl(js, '_configRows') or '',
-              extract_const_line(js, 'NAV_V2_KEY') or '', extract_decl(js, '_navV2On') or '',
               extract_const_line(js, 'P3_FLAG_KEYS') or '', extract_const_line(js, 'P3_DEFAULT_ON') or '', extract_decl(js, '_p3FlagOn') or '',
               extract_const_line(js, 'P4_FLAG_KEYS') or '', extract_decl(js, '_p4FlagOn') or '',
-              extract_const_line(js, 'P5_FLAG_KEYS') or '', extract_decl(js, '_p5FlagOn') or '',
               extract_const_line(js, 'AI_FLAG_KEYS') or '', extract_decl(js, '_aiFlagOn') or '']
     if all(pieces):
         out, _ = run_jxa('\n'.join(pieces) + '\n' + ROLLOUT_RUN)
@@ -6339,7 +6295,7 @@ def gate_rollout(html, js, doc=None):
     else:
         for k in re.findall(r"key:'([a-z0-9_]+)'", reg or ''):
             if f'`{k}`' not in doc: problems.append(f'docs/rollout.md does not document {k}')
-        for h in ['## Migration policy', '## Removing legacy paths', 'Fresh device']:
+        for h in ['## One layout for everyone', '## Removing legacy paths', 'Fresh device']:
             if h not in doc: problems.append(f'docs/rollout.md needs a "{h}" section')
     if not problems:
         n = len(re.findall(r"\{ id:'", reg or ''))
@@ -7057,10 +7013,10 @@ MODULE_ROLLOUT_RUN = r"""
 var P = [];
 function eq(l, g, w){ if(JSON.stringify(g) !== JSON.stringify(w)) P.push(l + ' — got ' + JSON.stringify(g) + ', want ' + JSON.stringify(w)); }
 // registry ↔ the module's own flag functions, for every stored value
-var REAL = { nav_v2: function(){ return _navV2On(localStorage.getItem(NAV_V2_KEY)); }, p5_profile: function(){ return _p5FlagOn('profile'); }, p4_reminders: function(){ return _p4FlagOn('reminders'); },
+var REAL = { p4_reminders: function(){ return _p4FlagOn('reminders'); },
   p3_offline: function(){ return _p3FlagOn('offline'); }, p3_discover: function(){ return _p3FlagOn('discover'); }, p3_share: function(){ return _p3FlagOn('share'); },
   ai_v1: function(){ return _aiFlagOn('master'); }, ai_coach: function(){ return _aiFlagOn('coach'); }, ai_nl: function(){ return _aiFlagOn('nl'); }, ai_recap: function(){ return _aiFlagOn('recap'); } };
-var keys = [NAV_V2_KEY]; [P3_FLAG_KEYS, P4_FLAG_KEYS, P5_FLAG_KEYS, AI_FLAG_KEYS].forEach(function(o){ Object.keys(o).forEach(function(k){ keys.push(o[k]); }); });
+var keys = []; [P3_FLAG_KEYS, P4_FLAG_KEYS, AI_FLAG_KEYS].forEach(function(o){ Object.keys(o).forEach(function(k){ keys.push(o[k]); }); });
 eq('every flag key is registered, nothing extra', keys.slice().sort(), ROLLOUT_REGISTRY.map(function(e){ return e.key; }).sort());
 ROLLOUT_REGISTRY.forEach(function(e){
   [null, '1', '0', 'x'].forEach(function(v){ [null, '1'].forEach(function(m){
@@ -7078,16 +7034,15 @@ store = {}; location.search = '?p3=share'; _p3ApplyFlagQuery();
 eq('?p3=share never switches offline off', _p3FlagOn('offline'), true);
 store = { maxgainz_p3_offline:'0' }; location.search = '?p3=offline'; _p3ApplyFlagQuery();
 eq('?p3=offline clears the opt-out', [store.maxgainz_p3_offline, _p3FlagOn('offline')], [undefined, true]);
-eq('?p4=0 stores the opt-out; ?p5=0 too', [Q('?p4=0', _p4ApplyFlagQuery), Q('?p5=0', _p5ApplyFlagQuery)], [{ maxgainz_p4_reminders:'0' }, { maxgainz_p5_profile:'0' }]);
+eq('?p4=0 stores the opt-out', Q('?p4=0', _p4ApplyFlagQuery), { maxgainz_p4_reminders:'0' });
 eq('?ai=coach → master + coach; ?ai=0 → stored opt-out', [Q('?ai=coach', _aiApplyFlagQuery), Q('?ai=0', _aiApplyFlagQuery)], [{ maxgainz_ai_v1:'1', maxgainz_ai_coach:'1' }, { maxgainz_ai_v1:'0' }]);
 eq('no query → nothing changes', Q('', _p3ApplyFlagQuery), {});
 eq('URL cleaned after applying', (function(){ location.search = '?p3=all&x=1'; replaced = null; _p3ApplyFlagQuery(); return replaced; })(), '/?x=1');
-store = {}; _navMigrate(); eq('nav migration on a fresh device', /^pending:\d+$/.test(store[NAV_NOTICE_KEY] || ''), true);
-store = { maxgainz_nav_v2:'0' }; _navMigrate(); eq('nav migration respects an opt-out', store[NAV_NOTICE_KEY], undefined);
+eq('retired layout switches are gone', [typeof _navMigrate, typeof _navV2On, typeof _p5FlagOn, typeof NAV_V2_KEY], ['undefined', 'undefined', 'undefined', 'undefined']);
 eq('beta plan', [_aiBetaPlan(true, null, null), _aiBetaPlan(true, '0', null)], ['enrol', 'none']);
 // blocked storage never throws
 localStorage.getItem = function(){ throw new Error('denied'); };
-eq('blocked storage: defaults, no throw', [_p5FlagOn('profile'), _p4FlagOn('reminders'), _p3FlagOn('offline'), _p3FlagOn('share'), _aiFlagOn('master')], [true, true, true, false, false]);
+eq('blocked storage: defaults, no throw', [_p4FlagOn('reminders'), _p3FlagOn('offline'), _p3FlagOn('share'), _aiFlagOn('master')], [true, true, false, false]);
 JSON.stringify(P);
 """
 MODULE_STUBS = r"""
