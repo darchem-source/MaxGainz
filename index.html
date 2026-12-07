@@ -32897,17 +32897,19 @@ const AVATARS=['🏋️','💪','🏆','⚡','🔥','🎯','🚀','💯','😤',
 // id and handler stays.
 // Gate 25 checks that every tagged block is placed exactly once.
 //
-// The top-level list. A row opens a page (focus: the block to bring into
-// view there), or holds a block itself (theme, sounds, feedback).
+// The top-level list. A row opens its own page, holding only that setting,
+// or holds a block itself (theme, sounds, feedback).
 const PROFILE_V2_HOME = [
   { title:'Training', rows:[
-    { page:'training', label:'Progression', icon:'trend', val:'progression' },
-    { page:'training', label:'Weekly active minutes', icon:'clock', val:'active', focus:'train-active' },
-    { page:'training', label:'Starting weights', icon:'weights', focus:'train-finetune' },
-    { page:'training', label:'AI coaching', icon:'spark', val:'ai', focus:'#aiSettings', when:'ai' } ] },
+    { page:'progression', label:'Progression', icon:'trend', val:'progression' },
+    { page:'active', label:'Weekly active minutes', icon:'clock', val:'active' },
+    { page:'weights', label:'Starting weights', icon:'weights' },
+    { page:'runner', label:'Runner level', icon:'run', val:'runner' },
+    { page:'ai', label:'AI coaching', icon:'spark', val:'ai', when:'ai' } ] },
   { title:'Body', rows:[
-    { page:'body', label:'Body weight', icon:'scale', val:'weight' },
-    { page:'body', label:'About you', icon:'person', val:'about', focus:'about-height' } ] },
+    { page:'weight', label:'Body weight', icon:'scale', val:'weight' },
+    { page:'measure', label:'Measurements', icon:'tape' },
+    { page:'about', label:'About you', icon:'person', val:'about' } ] },
   { title:'App', rows:[
     { page:'units', label:'Units', icon:'ruler', val:'units' },
     { block:'pref-theme', icon:'palette' },
@@ -32922,15 +32924,16 @@ const PROFILE_V2_PAGES = [
   { id:'account', title:'Account', secs:[
     { blocks:['account-icon', 'prefname', 'email'], status:'profileSaveStatus', statusText:'Changes save as you leave each field.' },
     { title:'Sign-in', blocks:['account-cloud'] } ] },
-  { id:'training', title:'Training', secs:[
-    { title:'Progression', blocks:['train-variety', 'train-rpe', 'train-periodize'] },
-    { title:'Weekly target', blocks:['train-active'] },
-    { title:'Weights & cardio', blocks:['train-finetune', { k:'train-runner', caption:'For Garry\'s treadmill workouts' }] },
-    { title:'AI coaching', when:'ai', blocks:['#aiSettings'] } ] },
-  { id:'body', title:'Body', secs:[
-    { title:'Body weight', note:'Used for bodyweight exercises and the Muscle Balance chart.', blocks:['body-weight', 'body-history'], status:'pfBodyStatus' },
-    { blocks:['body-measure'] },   // the block has its own label and Log button
-    { title:'About you · optional', note:'Saved to your account when you\'re signed in. Not used to change your training today.', blocks:['about-height', 'about-dob', 'about-gender'], status:'pfAboutStatus' } ] },
+  { id:'progression', title:'Progression', secs:[ { blocks:['train-variety', 'train-rpe', 'train-periodize'] } ] },
+  { id:'active', title:'Weekly active minutes', secs:[ { blocks:['train-active'] } ] },
+  { id:'weights', title:'Starting weights', secs:[ { note:'Set the weight each exercise starts at.', blocks:['train-finetune'] } ] },
+  { id:'runner', title:'Runner level', secs:[ { note:'Sets the pace of Garry\'s treadmill workouts.', blocks:['train-runner'] } ] },
+  { id:'ai', title:'AI coaching', secs:[ { when:'ai', blocks:['#aiSettings'] } ] },
+  { id:'weight', title:'Body weight', secs:[
+    { note:'Used for bodyweight exercises and the Muscle Balance chart.', blocks:['body-weight', 'body-history'], status:'pfBodyStatus' } ] },
+  { id:'measure', title:'Measurements', secs:[ { blocks:['body-measure'] } ] },   // the block has its own label and Log button
+  { id:'about', title:'About you', secs:[
+    { note:'Optional. Saved to your account when you\'re signed in. Not used to change your training today.', blocks:['about-height', 'about-dob', 'about-gender'], status:'pfAboutStatus' } ] },
   { id:'units', title:'Units', secs:[ { blocks:['pref-weightunit', 'pref-speed'] } ] },
   { id:'reminders', title:'Reminders', secs:[ { blocks:['#remindersCard', 'pref-alerts'] } ] },
   { id:'data', title:'Your data', secs:[
@@ -32947,6 +32950,8 @@ const PROFILE_V2_SWITCHES = ['rotateExBtn', 'trackRpeBtn', 'periodizeBtn', 'aiCo
 const PF_ICON_PATHS = {
   trend:['M3 17l6-6 4 4 8-8', 'M14 7h7v7'], clock:['M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0', 'M12 7v5l3 2'],
   weights:['M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12'], spark:['M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z'],
+  run:['M13 4a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0', 'M8 21l3-6 3 2v4', 'M6 12l3-4h5l2 4 3 1', 'M11 15l1-5'],
+  tape:['M3 8h18v8H3z', 'M7 8v3M11 8v4M15 8v3M19 8v4'],
   scale:['M7 4h10a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3z', 'M9 10a3 3 0 0 1 6 0', 'M12 10l1.5-2'],
   person:['M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0', 'M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7'], ruler:['M4 17L17 4l3 3L7 20z', 'M8 13l2 2M11 10l2 2M14 7l2 2'],
   palette:['M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0', 'M12 3v18'], sound:['M4 9v6h4l5 4V5L8 9z', 'M16.5 8.5a5 5 0 0 1 0 7'],
@@ -32957,6 +32962,7 @@ const PF_ICON_PATHS = {
 
 var _profileV2Applied = false;   // var: read by the greeting, which can run before this line
 var _profileV2Opener = null;     // the row that opened the page on show (focus goes back to it)
+var _profileV2HomeScroll = 0;    // where the list was scrolled to when that page opened
 function _profileV2Blocks(root, key){
   if(key.charAt(0) === '#'){ const el = root.querySelector(key); return el ? [el] : []; }
   return Array.from(root.querySelectorAll('[data-pb="' + key + '"]'));
@@ -33097,6 +33103,10 @@ function _profileApplyLayoutV2(){
   if(soundL) soundL.textContent = 'Timer sounds';
   const soundS = screen.querySelector('[data-pb="pref-sound"] > div:nth-child(2) > div > div:nth-child(2)');
   if(soundS) soundS.textContent = '3, 2, 1, Go and a ding when rest ends';
+  // Each setting has its own page now, titled with its name: the label inside says what it holds instead.
+  [['[data-pb="train-active"] > span', 'Target'], ['[data-pb="train-runner"] label', 'Your level'],
+   ['[data-pb="body-measure"] label', 'History (cm)'], ['[data-pb="body-history"] label', 'History']].forEach(([sel, txt]) => {
+    const el = screen.querySelector(sel); if(el) el.textContent = txt; });
   const fb = screen.querySelector('button[data-pb="data-feedback"]');
   if(fb) fb.textContent = 'Send feedback';
   PROFILE_V2_SWITCHES.forEach(id => { const el = document.getElementById(id); if(el) el.classList.add('pf-switch'); });
@@ -33117,20 +33127,22 @@ function _profileApplyLayoutV2(){
 function _profileOpenPage(id, opener, focusKey){
   const page = document.getElementById('pfPage-' + id), home = document.getElementById('pfHome');
   if(!page || !home) return;
+  const tc = document.querySelector('.tab-content');
+  if(!home.hidden) _profileV2HomeScroll = tc ? tc.scrollTop : 0;   // Back returns here
   _profileV2Refresh();
   home.hidden = true;
   document.querySelectorAll('#profileV2 .pf-page').forEach(p => { p.hidden = p !== page; });
   const screen = document.getElementById('s-profile');
   if(screen) screen.classList.add('pf-in-page');
   _profileV2Opener = opener || null;
-  const tc = document.querySelector('.tab-content');
   if(tc) tc.scrollTop = 0;
   const target = focusKey ? _profileV2Blocks(page, focusKey)[0] : null;
   const h = document.getElementById(page.id + 'H');
   if(h){ try { h.focus({ preventScroll: true }); } catch(e){ h.focus(); } }
   if(target && target.scrollIntoView) target.scrollIntoView({ block:'center' });
 }
-// Back to the list. reset: entering the tab (no focus move, no scroll).
+// Back to the list, scrolled to where it was, focus on the row that opened the page.
+// reset: entering the tab (no focus move; the list starts at the top).
 function _profileShowHome(reset){
   const home = document.getElementById('pfHome');
   if(!home) return;
@@ -33142,10 +33154,16 @@ function _profileShowHome(reset){
   _profileV2Refresh();
   const opener = _profileV2Opener;
   _profileV2Opener = null;
-  if(reset || !wasInPage) return;
+  if(reset){ _profileV2HomeScroll = 0; return; }
+  if(!wasInPage) return;
   const tc = document.querySelector('.tab-content');
-  if(tc) tc.scrollTop = 0;
-  if(opener && opener.isConnected){ try { opener.focus({ preventScroll: false }); } catch(e){ opener.focus(); } }
+  if(tc) tc.scrollTop = _profileV2HomeScroll;
+  if(opener && opener.isConnected){
+    try { opener.focus({ preventScroll: true }); } catch(e){ opener.focus(); }
+    // Should the list have changed height meanwhile, still keep the row in view.
+    const r = opener.getBoundingClientRect(), v = tc ? tc.getBoundingClientRect() : { top:0, bottom:window.innerHeight };
+    if(r.top < v.top || r.bottom > v.bottom) opener.scrollIntoView({ block:'center' });
+  }
 }
 function _profileSignInOut(){
   if(typeof isAuthenticated === 'function' && isAuthenticated()){ confirmSignOut(); return; }
@@ -33159,6 +33177,8 @@ function _profileV2Refresh(){
   const up = (typeof userPreferences === 'object' && userPreferences) || {};
   const on = [up.rotateExercises !== false ? 'Variety' : '', up.trackRPE ? 'RPE' : '', up.periodize ? 'Periodize' : ''].filter(Boolean);
   set('progression', on.length ? on.join(', ') + ' on' : 'All off');
+  const rl = String(up.runnerLevel || 'intermediate');
+  set('runner', rl.charAt(0).toUpperCase() + rl.slice(1));
   if(typeof _activeMinTarget === 'function') set('active', _activeMinTarget() + ' min');
   const ai = typeof _aiFlagOn === 'function' && _aiFlagOn('master');
   set('ai', ai && typeof _aiPrefsNormalize === 'function' && _aiPrefsNormalize(up.ai).on ? 'On' : 'Off');

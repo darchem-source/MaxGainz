@@ -6140,6 +6140,12 @@ def gate_profile_v2(html, js):
     op = extract_decl(js, '_profileOpenPage') or ''; sh = extract_decl(js, '_profileShowHome') or ''
     if 'h.focus(' not in op or 'opener.focus(' not in sh or 'opener.isConnected' not in sh:
         problems.append('opening a page must move focus to its heading, and Back must return focus to the row that opened it')
+    if 'if(!home.hidden) _profileV2HomeScroll = tc ? tc.scrollTop : 0;' not in op or 'tc.scrollTop = _profileV2HomeScroll;' not in sh \
+       or 'tc.scrollTop = 0;' in sh or 'preventScroll: true' not in sh:
+        problems.append('Back must return the list to where it was scrolled when the page opened, not to the top')
+    # each row opens a page of its own: two rows sharing a page would show one setting among others
+    if len(row_pages) != len(set(row_pages)):
+        problems.append('two Profile rows open the same page: ' + ', '.join(sorted({x for x in row_pages if row_pages.count(x) > 1})))
     gt = extract_decl(js, 'goTab') or ''
     if "_profileShowHome(true); renderProfile();" not in gt:
         problems.append('entering the Profile tab must start on the list, not on a page left open earlier')
@@ -8472,7 +8478,7 @@ def gate_today_after(html, js):
         problems.append('changing the target must save locally and to the profile')
     for need in ['activeMinTarget: (typeof _clampActiveTarget', 'userPreferences.activeMinTarget = _clampActiveTarget(blob.prefs.activeMinTarget);',
                  "activeMinTarget: _clampActiveTarget(lsReadRaw('maxgainz_activeMinTarget'))", 'userPreferences.activeMinTarget = _clampActiveTarget(p.activeMinTarget);',
-                 "{ title:'Weekly target', blocks:['train-active'] }", '<div id="activeTargetRow"></div>']:
+                 "{ id:'active', title:'Weekly active minutes', secs:[ { blocks:['train-active'] } ] }", '<div id="activeTargetRow"></div>']:
         if need not in html: problems.append(f'the active-minutes target must sync, back up and sit in Training settings ({need})')
     for p in problems: print('  ✗ ' + p)
     if not problems:
