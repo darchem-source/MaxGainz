@@ -20,7 +20,7 @@
 //   session data     completedSessions, _validateSession, _normalizeSessionWeights
 //                    (the last two are in app/rules.js since slice 5; still stubbed in gate 34)
 //   profile state    userProfile, userPreferences, todayProg, userPath, pathHistory,
-//                    bodyWeightLog, measurementsLog, dailyNotes, pbLifts,
+//                    bodyWeightLog, measurementsLog, dailyNotes, sessionFeel, pbLifts,
 //                    customWorkouts, customWeights, HIIT, applyCustomWeights,
 //                    _dashWeightsOk (assigned by cloudLoadAll)
 //   AI prefs         AI_PREFS_KEY, _aiPrefsNormalize, _aiPrefsMerge
@@ -165,10 +165,13 @@ function _mergeLocalProfileExtras(cloud, local){
     measurementsLog: byField(cloud.measurementsLog, local.measurementsLog, date).sort((a,b) => String(a.date).localeCompare(String(b.date))),
     customWorkouts:  byField(cloud.customWorkouts, local.customWorkouts, name),
     customHIITs:     byField(cloud.customHIITs, local.customHIITs, name),
-    dailyNotes: Object.assign({}, (cloud.dailyNotes && typeof cloud.dailyNotes === 'object') ? cloud.dailyNotes : {})
+    dailyNotes: Object.assign({}, (cloud.dailyNotes && typeof cloud.dailyNotes === 'object') ? cloud.dailyNotes : {}),
+    sessionFeel: Object.assign({}, (cloud.sessionFeel && typeof cloud.sessionFeel === 'object') ? cloud.sessionFeel : {})
   };
   const ln = (local.dailyNotes && typeof local.dailyNotes === 'object') ? local.dailyNotes : {};
   Object.keys(ln).forEach(k => { if(!(k in out.dailyNotes)){ out.dailyNotes[k] = ln[k]; added++; } });
+  const lf = (local.sessionFeel && typeof local.sessionFeel === 'object') ? local.sessionFeel : {};
+  Object.keys(lf).forEach(k => { if(!(k in out.sessionFeel)){ out.sessionFeel[k] = lf[k]; added++; } });
   out.added = added;
   return out;
 }
@@ -343,7 +346,7 @@ function _stashUnsynced(){
     // measurements, notes, custom workouts) — restored and merged on sign-in.
     try {
       st.profileData = JSON.parse(JSON.stringify({
-        bodyWeightLog, measurementsLog, dailyNotes,
+        bodyWeightLog, measurementsLog, dailyNotes, sessionFeel,
         customWorkouts: Array.isArray(customWorkouts) ? customWorkouts : [],
         customHIITs: JSON.parse(localStorage.getItem('maxgainz_custom_hiits') || '[]')
       }));
@@ -383,6 +386,7 @@ function _restoreStash(){
     if(Array.isArray(d.bodyWeightLog)) bodyWeightLog = d.bodyWeightLog;
     if(Array.isArray(d.measurementsLog)) measurementsLog = d.measurementsLog;
     if(d.dailyNotes && typeof d.dailyNotes === 'object') dailyNotes = d.dailyNotes;
+    if(d.sessionFeel && typeof d.sessionFeel === 'object') sessionFeel = d.sessionFeel;
     if(Array.isArray(d.customWorkouts)){
       const cw = (typeof _sanitiseCustomWorkouts === 'function') ? _sanitiseCustomWorkouts(d.customWorkouts) : d.customWorkouts;
       customWorkouts.length = 0; cw.forEach(w => customWorkouts.push(w));
@@ -548,6 +552,7 @@ async function cloudSaveProfile(opts) {
     bodyWeightLog,
     measurementsLog: Array.isArray(measurementsLog) ? measurementsLog : [],
     dailyNotes: (dailyNotes && typeof dailyNotes === 'object' && !Array.isArray(dailyNotes)) ? dailyNotes : {},
+    sessionFeel: (sessionFeel && typeof sessionFeel === 'object' && !Array.isArray(sessionFeel)) ? sessionFeel : {},
     onboarded: !!localStorage.getItem('maxgainz_onboarded'),
     pbLifts: Array.isArray(pbLifts) ? pbLifts : [],
     prefs: {
@@ -678,7 +683,7 @@ async function cloudLoadAll() {
   if (_pend.profile && !_profileLocalWins) {
     try {
       _localExtras = JSON.parse(JSON.stringify({
-        bodyWeightLog, measurementsLog, dailyNotes,
+        bodyWeightLog, measurementsLog, dailyNotes, sessionFeel,
         customWorkouts: Array.isArray(customWorkouts) ? customWorkouts : [],
         customHIITs: JSON.parse(localStorage.getItem('maxgainz_custom_hiits') || '[]')
       }));
@@ -859,6 +864,10 @@ async function cloudLoadAll() {
           if (blob.dailyNotes && typeof blob.dailyNotes === 'object' && !Array.isArray(blob.dailyNotes)) {
             dailyNotes = blob.dailyNotes;
           }
+          // Restore post-session check-ins (object keyed by date|workout)
+          if (blob.sessionFeel && typeof blob.sessionFeel === 'object' && !Array.isArray(blob.sessionFeel)) {
+            sessionFeel = blob.sessionFeel;
+          }
           // Restore Personal Best tile set
           if (Array.isArray(blob.pbLifts)) {
             pbLifts = (typeof _sanitisePBLifts === 'function') ? _sanitisePBLifts(blob.pbLifts) : blob.pbLifts;
@@ -886,7 +895,7 @@ async function cloudLoadAll() {
     let carried = 0;
     if (_localExtras) {
       const m = _mergeLocalProfileExtras({
-        bodyWeightLog, measurementsLog, dailyNotes, customWorkouts,
+        bodyWeightLog, measurementsLog, dailyNotes, sessionFeel, customWorkouts,
         customHIITs: JSON.parse(localStorage.getItem('maxgainz_custom_hiits') || '[]')
       }, _localExtras);
       carried = m.added;
@@ -894,6 +903,7 @@ async function cloudLoadAll() {
         bodyWeightLog = m.bodyWeightLog;
         measurementsLog = m.measurementsLog;
         dailyNotes = m.dailyNotes;
+        sessionFeel = m.sessionFeel;
         customWorkouts.length = 0; m.customWorkouts.forEach(w => customWorkouts.push(w));
         localStorage.setItem('maxgainz_custom', JSON.stringify(customWorkouts));
         localStorage.setItem('maxgainz_custom_hiits', JSON.stringify(m.customHIITs));

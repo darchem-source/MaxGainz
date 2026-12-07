@@ -301,6 +301,63 @@ button.chip { font-family:inherit; }
 #progSubTabs { position: sticky; top: 58px; z-index: 45; background: var(--bg); padding-top: 8px; padding-bottom: 8px !important; margin-bottom: 4px !important; }
 @keyframes csExpand { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
 .card { background: var(--surface); border: 0.5px solid var(--border); border-radius: 16px; margin: 0 16px 10px; overflow: hidden; }
+/* Today, Path view: done card, sets per group, next up, note (see _todayDoneCardHtml) */
+.td-card { background: var(--surface2); border: 0.5px solid var(--border); border-radius: 16px; margin: 0 16px 12px; padding: 16px; }
+.td-done { margin-top: 16px; border: 1px solid rgba(var(--green-rgb),0.35); background: rgba(var(--green-rgb),0.04); }
+.td-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.td-check { width: 34px; height: 34px; border-radius: 10px; background: rgba(var(--green-rgb),0.18); color: var(--green); display: grid; place-items: center; font-weight: 800; font-size: 18px; flex: none; }
+.td-title { font-size: 17px; font-weight: 800; color: var(--text); }
+.td-sub { font-size: 12px; color: var(--text2); }
+.td-chips { display: flex; gap: 8px; margin-top: 14px; }
+.td-chip { flex: 1; background: var(--surface3); border-radius: 10px; padding: 10px 4px; text-align: center; }
+.td-chip b { display: block; font-size: 16px; font-weight: 800; }
+.td-chip small { font-size: 10px; color: var(--text2); }
+.td-hr { height: 1px; background: var(--line2); margin: 14px 0 12px; }
+.td-lbl { font-size: 10px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; color: var(--text2); margin-bottom: 4px; }
+.td-hl { display: flex; align-items: center; gap: 10px; padding: 6px 0; font-size: 13px; }
+.td-hl-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.td-hl-v { color: var(--text-mid); font-size: 12px; font-variant-numeric: tabular-nums; flex: none; }
+.td-tag { font-size: 10px; font-weight: 800; border-radius: 6px; padding: 3px 6px; flex: none; }
+.td-pr { background: rgba(var(--accent-rgb),0.18); color: var(--accent-hi); }
+.td-up { background: rgba(var(--green-rgb),0.16); color: var(--green); }
+.td-vs { display: flex; gap: 8px; margin-top: 8px; }
+.td-vs div { flex: 1; font-size: 11px; color: var(--text2); background: var(--surface3); border-radius: 8px; padding: 7px 9px; }
+.td-vs b { display: block; font-size: 13px; color: var(--text); }
+.td-vs b.td-good { color: var(--green); }
+.td-q { font-size: 13px; font-weight: 700; color: var(--text); }
+.td-link { background: none; border: none; padding: 4px 0; font: inherit; font-size: 12px; font-weight: 700; color: var(--accent-hi); cursor: pointer; }
+.td-feel { display: flex; gap: 6px; margin-top: 10px; }
+.td-feel-b { flex: 1; min-height: 40px; border-radius: 10px; background: var(--surface3); border: 1px solid transparent; color: var(--text-mid); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.td-feel-b.on { border-color: var(--accent); background: rgba(var(--accent-rgb),0.14); color: var(--accent-hi); }
+.td-sec { display: flex; justify-content: space-between; align-items: center; margin: 18px 20px 8px; font-size: 10px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; color: var(--text2); }
+.td-sec .td-link { letter-spacing: 0; text-transform: none; }
+.td-mrow { display: grid; grid-template-columns: 56px 1fr 58px; align-items: center; gap: 10px; font-size: 13px; padding: 4px 0; }
+.td-track { height: 7px; background: var(--line2); border-radius: 5px; overflow: hidden; }
+.td-track i { display: block; height: 100%; border-radius: 5px; background: var(--accent); }
+.td-track i.ok { background: var(--green); }
+.td-n { text-align: right; font-size: 11px; color: var(--text2); font-variant-numeric: tabular-nums; }
+.td-n.ok { color: var(--green); }
+.td-foot { font-size: 11px; color: var(--text2); margin-top: 8px; }
+.td-lift { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13px; }
+.td-lift:first-child { border-top: 0; }
+.td-lift-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.td-lift-w { font-weight: 700; font-variant-numeric: tabular-nums; flex: none; }
+.td-lift-d { width: 56px; text-align: right; font-size: 11px; color: var(--text2); flex: none; }
+.td-k-up { color: var(--green); }
+.td-k-down, .td-k-stall { color: var(--orange); }
+.td-more { color: var(--text2); }
+.td-names { display: flex; flex-wrap: wrap; gap: 5px; }
+.td-names span { background: var(--surface3); border-radius: 6px; padding: 4px 8px; font-size: 11px; color: var(--text2); }
+.td-note { display: flex; gap: 12px; align-items: flex-start; border-left: 3px solid var(--orange); }
+.td-note-pathEnd { border-left-color: var(--accent2); }
+.td-note p { margin: 0; font-size: 13px; line-height: 1.45; color: var(--text-mid); }
+.td-note b { color: var(--text); }
+.td-rcs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.td-rc { font-size: 11.5px; padding: 5px 9px; border-radius: 999px; }
+.td-rc.fresh { background: rgba(var(--green-rgb),0.15); color: var(--green); }
+.td-rc.rec { background: rgba(var(--orange-rgb),0.15); color: var(--orange); }
+.td-mini { display: flex; gap: 8px; margin: 12px 16px 0; }
+.td-mini button { flex: 1; background: transparent; border: 1px dashed var(--border); border-radius: 12px; padding: 11px 8px; font: inherit; font-size: 12px; font-weight: 700; color: var(--text2); cursor: pointer; }
 .btn-p { background: var(--accent); color: #000; border: none; border-radius: var(--radius-md); font-size: 15px; font-weight: 800; padding: var(--space-4); min-height: 48px; cursor: pointer; transition: all var(--dur-fast); }
 .btn-p:active { transform: scale(0.97); }
 .btn-s { background: var(--surface2); color: var(--text); border: 0.5px solid var(--border); border-radius: 12px; font-size: 13px; font-weight: 600; padding: 12px 16px; cursor: pointer; }
@@ -3062,7 +3119,7 @@ function _aiBetaPlan(member, masterRaw, cohortRaw){
 //   session data     completedSessions, _validateSession, _normalizeSessionWeights
 //                    (the last two are in app/rules.js since slice 5; still stubbed in gate 34)
 //   profile state    userProfile, userPreferences, todayProg, userPath, pathHistory,
-//                    bodyWeightLog, measurementsLog, dailyNotes, pbLifts,
+//                    bodyWeightLog, measurementsLog, dailyNotes, sessionFeel, pbLifts,
 //                    customWorkouts, customWeights, HIIT, applyCustomWeights,
 //                    _dashWeightsOk (assigned by cloudLoadAll)
 //   AI prefs         AI_PREFS_KEY, _aiPrefsNormalize, _aiPrefsMerge
@@ -3207,10 +3264,13 @@ function _mergeLocalProfileExtras(cloud, local){
     measurementsLog: byField(cloud.measurementsLog, local.measurementsLog, date).sort((a,b) => String(a.date).localeCompare(String(b.date))),
     customWorkouts:  byField(cloud.customWorkouts, local.customWorkouts, name),
     customHIITs:     byField(cloud.customHIITs, local.customHIITs, name),
-    dailyNotes: Object.assign({}, (cloud.dailyNotes && typeof cloud.dailyNotes === 'object') ? cloud.dailyNotes : {})
+    dailyNotes: Object.assign({}, (cloud.dailyNotes && typeof cloud.dailyNotes === 'object') ? cloud.dailyNotes : {}),
+    sessionFeel: Object.assign({}, (cloud.sessionFeel && typeof cloud.sessionFeel === 'object') ? cloud.sessionFeel : {})
   };
   const ln = (local.dailyNotes && typeof local.dailyNotes === 'object') ? local.dailyNotes : {};
   Object.keys(ln).forEach(k => { if(!(k in out.dailyNotes)){ out.dailyNotes[k] = ln[k]; added++; } });
+  const lf = (local.sessionFeel && typeof local.sessionFeel === 'object') ? local.sessionFeel : {};
+  Object.keys(lf).forEach(k => { if(!(k in out.sessionFeel)){ out.sessionFeel[k] = lf[k]; added++; } });
   out.added = added;
   return out;
 }
@@ -3385,7 +3445,7 @@ function _stashUnsynced(){
     // measurements, notes, custom workouts) — restored and merged on sign-in.
     try {
       st.profileData = JSON.parse(JSON.stringify({
-        bodyWeightLog, measurementsLog, dailyNotes,
+        bodyWeightLog, measurementsLog, dailyNotes, sessionFeel,
         customWorkouts: Array.isArray(customWorkouts) ? customWorkouts : [],
         customHIITs: JSON.parse(localStorage.getItem('maxgainz_custom_hiits') || '[]')
       }));
@@ -3425,6 +3485,7 @@ function _restoreStash(){
     if(Array.isArray(d.bodyWeightLog)) bodyWeightLog = d.bodyWeightLog;
     if(Array.isArray(d.measurementsLog)) measurementsLog = d.measurementsLog;
     if(d.dailyNotes && typeof d.dailyNotes === 'object') dailyNotes = d.dailyNotes;
+    if(d.sessionFeel && typeof d.sessionFeel === 'object') sessionFeel = d.sessionFeel;
     if(Array.isArray(d.customWorkouts)){
       const cw = (typeof _sanitiseCustomWorkouts === 'function') ? _sanitiseCustomWorkouts(d.customWorkouts) : d.customWorkouts;
       customWorkouts.length = 0; cw.forEach(w => customWorkouts.push(w));
@@ -3590,6 +3651,7 @@ async function cloudSaveProfile(opts) {
     bodyWeightLog,
     measurementsLog: Array.isArray(measurementsLog) ? measurementsLog : [],
     dailyNotes: (dailyNotes && typeof dailyNotes === 'object' && !Array.isArray(dailyNotes)) ? dailyNotes : {},
+    sessionFeel: (sessionFeel && typeof sessionFeel === 'object' && !Array.isArray(sessionFeel)) ? sessionFeel : {},
     onboarded: !!localStorage.getItem('maxgainz_onboarded'),
     pbLifts: Array.isArray(pbLifts) ? pbLifts : [],
     prefs: {
@@ -3720,7 +3782,7 @@ async function cloudLoadAll() {
   if (_pend.profile && !_profileLocalWins) {
     try {
       _localExtras = JSON.parse(JSON.stringify({
-        bodyWeightLog, measurementsLog, dailyNotes,
+        bodyWeightLog, measurementsLog, dailyNotes, sessionFeel,
         customWorkouts: Array.isArray(customWorkouts) ? customWorkouts : [],
         customHIITs: JSON.parse(localStorage.getItem('maxgainz_custom_hiits') || '[]')
       }));
@@ -3901,6 +3963,10 @@ async function cloudLoadAll() {
           if (blob.dailyNotes && typeof blob.dailyNotes === 'object' && !Array.isArray(blob.dailyNotes)) {
             dailyNotes = blob.dailyNotes;
           }
+          // Restore post-session check-ins (object keyed by date|workout)
+          if (blob.sessionFeel && typeof blob.sessionFeel === 'object' && !Array.isArray(blob.sessionFeel)) {
+            sessionFeel = blob.sessionFeel;
+          }
           // Restore Personal Best tile set
           if (Array.isArray(blob.pbLifts)) {
             pbLifts = (typeof _sanitisePBLifts === 'function') ? _sanitisePBLifts(blob.pbLifts) : blob.pbLifts;
@@ -3928,7 +3994,7 @@ async function cloudLoadAll() {
     let carried = 0;
     if (_localExtras) {
       const m = _mergeLocalProfileExtras({
-        bodyWeightLog, measurementsLog, dailyNotes, customWorkouts,
+        bodyWeightLog, measurementsLog, dailyNotes, sessionFeel, customWorkouts,
         customHIITs: JSON.parse(localStorage.getItem('maxgainz_custom_hiits') || '[]')
       }, _localExtras);
       carried = m.added;
@@ -3936,6 +4002,7 @@ async function cloudLoadAll() {
         bodyWeightLog = m.bodyWeightLog;
         measurementsLog = m.measurementsLog;
         dailyNotes = m.dailyNotes;
+        sessionFeel = m.sessionFeel;
         customWorkouts.length = 0; m.customWorkouts.forEach(w => customWorkouts.push(w));
         localStorage.setItem('maxgainz_custom', JSON.stringify(customWorkouts));
         localStorage.setItem('maxgainz_custom_hiits', JSON.stringify(m.customHIITs));
@@ -8314,6 +8381,7 @@ function saveLocalCache() {
       bodyWeightLog,
       measurementsLog,
       dailyNotes,
+      sessionFeel,
       savedAt: new Date().toISOString()
     }));
   } catch(e) {}
@@ -9450,6 +9518,7 @@ function _buildExportPayload(){
     bodyWeightLog:  bodyWeightLog || [],
     measurementsLog: measurementsLog || [],
     dailyNotes:     (dailyNotes && typeof dailyNotes === 'object' && !Array.isArray(dailyNotes)) ? dailyNotes : {},
+    sessionFeel:    (sessionFeel && typeof sessionFeel === 'object' && !Array.isArray(sessionFeel)) ? sessionFeel : {},
     // Preferences
     prefs: {
       speedUnit:    lsReadRaw('userSpeedUnit')    || 'mph',
@@ -9592,6 +9661,11 @@ function applyImportPayload(payload){
   if(typeof dailyNotes !== 'undefined' && payload.dailyNotes && typeof payload.dailyNotes === 'object' && !Array.isArray(payload.dailyNotes)){
     Object.keys(dailyNotes).forEach(k => delete dailyNotes[k]);
     Object.assign(dailyNotes, payload.dailyNotes);
+  }
+  // Post-session check-ins (same shape as daily notes)
+  if(typeof sessionFeel !== 'undefined' && payload.sessionFeel && typeof payload.sessionFeel === 'object' && !Array.isArray(payload.sessionFeel)){
+    Object.keys(sessionFeel).forEach(k => delete sessionFeel[k]);
+    Object.assign(sessionFeel, payload.sessionFeel);
   }
 
   // Today programme (exported since Phase 3): only a programme this app knows.
@@ -9757,6 +9831,9 @@ let measurementsLog = stored ? (stored.measurementsLog || []) : [];
 // Daily notes — object keyed by local 'YYYY-MM-DD' → free-text note for the day.
 // Surfaced via the "Leave a note" Today's Focus card. Persisted/synced like the logs.
 let dailyNotes = (stored && stored.dailyNotes && typeof stored.dailyNotes === 'object' && !Array.isArray(stored.dailyNotes)) ? stored.dailyNotes : {};
+// Post-session check-ins — object keyed by 'YYYY-MM-DD|workout name' → 'easy'|'good'|'hard'|'brutal'.
+// Set on Today's done card (setSessionFeel). Persisted/synced exactly like dailyNotes.
+let sessionFeel = (stored && stored.sessionFeel && typeof stored.sessionFeel === 'object' && !Array.isArray(stored.sessionFeel)) ? stored.sessionFeel : {};
 
 // User profile - stored separately
 let userProfile = stored && stored.userProfile ? stored.userProfile : {
@@ -27210,9 +27287,11 @@ function _renderDailyFocusCard(){
 }
 function _renderDailyFocusCardInner(){
   const now = new Date();
-  let icon, title, bodyHtml, aiWorded = false;
+  let icon, title, bodyHtml, aiWorded = false, skipCard = false;
   if(_todayGymSessionLogged() || (typeof _isTodayFocusWorkoutDone === 'function' && _isTodayFocusWorkoutDone())){
     icon = '✅'; title = 'Done for today'; bodyHtml = esc('Today\'s workout is logged — great work!');
+    // With a Path, Today's done card already says this (and more).
+    skipCard = typeof isPathActive === 'function' && isPathActive();
   } else {
     const lift = _focusLiftPick();
     let B = null;
@@ -27236,7 +27315,7 @@ function _renderDailyFocusCardInner(){
     try { cu = facts.pick === 'week' ? _getAddOnCatchUpSuggestion() : null; } catch(e){ cu = null; }
     if(cu){ aiWorded = false; bodyHtml = esc(_focusCatchUpText(facts.week, cu.missedDay)); }
   }
-  let html = `
+  let html = skipCard ? '' : `
     <div style="margin:12px 16px 0;background:var(--surface2);border:0.5px solid var(--border);border-radius:14px;padding:13px 14px;display:flex;align-items:center;gap:12px;">
       <div style="font-size:22px;flex-shrink:0;" aria-hidden="true">${typeof icon === 'function' ? icon(now) : icon}</div>
       <div style="flex:1;min-width:0;">
@@ -28103,7 +28182,8 @@ function hasCorePathWorkoutBeenCompletedToday(programme) {
     date:       match.date instanceof Date ? match.date : new Date(match.date),
     durationMin: match.durationMin || 0,
     volume:     match.volume || 0,
-    exercises:  match.exercises || 0
+    exercises:  match.exercises || 0,
+    session:    match
   };
 }
 
@@ -28124,6 +28204,309 @@ function _syncTodayHdrHeight(){
     hdr._hdrRO = new ResizeObserver(set);
     hdr._hdrRO.observe(hdr);
   }
+}
+
+// ── TODAY: what happened, where the week stands, what's next ──────────────
+// Once the day's session is logged (or on a rest day) Today answers three
+// questions instead of saying "done" three times: one done card with the
+// session's highlights and a one-tap check-in, sets per muscle group this week
+// against the plan, and the next session with its target weights — plus at most
+// one note (a stalled lift, the Path ending). The pure parts take everything as
+// arguments (gate 43); the glue below them reads app state.
+const SESSION_FEEL = [['easy','Easy'],['good','Good'],['hard','Hard'],['brutal','Brutal']];
+const TODAY_GROUPS = [['push','Push'],['pull','Pull'],['legs','Legs'],['core','Core']];
+
+// The key a session's check-in is stored under in sessionFeel: local date + workout name.
+function _sessionFeelKey(s){
+  const d = s ? (s.date instanceof Date ? s.date : new Date(s.date)) : null;
+  return d && isFinite(d.getTime()) ? _localYMD(d) + '|' + String(s.day || '') : '';
+}
+// Pure: the logged sets of one setLog entry that carry a load and reps.
+function _loadedSets(entry){
+  return _lastSetsFromLog(entry).filter(x => x.r && x.w > 0);
+}
+// Pure: what stood out in one session against every session before it.
+// prs: heavier than ever before on that lift; best: a better estimated 1RM than
+// ever, without a heavier weight (more reps). A first time on a lift is neither.
+// vsLast: volume (%) and duration (min) against the last session of the same workout.
+function _sessionHighlights(sess, sessions){
+  const out = { prs:[], best:[], vsLast:null };
+  if(!sess || !sess.setLog) return out;
+  const t = new Date(sess.date).getTime();
+  const prior = (sessions || []).filter(s => {
+    if(!s || s === sess || s.manualActivity) return false;
+    const st = new Date(s.date).getTime();
+    return isFinite(st) && st < t;
+  });
+  const bestW = {}, bestE = {};
+  prior.forEach(s => {
+    Object.keys(s.setLog || {}).forEach(name => {
+      const sets = _loadedSets(s.setLog[name]);
+      if(!sets.length) return;
+      const w = Math.max.apply(null, sets.map(x => x.w));
+      const e = Math.max.apply(null, sets.map(x => calc1RM(x.w, x.r)));
+      if(!(bestW[name] >= w)) bestW[name] = w;
+      if(!(bestE[name] >= e)) bestE[name] = e;
+    });
+  });
+  Object.keys(sess.setLog).forEach(name => {
+    const sets = _loadedSets(sess.setLog[name]);
+    if(!sets.length || !(name in bestW)) return;
+    const top = sets.reduce((a, b) => (b.w > a.w || (b.w === a.w && b.r > a.r)) ? b : a);
+    const e = Math.max.apply(null, sets.map(x => calc1RM(x.w, x.r)));
+    if(top.w > bestW[name]) out.prs.push({ name, weight: top.w, reps: top.r, gain: Math.round((top.w - bestW[name]) * 100) / 100 });
+    else if(Math.round(e) > Math.round(bestE[name])) out.best.push({ name, from: Math.round(bestE[name]), to: Math.round(e) });
+  });
+  out.prs.sort((a, b) => b.gain - a.gain);
+  out.best.sort((a, b) => (b.to - b.from) - (a.to - a.from));
+  const prev = prior.filter(s => s.day === sess.day)
+    .sort((a, b) => new Date(b.date) - new Date(a.date))[0];
+  if(prev){
+    const v0 = Number(prev.volume) || 0, v1 = Number(sess.volume) || 0;
+    const d0 = Number(prev.durationMin) || 0, d1 = Number(sess.durationMin) || 0;
+    const vs = { volPct: v0 > 0 && v1 > 0 ? Math.round((v1 - v0) / v0 * 100) : null,
+                 durDiff: d0 > 0 && d1 > 0 ? Math.round(d1 - d0) : null };
+    if(vs.volPct !== null || vs.durDiff !== null) out.vsLast = vs;
+  }
+  return out;
+}
+// Pure: sets per muscle group logged in [fromMs, toMs). A set is split across
+// groups the way splitsOf splits its exercise (a deadlift: 0.6 pull, 0.4 legs).
+function _groupSetsDone(sessions, fromMs, toMs, splitsOf){
+  const out = { push:0, pull:0, legs:0, core:0 };
+  (sessions || []).forEach(s => {
+    if(!s || s.manualActivity || !s.setLog) return;
+    const t = new Date(s.date).getTime();
+    if(!(t >= fromMs && t < toMs)) return;
+    Object.keys(s.setLog).forEach(name => {
+      const e = s.setLog[name];
+      const n = Array.isArray(e && e.reps) ? e.reps.filter(r => Number(r) > 0).length : 0;
+      const sp = n ? splitsOf(name) : null;
+      (sp || []).forEach(x => { if(x && x.cat in out) out[x.cat] += n * (Number(x.f) || 0); });
+    });
+  });
+  Object.keys(out).forEach(g => { out[g] = Math.round(out[g]); });
+  return out;
+}
+// Pure: the plan's sets per group in one week — every day of the rotation,
+// scaled to the days trained per week (a 6-day rotation done 4×/week is 4/6 of it).
+function _groupSetsPlanned(days, perWeek, splitsOf){
+  const out = { push:0, pull:0, legs:0, core:0 };
+  const D = (days || []).filter(Array.isArray);
+  if(!D.length || !(perWeek > 0)) return out;
+  D.forEach(exs => exs.forEach(ex => {
+    const n = parseInt(ex && ex.sets, 10) || 0;
+    const sp = n ? splitsOf(ex.name) : null;
+    (sp || []).forEach(x => { if(x && x.cat in out) out[x.cat] += n * (Number(x.f) || 0); });
+  }));
+  const k = perWeek / D.length;
+  Object.keys(out).forEach(g => { out[g] = Math.round(out[g] * k); });
+  return out;
+}
+// Pure: hours since each group was last trained, within the last windowH hours (else null).
+function _groupHoursSince(sessions, nowMs, splitsOf, windowH){
+  const out = { push:null, pull:null, legs:null, core:null };
+  (sessions || []).forEach(s => {
+    if(!s || s.manualActivity || !s.setLog) return;
+    const h = (nowMs - new Date(s.date).getTime()) / 36e5;
+    if(!(h >= 0 && h < windowH)) return;
+    Object.keys(s.setLog).forEach(name => {
+      (splitsOf(name) || []).forEach(x => {
+        if(x && x.cat in out && Number(x.f) >= 0.25 && (out[x.cat] === null || h < out[x.cat])) out[x.cat] = h;
+      });
+    });
+  });
+  return out;
+}
+// Pure: days from today to the next planned core day (0 = today, null = none).
+// weekdays: the Path's day names ('Monday'…); dow: today's getDay(); todayOpen:
+// today is a core day whose session is still to do.
+function _daysToNextCoreDay(weekdays, dow, todayOpen){
+  const names = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+  const W = Array.isArray(weekdays) ? weekdays : [];
+  for(let i = todayOpen ? 0 : 1; i <= 7; i++){ if(W.includes(names[(dow + i) % 7])) return i; }
+  return null;
+}
+// Pure: 'today' / 'tomorrow' / 'on Wed 9 Dec' for a day offset from now.
+function _whenLabel(i, now){
+  if(i === 0) return 'today';
+  if(i === 1) return 'tomorrow';
+  const d = new Date(now.getTime()); d.setDate(d.getDate() + i);
+  return 'on ' + d.toLocaleDateString('en-GB', { weekday:'short', day:'numeric', month:'short' });
+}
+// Pure: one line of the next-session preview from a lift's state: the weight to
+// use and what changed since last time.
+function _nextLiftLine(c){
+  const st = (c && c.st) || {};
+  const cur = Number(st.current) || 0, sug = Number(st.suggested) || 0;
+  const weight = sug > 0 ? sug : (cur > 0 ? cur : (Number(c && c.planned) || 0));
+  const d = Math.round((sug - cur) * 100) / 100;
+  let tag = 'hold', kind = 'hold';
+  if(st.plateau && st.plateau.detected && st.action !== 'deload'){ tag = 'stalled'; kind = 'stall'; }
+  else if(st.action === 'increase' && d > 0){ tag = '+' + d + ' kg'; kind = 'up'; }
+  else if(st.action === 'deload' && d < 0){ tag = '−' + Math.abs(d) + ' kg'; kind = 'down'; }
+  else if(st.action === 'reps'){ tag = '+ reps'; kind = 'up'; }
+  return { name: String(c && c.name || ''), weight, unit: (c && c.unit) || 'kg', reps: String(c && c.reps || ''), tag, kind };
+}
+// Pure: the one note worth a card, or null. cands: next session's lifts (with st);
+// daysToPathEnd: whole days until the Path ends (null = no Path).
+function _todayNoteFacts(cands, daysToPathEnd){
+  const stuck = (cands || []).find(c => c && c.st && c.st.plateau && c.st.plateau.detected && c.st.plateau.detail);
+  if(stuck) return { kind:'stall', name: stuck.name, weight: stuck.st.current, unit: stuck.unit || 'kg',
+    sessions: stuck.st.plateau.sessionsStuck || 3, detail: String(stuck.st.plateau.detail) };
+  if(typeof daysToPathEnd === 'number' && daysToPathEnd >= 0 && daysToPathEnd <= 7) return { kind:'pathEnd', days: daysToPathEnd };
+  return null;
+}
+
+// ── glue ──
+function _pathRotationDays(prog){
+  if(prog === 'ULF') return ['Upper','Lower','Full Body'];
+  if(prog === 'PPL') return _pplCycleDays();
+  const lib = isLibraryProgramme(prog) ? getLibraryProgramme(prog) : null;
+  return lib && Array.isArray(lib.schedule) ? lib.schedule.map(d => d.day) : [];
+}
+function _todaySection(label, linkHtml){
+  return `<div class="td-sec"><span>${label}</span>${linkHtml || ''}</div>`;
+}
+// Tap a check-in chip: set it, or clear it when tapped again. Synced with the profile.
+function setSessionFeel(key, val){
+  if(!key || !SESSION_FEEL.some(f => f[0] === val)) return;
+  if(typeof sessionFeel !== 'object' || !sessionFeel) sessionFeel = {};
+  if(sessionFeel[key] === val) delete sessionFeel[key]; else sessionFeel[key] = val;
+  if(typeof saveLocalCache === 'function') saveLocalCache();
+  try { cloudSaveProfile(); } catch(e){}
+  renderToday();
+}
+function _todayDoneCardHtml(completion, nextDay){
+  const s = completion.session || null;
+  const timeStr = completion.date.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+  const volStr = completion.volume >= 1000
+    ? (Math.round(completion.volume / 100) / 10) + 'k kg'
+    : completion.volume ? completion.volume + ' kg' : '';
+  const chips = [
+    completion.durationMin ? [completion.durationMin + 'm', 'Duration'] : null,
+    volStr ? [volStr, 'Volume'] : null,
+    completion.exercises ? [completion.exercises, 'Exercises'] : null
+  ].filter(Boolean).map(c => `<div class="td-chip"><b>${esc(c[0])}</b><small>${c[1]}</small></div>`).join('');
+  let hl = { prs:[], best:[], vsLast:null };
+  try { if(s) hl = _sessionHighlights(s, completedSessions); } catch(e){}
+  const rows = hl.prs.slice(0, 3).map(p =>
+      `<div class="td-hl"><span class="td-tag td-pr">PR</span><span class="td-hl-n">${esc(p.name)}</span><span class="td-hl-v">${esc(p.weight)} kg × ${esc(p.reps)} · +${esc(p.gain)} kg</span></div>`)
+    .concat(hl.best.slice(0, Math.max(0, 3 - hl.prs.length)).map(b =>
+      `<div class="td-hl"><span class="td-tag td-up">↑ e1RM</span><span class="td-hl-n">${esc(b.name)}</span><span class="td-hl-v">${esc(b.from)} → ${esc(b.to)} kg</span></div>`)).join('');
+  const vs = hl.vsLast;
+  const fmtSigned = (n, u) => (n > 0 ? '+' : n < 0 ? '−' : '±') + Math.abs(n) + u;
+  const vsHtml = vs ? `<div class="td-vs">
+      ${vs.volPct !== null ? `<div><b class="${vs.volPct >= 0 ? 'td-good' : ''}">${fmtSigned(vs.volPct, '%')}</b>volume vs last ${esc(completion.dayName)}</div>` : ''}
+      ${vs.durDiff !== null ? `<div><b>${fmtSigned(vs.durDiff, ' min')}</b>${vs.durDiff <= 0 ? 'quicker than' : 'longer than'} last time</div>` : ''}
+    </div>` : '';
+  const highlights = (rows || vsHtml) ? `<div class="td-hr"></div><div class="td-lbl">Highlights</div>${rows}${vsHtml}` : '';
+  // One-tap check-in, and bodyweight if none is logged today.
+  const key = s ? _sessionFeelKey(s) : '';
+  const cur = key && typeof sessionFeel === 'object' && sessionFeel ? sessionFeel[key] : null;
+  const todayYMD = _localYMD(new Date());
+  const bwToday = Array.isArray(bodyWeightLog) && bodyWeightLog.some(e => e && String(e.date).slice(0, 10) === todayYMD);
+  const feel = key ? `<div class="td-hr"></div>
+    <div class="td-row"><span class="td-q" id="tdFeelQ">How did it feel?</span>${bwToday ? '' : '<button type="button" class="td-link" onclick="openBWLog()">+ Log bodyweight</button>'}</div>
+    <div class="td-feel" role="group" aria-labelledby="tdFeelQ">${SESSION_FEEL.map(f =>
+      `<button type="button" class="td-feel-b${cur === f[0] ? ' on' : ''}" aria-pressed="${cur === f[0]}" data-k="${esc(key)}" data-v="${f[0]}" onclick="setSessionFeel(this.dataset.k,this.dataset.v)">${f[1]}</button>`).join('')}</div>` : '';
+  return `
+    <div class="td-card td-done">
+      <div class="td-row" style="justify-content:flex-start;gap:12px;">
+        <div class="td-check" aria-hidden="true">✓</div>
+        <div style="flex:1;min-width:0;">
+          <div class="td-title">${esc(completion.dayName)} — done</div>
+          <div class="td-sub">Finished ${timeStr} · today's path workout</div>
+        </div>
+      </div>
+      ${chips ? `<div class="td-chips">${chips}</div>` : ''}
+      ${highlights}
+      ${feel}
+    </div>`;
+}
+function _todayWeekSetsHtml(prog, nextDay, when){
+  const days = _pathRotationDays(prog).map(d => getExercisesForPathDay(prog, d) || []);
+  const perWeek = userPath && userPath.coreSchedule ? Number(userPath.coreSchedule.daysPerWeek) || 0 : 0;
+  const plan = _groupSetsPlanned(days, perWeek, getSplits);
+  const now = new Date();
+  const wStart = new Date(now); wStart.setHours(0,0,0,0); wStart.setDate(wStart.getDate() - ((wStart.getDay() + 6) % 7));
+  const done = _groupSetsDone(completedSessions, wStart.getTime(), wStart.getTime() + 7 * 864e5, getSplits);
+  const groups = TODAY_GROUPS.filter(g => plan[g[0]] > 0);
+  if(!groups.length) return '';
+  const rows = groups.map(([g, label]) => {
+    const p = plan[g], d = done[g], ok = d >= p;
+    const pct = Math.min(100, Math.round(d / p * 100));
+    return `<div class="td-mrow"><span>${label}</span><div class="td-track" role="img" aria-label="${label}: ${d} of ${p} sets"><i class="${ok ? 'ok' : ''}" style="width:${pct}%"></i></div><span class="td-n${ok ? ' ok' : ''}">${d}/${p}${ok ? ' ✓' : ''}</span></div>`;
+  }).join('');
+  // Which open gaps the next session closes.
+  let hint = '';
+  if(nextDay){
+    const nx = {};
+    (getExercisesForPathDay(prog, nextDay) || []).forEach(ex => (getSplits(ex.name) || []).forEach(x => { if(x && Number(x.f) >= 0.5) nx[x.cat] = true; }));
+    const fills = groups.filter(([g]) => nx[g] && done[g] < plan[g]).map(g => g[1].toLowerCase());
+    if(fills.length) hint = `<div class="td-foot">${esc(nextDay)} ${esc(when)} covers ${fills.join(' & ')}</div>`;
+  }
+  return _todaySection('Sets per muscle group · this week') + `<div class="td-card">${rows}${hint}</div>`;
+}
+function _todayNextUpHtml(prog, nextDay, when, cands){
+  if(!nextDay) return '';
+  const exs = getExercisesForPathDay(prog, nextDay) || [];
+  if(!exs.length) return '';
+  const estMin = Math.max(20, exs.length * 9);
+  const lines = (cands || []).slice(0, 3).map(_nextLiftLine);
+  const shown = new Set(lines.map(l => l.name));
+  const rest = exs.filter(e => e && !shown.has(e.name)).length;
+  const body = lines.length
+    ? lines.map(l => `<div class="td-lift"><span class="td-lift-n">${esc(l.name)}</span><span class="td-lift-w">${esc(l.weight)} ${esc(l.unit)}${l.reps ? ' × ' + esc(l.reps) : ''}</span><span class="td-lift-d td-k-${l.kind}">${esc(l.tag)}</span></div>`).join('')
+      + (rest > 0 ? `<div class="td-lift td-more">+ ${rest} more</div>` : '')
+    : `<div class="td-names">${exs.slice(0, 5).map(e => `<span>${esc(e.name)}</span>`).join('')}${exs.length > 5 ? `<span>+${exs.length - 5} more</span>` : ''}</div>`;
+  const whenCap = when.charAt(0).toUpperCase() + when.slice(1);
+  return _todaySection('Next up · ' + esc(whenCap), `<button type="button" class="td-link" onclick="goTab2('path')">Full plan ›</button>`)
+    + `<div class="td-card">
+      <div class="td-row"><div class="td-title" style="font-size:16px;">${esc(nextDay)}</div><span class="td-sub">${exs.length} exercises · ~${estMin} min</span></div>
+      <div style="margin-top:6px;">${body}</div>
+    </div>`;
+}
+function _todayNoteHtml(cands){
+  let days = null;
+  try {
+    if(userPath && userPath.endDate){
+      const end = new Date(userPath.endDate + 'T00:00:00'), t = new Date(); t.setHours(0,0,0,0);
+      days = Math.round((end - t) / 864e5);
+    }
+  } catch(e){ days = null; }
+  const f = _todayNoteFacts(cands, days);
+  if(!f) return '';
+  const text = f.kind === 'stall'
+    ? `<b>${esc(f.name)} has stalled</b> at ${esc(f.weight)} ${esc(f.unit)} for ${esc(f.sessions)} sessions. ${esc(f.detail)}`
+    : `<b>Your path ends ${f.days === 0 ? 'today' : f.days === 1 ? 'tomorrow' : 'in ' + f.days + ' days'}.</b> Pick what comes next on the Plan tab.`;
+  return `<div class="td-card td-note td-note-${f.kind}"><span aria-hidden="true">${f.kind === 'stall' ? '💡' : '🏁'}</span><p>${text}</p></div>`;
+}
+function _todayRecoveryHtml(nextDay, when){
+  const h = _groupHoursSince(completedSessions, Date.now(), getSplits, 48);
+  const chips = TODAY_GROUPS.map(([g, label]) => {
+    if(h[g] === null) return `<span class="td-rc fresh">${label} · fresh</span>`;
+    const ago = h[g] < 24 ? 'today' : '1 day ago';
+    return `<span class="td-rc rec">${label} · ${ago}</span>`;
+  }).join('');
+  const title = nextDay ? `Recover — ${esc(nextDay)} is ${esc(when)}` : 'Recover';
+  return `
+    <div class="td-lbl" style="color:var(--accent2);">Rest day</div>
+    <div class="td-title" style="font-size:18px;margin-top:2px;">${title}</div>
+    <div class="td-sub" style="margin-top:2px;">Recovery is part of the programme. Eat well, sleep well.</div>
+    <div class="td-rcs" aria-label="Muscle groups trained in the last 48 hours">${chips}</div>`;
+}
+// The look-ahead cards (week, next up, note) for a rest day or a finished training day.
+function _todayLookAheadHtml(prog, todayOpen){
+  try {
+    if(!prog) return '';
+    const nextDay = getNextPathDay(prog);
+    const i = _daysToNextCoreDay(userPath.coreSchedule && userPath.coreSchedule.preferredDays, new Date().getDay(), todayOpen);
+    const when = i === null ? 'next' : _whenLabel(i, new Date());
+    let cands = [];
+    try { cands = nextDay ? _coachCandidates(getExercisesForPathDay(prog, nextDay) || []) : []; } catch(e){ cands = []; }
+    return _todayWeekSetsHtml(prog, nextDay, when) + _todayNextUpHtml(prog, nextDay, when, cands) + _todayNoteHtml(cands);
+  } catch(e){ return ''; }   // never break Today
 }
 
 function renderTodayWithPath() {
@@ -28206,10 +28589,14 @@ function renderTodayWithPath() {
   const _loggedToday = completedSessions
     .map((s, idx) => ({ s, idx }))
     .filter(({ s }) => new Date(s.date) >= _todayStart);
-  if(_loggedToday.length){
+  // Today's path session and add-on have cards of their own below; list the rest.
+  const _coreDoneEarly = (!todayInfo.isRestDay && todayInfo.coreWorkout) ? hasCorePathWorkoutBeenCompletedToday(todayInfo.coreWorkout) : null;
+  const _addOnDoneEarly = (!todayInfo.isRestDay && todayInfo.addOnWorkout) ? _findTodayAddOnSession(todayInfo.addOnWorkout) : null;
+  const _loggedExtra = _loggedToday.filter(({ s }) => !(_coreDoneEarly && s === _coreDoneEarly.session) && s !== _addOnDoneEarly);
+  if(_loggedExtra.length){
     html += `<div style="margin:12px 16px 0;">
-      <div style="font-size:10px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:1.5px;margin-bottom:6px;">✓ LOGGED TODAY</div>
-      ${_loggedToday.map(({ s, idx }) => {
+      <div style="font-size:10px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:1.5px;margin-bottom:6px;">✓ ${_coreDoneEarly || _addOnDoneEarly ? 'ALSO ' : ''}LOGGED TODAY</div>
+      ${_loggedExtra.map(({ s, idx }) => {
         const t = new Date(s.date).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
         const isManual = !!s.manualActivity;
         const isHIIT   = typeof HIIT !== 'undefined' && HIIT.some(h => h.name === s.day);
@@ -28324,11 +28711,17 @@ function renderTodayWithPath() {
           </button>
         </div>`;
     } else {
+      let _restHead = '';
+      try {
+        const _rp = userPath && userPath.programme;
+        const _rNext = _rp ? getNextPathDay(_rp) : null;
+        const _ri = _daysToNextCoreDay(userPath.coreSchedule && userPath.coreSchedule.preferredDays, new Date().getDay(), false);
+        _restHead = _todayRecoveryHtml(_rNext, _ri === null ? 'next' : _whenLabel(_ri, new Date()));
+      } catch(e){ _restHead = '<div class="td-title">Rest Day</div>'; }
       html += `
-        <div style="margin:16px;background:var(--surface2);border-radius:16px;padding:20px;text-align:center;">
-          <div style="font-size:36px;margin-bottom:8px;">😴</div>
-          <div style="font-size:18px;font-weight:800;color:var(--text);margin-bottom:4px;">Rest Day</div>
-          <div style="font-size:13px;color:var(--text2);margin-bottom:16px;">Recovery is part of the programme. Eat well, sleep well.</div>
+        <div style="margin:16px;background:var(--surface2);border-radius:16px;padding:18px;">
+          ${_restHead}
+          <div style="height:16px;"></div>
           ${addOnCatchUp ? _addOnCatchUpCardHtml(addOnCatchUp, true) : ''}
           ${typeof _renderActiveRecovery === 'function' ? _renderActiveRecovery() : ''}
           <div style="display:flex;flex-direction:column;gap:10px;">
@@ -28376,37 +28769,8 @@ function renderTodayWithPath() {
       const completion = hasCorePathWorkoutBeenCompletedToday(prog);
 
       if(completion){
-        // ── Already completed today: show completion badge ──
-        const timeStr = completion.date.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
-        const volStr = completion.volume >= 1000
-          ? (Math.round(completion.volume / 100) / 10) + 'k kg'
-          : completion.volume ? completion.volume + 'kg' : '';
-        const nextDay = getNextPathDay(prog);
-        const nextExs = nextDay ? getExercisesForPathDay(prog, nextDay) : [];
-        const statBlocks = [
-          completion.durationMin ? `<div style="flex:1;background:var(--surface3);border-radius:10px;padding:10px;text-align:center;"><div style="font-size:16px;font-weight:800;">${completion.durationMin}m</div><div style="font-size:10px;color:var(--text2);">Duration</div></div>` : '',
-          volStr                  ? `<div style="flex:1;background:var(--surface3);border-radius:10px;padding:10px;text-align:center;"><div style="font-size:16px;font-weight:800;">${volStr}</div><div style="font-size:10px;color:var(--text2);">Volume</div></div>` : '',
-          completion.exercises    ? `<div style="flex:1;background:var(--surface3);border-radius:10px;padding:10px;text-align:center;"><div style="font-size:16px;font-weight:800;">${completion.exercises}</div><div style="font-size:10px;color:var(--text2);">Exercises</div></div>` : ''
-        ].filter(Boolean).join('');
-        html += `
-          <div style="margin:16px 16px 0;">
-            <div style="font-size:10px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:1.5px;margin-bottom:8px;">TODAY'S PATH WORKOUT</div>
-            <div style="background:rgba(57,224,155,0.04);border:1px solid rgba(57,224,155,0.35);border-radius:16px;padding:18px;">
-              <div style="display:flex;align-items:center;gap:12px;margin-bottom:${statBlocks ? '14px' : '0'};">
-                <div style="font-size:28px;">✅</div>
-                <div>
-                  <div style="font-size:18px;font-weight:800;color:var(--green);">${esc(completion.dayName)} Done!</div>
-                  <div style="font-size:12px;color:var(--text2);">Completed at ${timeStr}</div>
-                </div>
-              </div>
-              ${statBlocks ? `<div style="display:flex;gap:8px;margin-bottom:${nextDay ? '14px' : '0'};">${statBlocks}</div>` : ''}
-              ${nextDay ? `
-              <div style="padding-top:12px;border-top:0.5px solid var(--border);">
-                <div style="font-size:10px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:1px;margin-bottom:4px;">Next scheduled</div>
-                <div style="font-size:14px;font-weight:700;">${nextDay}${nextExs.length ? ' · ' + nextExs.length + ' exercises' : ''}</div>
-              </div>` : ''}
-            </div>
-          </div>`;
+        // ── Already completed today: one card — stats, highlights, check-in ──
+        html += _todayDoneCardHtml(completion, getNextPathDay(prog));
       } else {
         // ── Not done yet: show start session button ──
         const dayName = getNextPathDay(prog);
@@ -28589,23 +28953,17 @@ function renderTodayWithPath() {
     }
   }
 
+  // ── LOOK AHEAD (rest day, or today's session done): week so far, next session, one note ──
+  const _coreOpen = !todayInfo.isRestDay && todayInfo.coreWorkout && !hasCorePathWorkoutBeenCompletedToday(todayInfo.coreWorkout);
+  if(!_coreOpen) html += _todayLookAheadHtml(userPath.programme, false);
+
   // ── EXTRA BUTTONS (non-rest days only — rest day has its own buttons above) ──
   if(!todayInfo.isRestDay){
     if(addOnCatchUp) html += _addOnCatchUpCardHtml(addOnCatchUp, false);
     html += `
-      <div style="margin:12px 16px 0;display:flex;flex-direction:column;gap:8px;">
-        <button onclick="openActivityLog()"
-          style="width:100%;background:var(--surface2);border:0.5px solid var(--border);border-radius:12px;padding:12px 16px;font-size:13px;font-weight:700;color:var(--text2);cursor:pointer;display:flex;align-items:center;gap:8px;">
-          <span style="font-size:16px;">🏃</span>
-          <div style="text-align:left;">
-            <div>Log a different workout</div>
-            <div style="font-size:11px;font-weight:500;opacity:0.7;margin-top:1px;">In addition to or instead of your path workout</div>
-          </div>
-        </button>
-        <button onclick="openAdhocModal()"
-          style="width:100%;background:transparent;border:1px dashed var(--border);border-radius:12px;padding:11px;font-size:12px;font-weight:700;color:var(--text2);cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;">
-          <span style="font-size:15px;">＋</span> Add extra structured session
-        </button>
+      <div class="td-mini">
+        <button type="button" onclick="openActivityLog()"><span aria-hidden="true">🏃</span> Log a different workout</button>
+        <button type="button" onclick="openAdhocModal()"><span aria-hidden="true">＋</span> Extra session</button>
       </div>`;
   }
 
@@ -33164,6 +33522,7 @@ function authLogout(opts){
   bodyWeightLog = [];
   measurementsLog = [];
   dailyNotes = {};
+  sessionFeel = {};
   pbLifts = _DEFAULT_PB_LIFTS.map(t => ({...t}));
   localStorage.removeItem('maxgainz_pathHistory');
   localStorage.removeItem('maxgainz_pbLifts');

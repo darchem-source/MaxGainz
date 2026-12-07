@@ -976,7 +976,7 @@ var _dashWeightsOk = false;
 var completedSessions = [], customWeights = {}, customWorkouts = [], HIIT = [];
 var userProfile = { firstName: 'Local', weight: 80 };
 var userPreferences = { audioEnabled: true };
-var todayProg = 'ULF', userPath = { id: 'p1' }, pathHistory = [], bodyWeightLog = [], measurementsLog = [], dailyNotes = {}, pbLifts = [];
+var todayProg = 'ULF', userPath = { id: 'p1' }, pathHistory = [], bodyWeightLog = [], measurementsLog = [], dailyNotes = {}, sessionFeel = {}, pbLifts = [];
 localStorage.setItem('maxgainz_path', JSON.stringify(userPath));
 function last(){ return __statuses[__statuses.length - 1]; }
 function posts(re){ return __calls.filter(c => c.method === 'POST' && re.test(c.path)).length; }
@@ -7156,7 +7156,7 @@ function applyCustomWeights(){}
 var _dashWeightsOk = false;
 var completedSessions = [], customWeights = {}, customWorkouts = [], HIIT = [];
 var userProfile = { firstName: 'Local' }, userPreferences = { audioEnabled: true };
-var todayProg = 'ULF', userPath = { id: 'p1' }, pathHistory = [], bodyWeightLog = [], measurementsLog = [], dailyNotes = {}, pbLifts = [];
+var todayProg = 'ULF', userPath = { id: 'p1' }, pathHistory = [], bodyWeightLog = [], measurementsLog = [], dailyNotes = {}, sessionFeel = {}, pbLifts = [];
 var AI_PREFS_KEY = 'maxgainz_ai_prefs';
 function _aiPrefsNormalize(p){ return p || {}; }
 function _aiPrefsMerge(a, b){ return b; }
@@ -8333,96 +8333,178 @@ def gate_themes(html, js):
     for p in problems: print('  ✗ ' + p)
     return not problems
 
+# ── Gate 43: Today after the session ──────────────────────────────────────
+# Once today's path session is logged (or on a rest day) Today says "done" once:
+# one done card with the session's highlights and a check-in, sets per muscle
+# group against the plan, the next session with its targets, and at most one
+# note. The pure parts are run here on fixed inputs; the rest is wiring.
+TODAY_AFTER_RUN = r"""
+var P = [];
+function eq(l, g, w){ if(JSON.stringify(g) !== JSON.stringify(w)) P.push(l + ' — got ' + JSON.stringify(g) + ', want ' + JSON.stringify(w)); }
+var SPL = function(n){ return ({ 'Bench':[{cat:'push',f:1}], 'Row':[{cat:'pull',f:1}], 'Deadlift':[{cat:'pull',f:0.6},{cat:'legs',f:0.4}], 'Plank':[{cat:'core',f:1}] })[n] || null; };
+var d = function(day, h){ return new Date(2026, 11, day, h || 10); };
+var s1 = { date:d(1), day:'Pull B', volume:7000, durationMin:64, setLog:{ Row:{ weight:80, reps:[8,8,8] }, Deadlift:{ weight:140, reps:[5,5] } } };
+var s2 = { date:d(4), day:'Push B', volume:5000, durationMin:50, setLog:{ Bench:{ weight:80, reps:[5,5,5] } } };
+var s3 = { date:d(7), day:'Pull B', volume:7420, durationMin:60, setLog:{ Row:{ weight:82.5, reps:[8,7,6] }, Deadlift:{ weight:140, reps:[6,5] }, Curl:{ weight:15, reps:[10] } } };
+var man = { date:d(6), day:'Run', manualActivity:true, setLog:{ Row:{ weight:200, reps:[1] } } };
+var H = _sessionHighlights(s3, [s1, s2, man, s3]);
+eq('heavier than ever is a PR, with the gain', H.prs, [{ name:'Row', weight:82.5, reps:8, gain:2.5 }]);
+eq('more reps at the same weight is a best e1RM, not a PR', H.best.map(function(b){ return [b.name, b.from < b.to]; }), [['Deadlift', true]]);
+eq('first time on a lift is no highlight; manual activities never count', H.prs.concat(H.best).some(function(x){ return x.name === 'Curl'; }), false);
+eq('vs the last session of the same workout', H.vsLast, { volPct:6, durDiff:-4 });
+eq('no earlier session of that workout → no comparison', _sessionHighlights(s2, [s1, s2]).vsLast, null);
+eq('a session never compares with itself or later ones', _sessionHighlights(s1, [s1, s3]).prs.length + _sessionHighlights(s1, [s1, s3]).best.length, 0);
+eq('sets this week, split by group', _groupSetsDone([s1, s2, s3, man], d(1, 0).getTime(), d(8, 0).getTime(), SPL), { push:3, pull:8, legs:2, core:0 });
+eq('outside the window does not count', _groupSetsDone([s1, s2, s3], d(5, 0).getTime(), d(8, 0).getTime(), SPL), { push:0, pull:4, legs:1, core:0 });
+var days = [[{ name:'Bench', sets:'4' }, { name:'Plank', sets:3 }], [{ name:'Row', sets:4 }, { name:'Deadlift', sets:'3–4' }]];
+eq('plan per week scales the rotation to days per week', _groupSetsPlanned(days, 3, SPL), { push:6, pull:9, legs:2, core:5 });
+eq('no rotation → no plan', _groupSetsPlanned([], 3, SPL), { push:0, pull:0, legs:0, core:0 });
+var hs = _groupHoursSince([s3, s2], d(8, 10).getTime(), SPL, 48);
+eq('hours since trained, within 48 h only', [hs.pull, hs.legs, hs.push, hs.core], [24, 24, null, null]);
+var W = ['Monday','Wednesday','Friday'];
+eq('next core day from a rest Tuesday', _daysToNextCoreDay(W, 2, false), 1);
+eq('a core Monday still to do is today', _daysToNextCoreDay(W, 1, true), 0);
+eq('a core Monday already done looks past today', _daysToNextCoreDay(W, 1, false), 2);
+eq('no core days → null', _daysToNextCoreDay([], 1, false), null);
+eq('increase line', _nextLiftLine({ name:'Bench', unit:'kg', reps:'5', st:{ action:'increase', current:80, suggested:82.5, plateau:{ detected:false } } }), { name:'Bench', weight:82.5, unit:'kg', reps:'5', tag:'+2.5 kg', kind:'up' });
+eq('stalled line keeps the weight', _nextLiftLine({ name:'Row', unit:'kg', reps:'8', st:{ action:'hold', current:80, suggested:80, plateau:{ detected:true, detail:'x' } } }).tag, 'stalled');
+eq('deload line', _nextLiftLine({ name:'Row', unit:'kg', reps:'8', st:{ action:'deload', current:80, suggested:72.5, plateau:{ detected:true } } }).tag, '−7.5 kg');
+var stuck = { name:'Face Pulls', unit:'kg', st:{ current:25, plateau:{ detected:true, sessionsStuck:3, detail:'Add a pause rep.' } } };
+eq('a stalled lift is the note', _todayNoteFacts([stuck], 3), { kind:'stall', name:'Face Pulls', weight:25, unit:'kg', sessions:3, detail:'Add a pause rep.' });
+eq('else the Path ending within a week', _todayNoteFacts([], 5), { kind:'pathEnd', days:5 });
+eq('else no note', [_todayNoteFacts([], 20), _todayNoteFacts([], null), _todayNoteFacts([], -1)], [null, null, null]);
+JSON.stringify(P);
+"""
+
+def gate_today_after(html, js):
+    problems = []
+    names = ['_lastSetsFromLog', 'calc1RM', '_loadedSets', '_sessionHighlights', '_groupSetsDone', '_groupSetsPlanned',
+             '_groupHoursSince', '_daysToNextCoreDay', '_nextLiftLine', '_todayNoteFacts']
+    pieces = [extract_decl(js, n) for n in names]
+    if not all(pieces): problems.append('could not extract: ' + ', '.join(n for n, p in zip(names, pieces) if not p))
+    else:
+        out, _ = run_jxa('\n'.join(pieces) + '\n' + TODAY_AFTER_RUN)
+        try: problems += json.loads(out)
+        except Exception: problems.append('today runner errored: ' + out[:300])
+    tw = extract_decl(js, 'renderTodayWithPath') or ''
+    if 'html += _todayDoneCardHtml(completion, getNextPathDay(prog));' not in tw or ' Done!</div>' in tw:
+        problems.append('a finished path session must be one done card (_todayDoneCardHtml), not the old badge')
+    if 'if(!_coreOpen) html += _todayLookAheadHtml(' not in tw: problems.append('the look-ahead cards must show on rest days and once the session is done')
+    if '_loggedExtra.map(' not in tw or 's === _coreDoneEarly.session' not in tw:
+        problems.append('"Logged today" must leave out the session that already has the done card')
+    fc = extract_decl(js, '_renderDailyFocusCardInner') or ''
+    if "let html = skipCard ? '' :" not in fc or 'skipCard = typeof isPathActive' not in fc:
+        problems.append('with a Path, the focus card must not repeat "Done for today" (today\'s note still shows)')
+    dc = extract_decl(js, '_todayDoneCardHtml') or ''
+    for need in ['${esc(p.name)}', '${esc(b.name)}', 'data-k="${esc(key)}"', 'type="button" class="td-feel-b', 'aria-pressed="${cur === f[0]}"', 'role="group" aria-labelledby="tdFeelQ"']:
+        if need not in dc: problems.append(f'done card must escape names and use real, labelled toggle buttons ({need})')
+    sf = extract_decl(js, 'setSessionFeel') or ''
+    if 'cloudSaveProfile()' not in sf or 'saveLocalCache()' not in sf: problems.append('a check-in must be saved locally and to the profile')
+    # check-ins travel with the profile exactly like daily notes (sync, backup, sign-out)
+    lo = extract_async_decl(js, 'authLogout') or ''
+    if 'sessionFeel = {};' not in js or 'sessionFeel = {};' not in (lo + js[js.find('dailyNotes = {};'):js.find('dailyNotes = {};') + 60]):
+        problems.append('sign-out must clear sessionFeel like dailyNotes')
+    for need in ['sessionFeel: (sessionFeel && typeof sessionFeel', 'sessionFeel = blob.sessionFeel;', 'sessionFeel = m.sessionFeel;',
+                 'out.sessionFeel[k] = lf[k]', 'sessionFeel:    (sessionFeel && typeof sessionFeel', 'Object.assign(sessionFeel, payload.sessionFeel);']:
+        if need not in js: problems.append(f'sessionFeel must sync, merge and back up like dailyNotes ({need})')
+    for p in problems: print('  ✗ ' + p)
+    if not problems:
+        print('  ✓ highlights (PRs, best e1RM, vs last time), weekly sets per group vs plan, next core day, next-lift lines and the one note are right on fixed data')
+        print('  ✓ one done card, no repeated "done"; look-ahead on rest/done days; check-ins escaped, toggle buttons, synced/backed up/cleared like notes')
+    return not problems
+
 def main():
     html = read_index()
     js = inline_script(html)
     print('Max Gainz checks:')
-    print('[1/42] parse')
+    print('[1/43] parse')
     p = gate_parse(js)
-    print('[2/42] invariants')
+    print('[2/43] invariants')
     inv = gate_invariants(js)
-    print('[3/42] video map')
+    print('[3/43] video map')
     vm = gate_videomap(js)
-    print('[4/42] inline handler wiring')
+    print('[4/43] inline handler wiring')
     wi = gate_wiring(html, js)
-    print('[5/42] auth log hygiene')
+    print('[5/43] auth log hygiene')
     au = gate_authlogs(js)
-    print('[6/42] sign-out scrub')
+    print('[6/43] sign-out scrub')
     sc = gate_logout_scrub(js)
-    print('[7/42] safe rendering of user text')
+    print('[7/43] safe rendering of user text')
     sr = gate_safe_render(html, js)
-    print('[8/42] sync honesty')
+    print('[8/43] sync honesty')
     sy = gate_sync(js)
-    print('[9/42] media fallback + reminder copy')
+    print('[9/43] media fallback + reminder copy')
     mf = gate_media_fallback(js, html)
-    print('[10/42] Phase 1 session logic (last time, repeat, feedback)')
+    print('[10/43] Phase 1 session logic (last time, repeat, feedback)')
     ps = gate_phase1_session(js)
-    print('[11/42] core-journey accessibility (session + dialogs)')
+    print('[11/43] core-journey accessibility (session + dialogs)')
     ca = gate_core_a11y(html, js)
-    print('[12/42] Start today (first-use flow) + shortened Path wizard')
+    print('[12/43] Start today (first-use flow) + shortened Path wizard')
     st = gate_start_today(html, js)
-    print('[13/42] simplified navigation (default, reversible, one-time notice)')
+    print('[13/43] simplified navigation (default, reversible, one-time notice)')
     nv = gate_nav_v2(html, js)
-    print('[14/42] Progress weekly briefing')
+    print('[14/43] Progress weekly briefing')
     br = gate_briefing(html, js)
-    print('[15/42] Phase 2 AI foundation (consent, gated calls, validation, limits)')
+    print('[15/43] Phase 2 AI foundation (consent, gated calls, validation, limits)')
     ai = gate_ai_foundation(html, js)
-    print('[16/42] Phase 2 Today coach card (engine-built, undoable)')
+    print('[16/43] Phase 2 Today coach card (engine-built, undoable)')
     cc = gate_coach_card(html, js)
-    print('[17/42] Phase 2 typed sets (preview before save)')
+    print('[17/43] Phase 2 typed sets (preview before save)')
     nl = gate_nl_log(html, js)
-    print('[18/42] Phase 2 weekly AI recap + measurement')
+    print('[18/43] Phase 2 weekly AI recap + measurement')
     rc = gate_recap(html, js)
-    print('[19/42] Phase 3 offline media (download, cache versioning, fallback order)')
+    print('[19/43] Phase 3 offline media (download, cache versioning, fallback order)')
     om = gate_offline_media(html, js)
-    print('[20/42] Phase 3 programme discovery (metadata, finder, why, switch preview)')
+    print('[20/43] Phase 3 programme discovery (metadata, finder, why, switch preview)')
     dc = gate_discovery(html, js)
-    print('[21/42] Phase 3 private sharing (whitelist, viewer isolation, links, revocation)')
+    print('[21/43] Phase 3 private sharing (whitelist, viewer isolation, links, revocation)')
     sh = gate_sharing(html, js)
-    print('[22/42] Phase 3 leftovers (self-hosted Lottie, anonymous feedback, data download before deletion)')
+    print('[22/43] Phase 3 leftovers (self-hosted Lottie, anonymous feedback, data download before deletion)')
     lf = gate_leftovers(html, js)
-    print('[23/42] Phase 4 training-day reminders (opt-in, payload privacy, capability)')
+    print('[23/43] Phase 4 training-day reminders (opt-in, payload privacy, capability)')
     rm = gate_reminders(html, js)
-    print('[24/42] Phase 4 reminders server (scheduler, payload privacy, cleanup, SQL)')
+    print('[24/43] Phase 4 reminders server (scheduler, payload privacy, cleanup, SQL)')
     rs = gate_reminders_server(html, js)
-    print('[25/42] Profile & settings information model (flagged)')
+    print('[25/43] Profile & settings information model (flagged)')
     pv = gate_profile_v2(html, js)
-    print('[26/42] rollout registry + configuration in Data health')
+    print('[26/43] rollout registry + configuration in Data health')
     ro = gate_rollout(html, js)
-    print('[27/42] Today headline metric (context-sensitive, pinnable)')
+    print('[27/43] Today headline metric (context-sensitive, pinnable)')
     tm = gate_today_metric(html, js)
-    print('[28/42] authentication forms (Enter, password managers, errors, local data kept)')
+    print('[28/43] authentication forms (Enter, password managers, errors, local data kept)')
     af = gate_auth_forms(html, js)
-    print('[29/42] product-wide accessibility (click targets, state, dialog names)')
+    print('[29/43] product-wide accessibility (click targets, state, dialog names)')
     ax = gate_a11y_product(html, js)
-    print('[30/42] offline coverage explained (what works in the gym, what removal deletes)')
+    print('[30/43] offline coverage explained (what works in the gym, what removal deletes)')
     oc = gate_offline_coverage(html, js)
-    print('[31/42] feedback operational controls (bounded payloads, safe retries, rate limits, receipt)')
+    print('[31/43] feedback operational controls (bounded payloads, safe retries, rate limits, receipt)')
     fo = gate_feedback_ops(html, js)
-    print('[32/42] controlled AI beta (cohort, explanations, outcomes, failure review)')
+    print('[32/43] controlled AI beta (cohort, explanations, outcomes, failure review)')
     ab = gate_ai_beta(html, js)
-    print('[33/42] extracted modules (app/rollout.js: verbatim bundle, works standalone, one source of truth)')
+    print('[33/43] extracted modules (app/rollout.js: verbatim bundle, works standalone, one source of truth)')
     md = gate_modules(html, js)
-    print('[34/42] sync module (app/sync.js: verbatim bundle, no duplicate declarations, works standalone)')
+    print('[34/43] sync module (app/sync.js: verbatim bundle, no duplicate declarations, works standalone)')
     sm = gate_sync_module(html, js)
-    print('[35/42] session module (app/session.js: state, pure session logic and transitions, works standalone)')
+    print('[35/43] session module (app/session.js: state, pure session logic and transitions, works standalone)')
     ss = gate_session_module(html, js)
-    print('[36/42] AI modules (app/ai-validators.js one source for app + server; app/ai.js client works standalone)')
+    print('[36/43] AI modules (app/ai-validators.js one source for app + server; app/ai.js client works standalone)')
     am = gate_ai_module(html, js)
-    print('[37/42] rules module (app/rules.js: data contracts + pure training rules, works standalone)')
+    print('[37/43] rules module (app/rules.js: data contracts + pure training rules, works standalone)')
     ru = gate_rules_module(html, js)
-    print('[38/42] module files (sw.js precaches + serves app modules; lazy candidates data-only; page still inlined)')
+    print('[38/43] module files (sw.js precaches + serves app modules; lazy candidates data-only; page still inlined)')
     mf2 = gate_module_files(html, js)
-    print('[39/42] build-credit saver (Netlify ignore: skip non-site changes and non-release previews)')
+    print('[39/43] build-credit saver (Netlify ignore: skip non-site changes and non-release previews)')
     bi = gate_build_ignore()
-    print('[40/42] calendar icons show the real date (no fixed "July 17" emoji)')
+    print('[40/43] calendar icons show the real date (no fixed "July 17" emoji)')
     ci = gate_calendar_icons(html, js)
-    print('[41/42] add-on catch-up (missed add-on offered on rest days; one weekly count)')
+    print('[41/43] add-on catch-up (missed add-on offered on rest days; one weekly count)')
     ac = gate_addon_catchup(html, js)
-    print('[42/42] themes share one look (palettes only, one tonal ladder, clean switching)')
+    print('[42/43] themes share one look (palettes only, one tonal ladder, clean switching)')
     th = gate_themes(html, js)
+    print('[43/43] Today after the session (one done card, highlights, week sets, next up)')
+    ta = gate_today_after(html, js)
     print()
-    if p and inv and vm and wi and au and sc and sr and sy and mf and ps and ca and st and nv and br and ai and cc and nl and rc and om and dc and sh and lf and rm and rs and pv and ro and tm and af and ax and oc and fo and ab and md and sm and ss and am and ru and mf2 and bi and ci and ac and th:
+    if p and inv and vm and wi and au and sc and sr and sy and mf and ps and ca and st and nv and br and ai and cc and nl and rc and om and dc and sh and lf and rm and rs and pv and ro and tm and af and ax and oc and fo and ab and md and sm and ss and am and ru and mf2 and bi and ci and ac and th and ta:
         print('✅ ALL CHECKS PASSED'); return 0
     print('❌ CHECKS FAILED'); return 1
 
