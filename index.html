@@ -557,6 +557,61 @@ html[data-theme] .pf-v2 { padding:0 22px 16px; gap:0; }
 html[data-theme] .pf-sec { background:var(--nq-rule) top / 100% 1px no-repeat; border:0; border-radius:0; padding:18px 0 16px; }
 html[data-theme] .pf-sec:first-child { background:none; padding-top:8px; }
 html[data-theme] .pf-h { font-size:11px; font-weight:500; letter-spacing:0.1em; }
+/* Profile: the short list (rows that open a page, or hold a theme/sound/feedback control) */
+html[data-theme] .pf-home > .pf-h { margin:26px 0 8px; }
+html[data-theme] .pf-who { display:flex; align-items:center; gap:14px; width:100%; margin:4px 0 0; padding:14px; box-sizing:border-box; background:var(--surface); border:1px solid var(--border); border-radius:12px; color:var(--text); font:inherit; text-align:left; cursor:pointer; }
+html[data-theme] .pf-who .pf-av { width:56px; height:56px; }
+.pf-who-t { flex:1; min-width:0; display:flex; flex-direction:column; }
+.pf-who-n { font-size:17px; font-weight:600; overflow-wrap:anywhere; }
+.pf-who-e { font-size:13px; color:var(--text2); margin-top:1px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.pf-who-s { display:flex; align-items:center; gap:6px; margin-top:6px; font-size:12px; color:var(--text-mid); }
+.pf-dot { width:7px; height:7px; flex:none; border-radius:50%; background:var(--text2); }
+.pf-dot.on { background:var(--green); }
+.pf-card { background:var(--surface); border:1px solid var(--border); border-radius:12px; overflow:hidden; }
+html[data-theme] .pf-row { display:flex; align-items:center; gap:12px; width:100%; min-height:52px; margin:0; padding:0 14px; box-sizing:border-box; background:transparent; border:0; border-top:1px solid var(--line2); border-radius:0; color:var(--text); font:inherit; font-size:15px; font-weight:500; text-align:left; cursor:pointer; }
+html[data-theme] .pf-card > .pf-row:first-child { border-top:0; }
+html[data-theme] .pf-row[hidden] { display:none; }
+.pf-row-l { flex:1; min-width:0; }
+.pf-row-v { font-size:13px; font-weight:400; color:var(--text2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:50%; }
+.pf-ic { display:block; width:20px; height:20px; flex:none; fill:none; stroke:var(--text2); stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.pf-ic.pf-chev-r { width:16px; height:16px; stroke:var(--line3); stroke-width:2; }
+html[data-theme] .pf-row-block { cursor:default; padding-right:6px; }
+html[data-theme] .pf-row-block > [data-pb] { flex:1; min-width:0; display:flex; align-items:center; justify-content:space-between; gap:8px; margin:0 !important; padding:0 !important; background:transparent !important; border:0 !important; border-radius:0 !important; }
+html[data-theme] .pf-row-block [data-pb="pref-theme"] > div:first-child { margin:0 !important; font-size:15px !important; font-weight:500 !important; color:var(--text) !important; }
+html[data-theme] .pf-row-block #themeSwatches { display:flex !important; gap:0 !important; }
+html[data-theme] .pf-row-block .theme-sw { width:40px; min-height:44px; padding:0; gap:0; border:0; background:transparent; font-size:0; }
+html[data-theme] .pf-row-block .theme-dot { width:22px; height:22px; }
+html[data-theme] .pf-row-block .theme-sw[aria-pressed="true"] .theme-dot { box-shadow:0 0 0 2px var(--surface), 0 0 0 4px var(--text) !important; }
+html[data-theme] .pf-row-block [data-pb="pref-sound"] > div:first-child { display:none; }
+html[data-theme] .pf-row-block [data-pb="pref-sound"] > div:nth-child(2) { flex:1; margin:0 !important; padding:6px 0; }
+html[data-theme] .pf-row-block [data-pb="pref-sound"] > div:nth-child(2) > div > div:first-child { font-size:15px !important; font-weight:500 !important; }
+html[data-theme] .pf-row-block [data-pb="pref-sound"] > div:nth-child(2) > div > div:nth-child(2) { font-size:12px !important; }
+html[data-theme] .pf-row-block > [data-pb="data-feedback"] { min-height:52px; justify-content:flex-start; color:var(--text) !important; font-size:15px !important; font-weight:500 !important; text-align:left; }
+html[data-theme] .pf-signout { display:block; width:100%; min-height:48px; margin:28px 0 0; background:transparent; border:1px solid var(--line3); border-radius:12px; color:var(--text); font:inherit; font-size:15px; font-weight:500; cursor:pointer; }
+.pf-build { margin:14px 0 0; text-align:center; font-size:12px; color:var(--text2); }
+/* Profile: a page (one tap down from the list) */
+#s-profile.pf-in-page > .page-header { display:none; }
+.pf-home[hidden], .pf-page[hidden] { display:none !important; }
+html[data-theme] .pf-page { display:flex; flex-direction:column; padding-top:14px; }
+html[data-theme] .pf-back { display:inline-flex; align-self:flex-start; align-items:center; gap:4px; min-height:44px; margin:0 0 0 -10px; padding:0 10px; background:transparent; border:0; color:var(--accent); font:inherit; font-size:15px; cursor:pointer; }
+html[data-theme] .pf-back .pf-ic { width:18px; height:18px; stroke:var(--accent); stroke-width:2; }
+html[data-theme] .pf-page-h { margin:2px 0 4px; font-size:24px; font-weight:500; letter-spacing:-0.015em; outline:none; }
+html[data-theme] .pf-page-h + .pf-sec { background:none; padding-top:8px; }
+html[data-theme] .pf-sec[hidden] { display:none; }
+html[data-theme] .pf-page .pf-group > :nth-child(2) { margin:-6px 0 0 !important; font-size:12px !important; line-height:1.45 !important; text-align:left !important; color:var(--text2) !important; }
+html[data-theme] .pf-page .pf-switch + div { padding-right:64px; }
+html[data-theme] .pf-page [data-pb="data-backup"] > div:first-child { display:none; }   /* the page's own Backup heading says it */
+html[data-theme] .pf-page [data-pb="pref-weightunit"] button, html[data-theme] .pf-page [data-pb="pref-speed"] button, html[data-theme] .pf-page [data-pb="train-runner"] button[id^="runnerLvl-"] { min-height:44px; }
+/* On/off settings as switches: the label stays plain, the switch shows aria-pressed. */
+html[data-theme] #profileV2 .pf-switch { position:relative; display:flex; align-items:center; width:100%; min-height:48px; margin:0 !important; padding:8px 64px 8px 0 !important; background:transparent !important; border:0 !important; border-radius:0 !important; color:var(--text) !important; font-size:15px !important; font-weight:500 !important; text-align:left !important; cursor:pointer; }
+html[data-theme] #profileV2 .pf-switch::before { content:''; position:absolute; right:0; top:50%; width:48px; height:28px; margin-top:-14px; border-radius:14px; background:var(--surface3); transition:background .15s; }
+html[data-theme] #profileV2 .pf-switch::after { content:''; position:absolute; right:23px; top:50%; width:22px; height:22px; margin-top:-11px; border-radius:50%; background:var(--text); transition:transform .15s; }
+html[data-theme] #profileV2 .pf-switch[aria-pressed="true"]::before { background:var(--accent); }
+html[data-theme] #profileV2 .pf-switch[aria-pressed="true"]::after { transform:translateX(20px); }
+html[data-theme] #profileV2 .pf-switch:disabled { opacity:0.45; cursor:default; }
+html[data-theme] #profileV2 .pf-switch:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+html[data-theme] #profileV2 .pf-switch-only { width:52px; min-width:52px !important; flex:none; padding:0 !important; font-size:0 !important; }
+@media (prefers-reduced-motion: reduce){ html[data-theme] #profileV2 .pf-switch::before, html[data-theme] #profileV2 .pf-switch::after { transition:none; } }
 /* Theme picker: one dot per theme in its own accent; the active one is outlined and lit. */
 .theme-sw { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; min-width:0; min-height:60px; padding:8px 2px; border-radius:8px; border:1px solid var(--line2); background:transparent; color:var(--text-mid); font-size:12px; font-weight:500; cursor:pointer; }
 .theme-sw[aria-pressed="true"] { border-color:var(--accent); background:var(--surface); color:var(--text); }
@@ -1784,7 +1839,7 @@ details.pf-sec:not([open]){gap:0;}
             <label style="font-size:12px;font-weight:700;color:var(--text2);display:block;margin-bottom:4px;">Treadmill Speed</label>
             <div style="display:flex;gap:8px;">
               <button onclick="setSpeedUnit('mph')" id="speedBtn-mph" style="flex:1;padding:8px;background:var(--surface);border:0.5px solid var(--border);border-radius:8px;font-size:13px;font-weight:700;color:var(--text);cursor:pointer;transition:all 0.2s;">mph</button>
-              <button onclick="setSpeedUnit('kph')" id="speedBtn-kph" style="flex:1;padding:8px;background:var(--surface);border:0.5px solid var(--border);border-radius:8px;font-size:13px;font-weight:700;color:var(--text);cursor:pointer;transition:all 0.2s;">kph</button>
+              <button onclick="setSpeedUnit('kph')" id="speedBtn-kph" style="flex:1;padding:8px;background:var(--surface);border:0.5px solid var(--border);border-radius:8px;font-size:13px;font-weight:700;color:var(--text);cursor:pointer;transition:all 0.2s;">km/h</button>
             </div>
           </div>
 
@@ -8701,10 +8756,16 @@ function toggleTrackRPE(){
   if(typeof cloudSaveProfile === 'function') cloudSaveProfile();
   showToast(userPreferences.trackRPE ? '📊 Effort tracking on' : 'Effort tracking off', { duration: 2000 });
 }
+// An on/off setting. In the Profile layout it is a switch: a plain label, the
+// state in aria-pressed (drawn by CSS). The old layout keeps "Label: On".
+function _settingSwitch(btn, legacy, plain, on){
+  btn.setAttribute('aria-pressed', String(!!on));
+  btn.textContent = btn.classList.contains('pf-switch') ? plain : legacy + (on ? 'On' : 'Off');
+}
 function _refreshTrackRPEBtn(){
   const btn = document.getElementById('trackRpeBtn');
   if(!btn) return;
-  btn.textContent = '📊 Track effort (RPE): ' + (userPreferences.trackRPE ? 'On' : 'Off');
+  _settingSwitch(btn, '📊 Track effort (RPE): ', 'Track effort (RPE)', userPreferences.trackRPE);
   btn.style.color = userPreferences.trackRPE ? 'var(--accent2)' : 'var(--text)';
 }
 
@@ -8735,7 +8796,7 @@ function togglePeriodize(){
 function _refreshPeriodizeBtn(){
   const btn = document.getElementById('periodizeBtn');
   if(!btn) return;
-  btn.textContent = '🗓 Periodize training: ' + (userPreferences.periodize ? 'On' : 'Off');
+  _settingSwitch(btn, '🗓 Periodize training: ', 'Periodize training', userPreferences.periodize);
   btn.style.color = userPreferences.periodize ? 'var(--accent2)' : 'var(--text)';
 }
 function toggleRotateExercises(){
@@ -8750,7 +8811,7 @@ function _refreshRotateExBtn(){
   const btn = document.getElementById('rotateExBtn');
   if(!btn) return;
   const on = userPreferences.rotateExercises !== false;
-  btn.textContent = '🔄 Exercise variety: ' + (on ? 'On' : 'Off');
+  _settingSwitch(btn, '🔄 Exercise variety: ', 'Exercise variety', on);
   btn.style.color = on ? 'var(--accent2)' : 'var(--text)';
 }
 
@@ -9992,7 +10053,7 @@ function goTab(tab,el){
   if(tab==='progress'){ _progExploreWanted = false; renderProgress(); }
   if(tab==='workout'){renderProgrammeFeed();}
   if(tab==='game')renderGame();
-  if(tab==='profile')renderProfile();
+  if(tab==='profile'){ if(typeof _profileShowHome === 'function') _profileShowHome(true); renderProfile(); }
   if(tab==='path')renderPathTab();
 }
 
@@ -10079,8 +10140,8 @@ function _renderAiSettings(){
   if(!show) return;
   const p = _aiPrefsNormalize(typeof userPreferences === 'object' && userPreferences ? userPreferences.ai : null);
   const b = document.getElementById('aiCoachBtn'), n = document.getElementById('aiNotesBtn'), st = document.getElementById('aiCoachState');
-  if(b){ b.setAttribute('aria-pressed', String(p.on)); b.textContent = '✨ AI coaching: ' + (p.on ? 'On' : 'Off'); b.style.color = p.on ? 'var(--accent2)' : 'var(--text)'; }
-  if(n){ n.setAttribute('aria-pressed', String(p.notes)); n.disabled = !p.on; n.textContent = 'Also send my exercise notes: ' + (p.notes ? 'On' : 'Off'); }
+  if(b){ _settingSwitch(b, '✨ AI coaching: ', 'AI coaching', p.on); b.style.color = p.on ? 'var(--accent2)' : 'var(--text)'; }
+  if(n){ _settingSwitch(n, 'Also send my exercise notes: ', 'Also send my exercise notes', p.notes); n.disabled = !p.on; }
   if(st){
     const signedIn = typeof isAuthenticated === 'function' && isAuthenticated();
     st.textContent = !p.on ? (signedIn ? 'Off — nothing is sent. Everything works without it.' : 'Off — sign in to turn it on. Everything works without it.')
@@ -11139,7 +11200,7 @@ function applyNavMode(){
     else { s.removeAttribute('role'); s.removeAttribute('aria-labelledby'); }
   });
   const btn = document.getElementById('navV2Btn');
-  if(btn){ btn.textContent = '🧭 Simplified navigation: ' + (on ? 'On' : 'Off'); btn.setAttribute('aria-pressed', String(on)); }
+  if(btn) _settingSwitch(btn, '🧭 Simplified navigation: ', 'Simplified navigation', on);
   const cur = document.querySelector('.screen.active');
   _syncNavV2(cur ? cur.id.replace(/^s-/, '') : 'today');
 }
@@ -16336,6 +16397,7 @@ function _updateAudioToggleBtn(){
   const btn = document.getElementById('audioToggleBtn');
   if(!btn) return;
   const on = userPreferences.audioEnabled;
+  btn.setAttribute('aria-pressed', String(!!on));
   btn.textContent = on ? 'ON' : 'OFF';
   btn.style.background = on ? 'var(--accent)' : 'var(--surface3)';
   btn.style.color      = on ? '#000'          : 'var(--text2)';
@@ -32944,29 +33006,96 @@ function _renderProfileIconGrid(){
 }
 const AVATARS=['🏋️','💪','🏆','⚡','🔥','🎯','🚀','💯','😤','🤸'];
 
-// ── PROFILE LAYOUT V2 (flag ?p5=profile) ──
-
-// Section → blocks, in order. A block is every element tagged data-pb="<key>"
-// (or, for the two flag-gated cards, an id). '-' entries are hidden in v2.
-const PROFILE_V2_LAYOUT = [
-  { id:'pfAccount',  title:'Account',          blocks:['account-icon', 'prefname', 'email', 'account-cloud', 'account-sync'] },
-  { id:'pfTraining', title:'Your training',    note:'How Max Gainz plans and progresses your workouts.',
-    blocks:['train-recommend', 'train-path', 'train-finetune', 'train-rpe', 'train-periodize', 'train-active', 'train-variety', { k:'train-runner', caption:'🏃 For Garry\'s treadmill workouts' }, '#aiSettings'] },
-  { id:'pfBody',     title:'Body',             note:'Your current weight is used for bodyweight exercises and the Muscle Balance chart.',
-    blocks:['body-weight', 'body-history', 'body-measure'] },
-  { id:'pfAbout',    title:'About you',        collapsed:true, note:'Optional. Saved on this device, and to your account when you\'re signed in. Not used to change your training today.',
-    blocks:['about-gender', 'about-dob', 'about-height'] },
-  { id:'pfPrefs',    title:'Preferences',      blocks:['pref-weightunit', 'pref-speed', 'pref-sound', 'pref-theme', 'pref-nav', '#remindersCard', 'pref-alerts'] },
-  { id:'pfData',     title:'Data & account',   blocks:['data-backup', 'data-health', 'data-shares', 'data-feedback', 'data-clear', 'data-delete'] }
+// ── PROFILE LAYOUT (flag ?p5=profile): a short list, with the detail one tap down ──
+//
+// Move-only. Every Profile control lives in an element tagged data-pb="<key>"
+// (or a flag-gated card named by its id). The layout MOVES each one onto a
+// sub-page, or into a row of the top-level list; nothing is copied, every id
+// and handler stays, and with the flag off the old screen is untouched.
+// Gate 25 checks that every tagged block is placed exactly once.
+//
+// The top-level list. A row opens a page (focus: the block to bring into
+// view there), or holds a block itself (theme, sounds, feedback).
+const PROFILE_V2_HOME = [
+  { title:'Training', rows:[
+    { page:'training', label:'Progression', icon:'trend', val:'progression' },
+    { page:'training', label:'Weekly active minutes', icon:'clock', val:'active', focus:'train-active' },
+    { page:'training', label:'Starting weights', icon:'weights', focus:'train-finetune' },
+    { page:'training', label:'AI coaching', icon:'spark', val:'ai', focus:'#aiSettings', when:'ai' } ] },
+  { title:'Body', rows:[
+    { page:'body', label:'Body weight', icon:'scale', val:'weight' },
+    { page:'body', label:'About you', icon:'person', val:'about', focus:'about-height' } ] },
+  { title:'App', rows:[
+    { page:'units', label:'Units', icon:'ruler', val:'units' },
+    { block:'pref-theme', icon:'palette' },
+    { block:'pref-sound', icon:'sound' },
+    { page:'reminders', label:'Reminders', icon:'bell' },
+    { page:'nav', label:'Navigation', icon:'compass', val:'nav' } ] },
+  { title:'Data & support', rows:[
+    { page:'data', label:'Your data', icon:'cloud', val:'data' },
+    { block:'data-feedback', icon:'chat' } ] }
 ];
-// Shown in the old layout only: replaced by the sections' own wording / autosave / the full export.
+// The pages. The account card at the top of the list opens 'account'.
+const PROFILE_V2_PAGES = [
+  { id:'account', title:'Account', secs:[
+    { blocks:['account-icon', 'prefname', 'email'], status:'profileSaveStatus', statusText:'Changes save as you leave each field.' },
+    { title:'Sign-in', blocks:['account-cloud'] } ] },
+  { id:'training', title:'Training', secs:[
+    { title:'Progression', blocks:['train-variety', 'train-rpe', 'train-periodize'] },
+    { title:'Weekly target', blocks:['train-active'] },
+    { title:'Weights & cardio', blocks:['train-finetune', { k:'train-runner', caption:'For Garry\'s treadmill workouts' }] },
+    { title:'AI coaching', when:'ai', blocks:['#aiSettings'] },
+    { title:'Your plan', cls:'v1-only', blocks:['train-recommend', 'train-path'] } ] },
+  { id:'body', title:'Body', secs:[
+    { title:'Body weight', note:'Used for bodyweight exercises and the Muscle Balance chart.', blocks:['body-weight', 'body-history'], status:'pfBodyStatus' },
+    { blocks:['body-measure'] },   // the block has its own label and Log button
+    { title:'About you · optional', note:'Saved to your account when you\'re signed in. Not used to change your training today.', blocks:['about-height', 'about-dob', 'about-gender'], status:'pfAboutStatus' } ] },
+  { id:'units', title:'Units', secs:[ { blocks:['pref-weightunit', 'pref-speed'] } ] },
+  { id:'reminders', title:'Reminders', secs:[ { blocks:['#remindersCard', 'pref-alerts'] } ] },
+  { id:'nav', title:'Navigation', secs:[ { blocks:['pref-nav'] } ] },
+  { id:'data', title:'Your data', secs:[
+    { blocks:['account-sync'] },
+    { title:'Backup', blocks:['data-backup'] },
+    { title:'Sharing & checks', blocks:['data-shares', 'data-health'] },
+    { title:'Erase', blocks:['data-clear', 'data-delete'] } ] }
+];
+// Shown in the old layout only: replaced by the pages' own wording / autosave / the full export.
 const PROFILE_V2_HIDDEN = ['garry', 'save', 'info', 'settings-head', 'data-exportjson', 'names'];
 const PROFILE_V2_KEEP = ['runner-modal'];   // overlays: moved, never hidden
+// On/off settings drawn as switches here: the switch shows the state (aria-pressed), the label stays plain.
+const PROFILE_V2_SWITCHES = ['rotateExBtn', 'trackRpeBtn', 'periodizeBtn', 'aiCoachBtn', 'aiNotesBtn', 'navV2Btn'];
+const PF_ICON_PATHS = {
+  trend:['M3 17l6-6 4 4 8-8', 'M14 7h7v7'], clock:['M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0', 'M12 7v5l3 2'],
+  weights:['M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12'], spark:['M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z'],
+  scale:['M7 4h10a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3z', 'M9 10a3 3 0 0 1 6 0', 'M12 10l1.5-2'],
+  person:['M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0', 'M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7'], ruler:['M4 17L17 4l3 3L7 20z', 'M8 13l2 2M11 10l2 2M14 7l2 2'],
+  palette:['M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0', 'M12 3v18'], sound:['M4 9v6h4l5 4V5L8 9z', 'M16.5 8.5a5 5 0 0 1 0 7'],
+  bell:['M6 16v-5a6 6 0 0 1 12 0v5l2 2H4z', 'M10 20a2 2 0 0 0 4 0'], compass:['M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0', 'M15.5 8.5l-2 5-5 2 2-5z'],
+  cloud:['M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.1 11 3.5 3.5 0 0 0 7 18z'], chat:['M4 5h16v11H9l-5 4z'],
+  chev:['M9 6l6 6-6 6'], back:['M15 6l-6 6 6 6']
+};
 
 var _profileV2Applied = false;   // var: read by the greeting, which can run before this line
+var _profileV2Opener = null;     // the row that opened the page on show (focus goes back to it)
 function _profileV2Blocks(root, key){
   if(key.charAt(0) === '#'){ const el = root.querySelector(key); return el ? [el] : []; }
   return Array.from(root.querySelectorAll('[data-pb="' + key + '"]'));
+}
+function _profileV2El(tag, cls, text){
+  const el = document.createElement(tag);
+  if(cls) el.className = cls;
+  if(text != null) el.textContent = text;
+  if(tag === 'button') el.type = 'button';
+  return el;
+}
+function _profileV2Icon(name, extra){
+  const NS = 'http://www.w3.org/2000/svg';
+  const s = document.createElementNS(NS, 'svg');
+  s.setAttribute('viewBox', '0 0 24 24');
+  s.setAttribute('aria-hidden', 'true');
+  s.setAttribute('class', 'pf-ic' + (extra ? ' ' + extra : ''));
+  (PF_ICON_PATHS[name] || []).forEach(d => { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); s.appendChild(p); });
+  return s;
 }
 function _profileApplyLayoutV2(){
   if(_profileV2Applied || !_p5FlagOn('profile')) return false;
@@ -32978,45 +33107,98 @@ function _profileApplyLayoutV2(){
   v2.className = 'pf-v2';
   // In the page FIRST, so a failure part-way never leaves moved controls detached.
   if(header && header.nextSibling) screen.insertBefore(v2, header.nextSibling); else screen.appendChild(v2);
-  PROFILE_V2_LAYOUT.forEach(sec => {
-    const wrap = document.createElement(sec.collapsed ? 'details' : 'section');
-    wrap.id = sec.id;
-    wrap.className = 'pf-sec';
-    const h = document.createElement('h2');
-    h.className = 'pf-h';
-    h.id = sec.id + 'H';
-    h.textContent = sec.title + (sec.collapsed ? ' (optional)' : '');
-    if(sec.collapsed){
-      const sum = document.createElement('summary');
-      sum.className = 'pf-sum';
-      sum.appendChild(h);
-      const chev = document.createElement('span'); chev.className = 'pf-chev'; chev.setAttribute('aria-hidden', 'true'); chev.textContent = '▾';
-      sum.appendChild(chev);
-      wrap.appendChild(sum);
-    } else wrap.appendChild(h);
-    wrap.setAttribute('aria-labelledby', h.id);
-    v2.appendChild(wrap);
-    if(sec.note){ const n = document.createElement('p'); n.className = 'pf-note'; n.textContent = sec.note; wrap.appendChild(n); }
-    sec.blocks.forEach(b => {
-      const k = typeof b === 'string' ? b : b.k;
-      const els = _profileV2Blocks(screen, k);
-      if(typeof b === 'object' && b.caption && els.length){
-        const c = document.createElement('div'); c.className = 'pf-caption'; c.textContent = b.caption; wrap.appendChild(c);
+  const home = _profileV2El('div', 'pf-home');
+  home.id = 'pfHome';
+  v2.appendChild(home);
+  // Who is signed in: picture, name, email, sign-in state. Opens Account.
+  const who = _profileV2El('button', 'pf-who');
+  who.id = 'pfWho';
+  const av = document.getElementById('pfHdrAvatar');
+  if(av) who.appendChild(av);
+  const whoT = _profileV2El('span', 'pf-who-t');
+  const whoN = _profileV2El('span', 'pf-who-n'); whoN.id = 'pfWhoName';
+  const whoE = _profileV2El('span', 'pf-who-e'); whoE.id = 'pfWhoEmail';
+  const whoS = _profileV2El('span', 'pf-who-s');
+  const whoDot = _profileV2El('span', 'pf-dot'); whoDot.id = 'pfWhoDot'; whoDot.setAttribute('aria-hidden', 'true');
+  const whoSt = _profileV2El('span'); whoSt.id = 'pfWhoState';
+  whoS.appendChild(whoDot); whoS.appendChild(whoSt);
+  whoT.appendChild(whoN); whoT.appendChild(whoE); whoT.appendChild(whoS);
+  who.appendChild(whoT);
+  who.appendChild(_profileV2Icon('chev', 'pf-chev-r'));
+  who.addEventListener('click', () => _profileOpenPage('account', who));
+  home.appendChild(who);
+  PROFILE_V2_HOME.forEach((grp, gi) => {
+    const h = _profileV2El('h2', 'pf-h', grp.title);
+    h.id = 'pfHomeH' + gi;
+    const card = _profileV2El('div', 'pf-card');
+    card.setAttribute('role', 'group');
+    card.setAttribute('aria-labelledby', h.id);
+    home.appendChild(h);
+    home.appendChild(card);
+    grp.rows.forEach(r => {
+      if(r.block){
+        const row = _profileV2El('div', 'pf-row pf-row-block');
+        row.appendChild(_profileV2Icon(r.icon));
+        _profileV2Blocks(screen, r.block).forEach(el => row.appendChild(el));
+        card.appendChild(row);
+        return;
       }
-      if(els.length > 1){   // a control and its explanation stay together
-        const g = document.createElement('div'); g.className = 'pf-group';
-        els.forEach(el => g.appendChild(el)); wrap.appendChild(g);
-      } else els.forEach(el => wrap.appendChild(el));
+      const b = _profileV2El('button', 'pf-row');
+      if(r.when) b.setAttribute('data-when', r.when);
+      b.appendChild(_profileV2Icon(r.icon));
+      b.appendChild(_profileV2El('span', 'pf-row-l', r.label));
+      const v = _profileV2El('span', 'pf-row-v');
+      if(r.val) v.setAttribute('data-val', r.val);
+      b.appendChild(v);
+      b.appendChild(_profileV2Icon('chev', 'pf-chev-r'));
+      b.addEventListener('click', () => _profileOpenPage(r.page, b, r.focus));
+      card.appendChild(b);
     });
-    if(sec.id === 'pfAccount' || sec.id === 'pfBody' || sec.id === 'pfAbout'){
-      // Each section that has profile fields shows its own save status.
-      const st = document.createElement('div');
-      st.id = sec.id === 'pfAccount' ? 'profileSaveStatus' : sec.id + 'Status';
-      st.className = 'pf-note pf-status';
-      st.setAttribute('role', 'status'); st.setAttribute('aria-live', 'polite');
-      st.textContent = sec.id === 'pfAccount' ? 'Changes save as you leave each field.' : '';
-      wrap.appendChild(st);
-    }
+  });
+  const out = _profileV2El('button', 'pf-signout', 'Sign out');
+  out.id = 'pfSignOut';
+  out.addEventListener('click', _profileSignInOut);
+  home.appendChild(out);
+  home.appendChild(_profileV2El('p', 'pf-build', 'Max Gainz · Build ' + (typeof APP_VERSION === 'string' ? APP_VERSION : '')));
+  PROFILE_V2_PAGES.forEach(pg => {
+    const page = _profileV2El('section', 'pf-page');
+    page.id = 'pfPage-' + pg.id;
+    page.hidden = true;
+    const back = _profileV2El('button', 'pf-back');
+    back.appendChild(_profileV2Icon('back'));
+    back.appendChild(document.createTextNode('Profile'));
+    back.addEventListener('click', () => _profileShowHome());
+    const h = _profileV2El('h2', 'pf-page-h', pg.title);
+    h.id = page.id + 'H';
+    h.tabIndex = -1;
+    page.setAttribute('aria-labelledby', h.id);
+    page.appendChild(back);
+    page.appendChild(h);
+    v2.appendChild(page);
+    pg.secs.forEach(sec => {
+      const wrap = _profileV2El('div', 'pf-sec' + (sec.cls ? ' ' + sec.cls : ''));
+      if(sec.when) wrap.setAttribute('data-when', sec.when);
+      if(sec.title) wrap.appendChild(_profileV2El('h3', 'pf-h', sec.title));
+      if(sec.note) wrap.appendChild(_profileV2El('p', 'pf-note', sec.note));
+      page.appendChild(wrap);
+      sec.blocks.forEach(b => {
+        const k = typeof b === 'string' ? b : b.k;
+        const els = _profileV2Blocks(screen, k);
+        if(typeof b === 'object' && b.caption && els.length) wrap.appendChild(_profileV2El('div', 'pf-caption', b.caption));
+        if(els.length > 1){   // a control and its explanation stay together
+          const g = _profileV2El('div', 'pf-group');
+          els.forEach(el => g.appendChild(el));
+          wrap.appendChild(g);
+        } else els.forEach(el => wrap.appendChild(el));
+      });
+      if(sec.status){
+        // Pages with profile fields show their own save status.
+        const st = _profileV2El('div', 'pf-note pf-status', sec.statusText || '');
+        st.id = sec.status;
+        st.setAttribute('role', 'status'); st.setAttribute('aria-live', 'polite');
+        wrap.appendChild(st);
+      }
+    });
   });
   PROFILE_V2_KEEP.forEach(k => _profileV2Blocks(screen, k).forEach(el => v2.appendChild(el)));
   PROFILE_V2_HIDDEN.forEach(k => _profileV2Blocks(screen, k).forEach(el => { el.hidden = true; el.style.display = 'none'; el.setAttribute('data-pb-hidden', '1'); }));
@@ -33024,8 +33206,24 @@ function _profileApplyLayoutV2(){
   screen.querySelectorAll('[data-pbc]').forEach(c => { c.hidden = true; c.style.display = 'none'; });
   const accountWrap = screen.querySelector('[data-pb="account-cloud"]');
   if(accountWrap) accountWrap.style.padding = '0';
+  // Plain labels where a row says what the old box's heading said.
+  const title = screen.querySelector('.page-title');
+  if(title) title.textContent = 'Profile';
   const sub = document.getElementById('profileSubtitle');
-  if(sub) sub.textContent = 'Your account, training settings and data';
+  if(sub) sub.hidden = true;
+  const themeH = screen.querySelector('[data-pb="pref-theme"] > div:first-child');
+  if(themeH) themeH.textContent = 'Theme';
+  const soundL = screen.querySelector('[data-pb="pref-sound"] > div:nth-child(2) > div > div:first-child');
+  if(soundL) soundL.textContent = 'Timer sounds';
+  const soundS = screen.querySelector('[data-pb="pref-sound"] > div:nth-child(2) > div > div:nth-child(2)');
+  if(soundS) soundS.textContent = '3, 2, 1, Go and a ding when rest ends';
+  const fb = screen.querySelector('button[data-pb="data-feedback"]');
+  if(fb) fb.textContent = 'Send feedback';
+  PROFILE_V2_SWITCHES.forEach(id => { const el = document.getElementById(id); if(el) el.classList.add('pf-switch'); });
+  const snd = document.getElementById('audioToggleBtn');
+  if(snd){ snd.classList.add('pf-switch', 'pf-switch-only'); snd.setAttribute('aria-label', 'Timer sounds'); }
+  const navBtn = document.getElementById('navV2Btn');   // applyNavMode ran before the class was there
+  if(navBtn) _settingSwitch(navBtn, '🧭 Simplified navigation: ', 'Simplified navigation', navBtn.getAttribute('aria-pressed') === 'true');
   // Each field saves itself, right away, as you leave it (no Save button here).
   Object.keys(PROFILE_FIELD_RULES).forEach(id => {
     const el = document.getElementById(id);
@@ -33036,6 +33234,73 @@ function _profileApplyLayoutV2(){
   screen.classList.add('pf-v2-on');
   _profileV2Applied = true;
   return true;
+}
+// Open one page of the Profile in place of the list. focusKey: a block to bring into view.
+function _profileOpenPage(id, opener, focusKey){
+  const page = document.getElementById('pfPage-' + id), home = document.getElementById('pfHome');
+  if(!page || !home) return;
+  _profileV2Refresh();
+  home.hidden = true;
+  document.querySelectorAll('#profileV2 .pf-page').forEach(p => { p.hidden = p !== page; });
+  const screen = document.getElementById('s-profile');
+  if(screen) screen.classList.add('pf-in-page');
+  _profileV2Opener = opener || null;
+  const tc = document.querySelector('.tab-content');
+  if(tc) tc.scrollTop = 0;
+  const target = focusKey ? _profileV2Blocks(page, focusKey)[0] : null;
+  const h = document.getElementById(page.id + 'H');
+  if(h){ try { h.focus({ preventScroll: true }); } catch(e){ h.focus(); } }
+  if(target && target.scrollIntoView) target.scrollIntoView({ block:'center' });
+}
+// Back to the list. reset: entering the tab (no focus move, no scroll).
+function _profileShowHome(reset){
+  const home = document.getElementById('pfHome');
+  if(!home) return;
+  const wasInPage = home.hidden;
+  document.querySelectorAll('#profileV2 .pf-page').forEach(p => { p.hidden = true; });
+  home.hidden = false;
+  const screen = document.getElementById('s-profile');
+  if(screen) screen.classList.remove('pf-in-page');
+  _profileV2Refresh();
+  const opener = _profileV2Opener;
+  _profileV2Opener = null;
+  if(reset || !wasInPage) return;
+  const tc = document.querySelector('.tab-content');
+  if(tc) tc.scrollTop = 0;
+  if(opener && opener.isConnected){ try { opener.focus({ preventScroll: false }); } catch(e){ opener.focus(); } }
+}
+function _profileSignInOut(){
+  if(typeof isAuthenticated === 'function' && isAuthenticated()){ confirmSignOut(); return; }
+  document.getElementById('authMod').classList.add('show');
+  document.querySelector('.app').classList.add('hidden');
+}
+// The list's current values: what each row would show you if you opened it.
+function _profileV2Refresh(){
+  if(!_profileV2Applied) return;
+  const set = (k, txt) => { const el = document.querySelector('#pfHome [data-val="' + k + '"]'); if(el) el.textContent = txt; };
+  const up = (typeof userPreferences === 'object' && userPreferences) || {};
+  const on = [up.rotateExercises !== false ? 'Variety' : '', up.trackRPE ? 'RPE' : '', up.periodize ? 'Periodize' : ''].filter(Boolean);
+  set('progression', on.length ? on.join(', ') + ' on' : 'All off');
+  if(typeof _activeMinTarget === 'function') set('active', _activeMinTarget() + ' min');
+  const ai = typeof _aiFlagOn === 'function' && _aiFlagOn('master');
+  set('ai', ai && typeof _aiPrefsNormalize === 'function' && _aiPrefsNormalize(up.ai).on ? 'On' : 'Off');
+  document.querySelectorAll('#profileV2 [data-when="ai"]').forEach(el => { el.hidden = !ai; });
+  const unit = _profileWeightUnit(), kg = Number(userProfile && userProfile.weight);
+  set('weight', kg > 0 ? (unit === 'lbs' ? Math.round(kg * PROFILE_LB_PER_KG * 10) / 10 : Math.round(kg * 10) / 10) + ' ' + unit : 'Not set');
+  set('about', 'Optional');
+  set('units', unit + ' · ' + (up.speedUnit === 'kph' ? 'km/h' : 'mph'));
+  set('nav', typeof isNavV2 === 'function' && isNavV2() ? 'Simplified' : 'Classic');
+  set('data', 'Backup, sharing');
+  const signedIn = typeof isAuthenticated === 'function' && isAuthenticated();
+  const n = typeof completedSessions !== 'undefined' && completedSessions ? completedSessions.length : 0;
+  const text = (id, txt) => { const el = document.getElementById(id); if(el) el.textContent = txt; };
+  text('pfWhoName', _profileDisplayName(userProfile, typeof currentUser !== 'undefined' ? currentUser : null) || 'Add your name');
+  text('pfWhoEmail', signedIn ? ((typeof getCurrentUserEmail === 'function' && getCurrentUserEmail()) || 'Signed in') : 'Not signed in');
+  // Signed in is not the same as synced: the Your data page shows the sync state.
+  text('pfWhoState', (signedIn ? 'Signed in' : 'On this device') + ' · ' + n + (n === 1 ? ' session' : ' sessions'));
+  const dot = document.getElementById('pfWhoDot');
+  if(dot) dot.classList.toggle('on', signedIn);
+  text('pfSignOut', signedIn ? 'Sign out' : 'Sign in');
 }
 // Per-field rules. A field only ever writes ITS OWN value, and only when valid —
 // so an unrelated edit can never touch body weight, and a cleared field never
@@ -33225,6 +33490,7 @@ function renderProfile(){
   renderThemeSwatches();
   // New layout: last, after every legacy field fill above.
   if(typeof _profileV2Fill === 'function' && _profileV2Applied) _profileV2Fill();
+  if(typeof _profileV2Refresh === 'function') _profileV2Refresh();
 }
 
 function selectProfileIcon(iconId){

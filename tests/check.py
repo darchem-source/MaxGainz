@@ -6110,16 +6110,33 @@ t(_p5FlagOn('nope') === false, 'unknown flag off');
 JSON.stringify(fails);
 """
 
+def rp_src(js):
+    return extract_decl(js, 'renderProfile') or ''
+
 def gate_profile_v2(html, js):
     problems = []
     s = html.find('id="s-profile"'); e = html.find('id="navV2"', s)
     seg = html[html.rfind('<div', 0, s):e if e != -1 else len(html)]
     tree = _ProfileTree(); tree.feed(seg)
-    lay = extract_const_array(js, 'PROFILE_V2_LAYOUT') or ''
+    pages = extract_const_array(js, 'PROFILE_V2_PAGES') or ''
+    home = extract_const_array(js, 'PROFILE_V2_HOME') or ''
+    lay = pages + '\n' + home
     hid = extract_const_line(js, 'PROFILE_V2_HIDDEN') or ''
     keep = extract_const_line(js, 'PROFILE_V2_KEEP') or ''
-    placed = re.findall(r"'([a-z0-9-]+)'", re.sub(r"title:'[^']*'|note:'[^']*'|id:'[^']*'|k:'[^']*'|caption:'(?:\\'|[^'])*'", '', lay)) + re.findall(r"k:'([a-z0-9-]+)'", lay)
-    by_id = re.findall(r"'#([A-Za-z0-9_]+)'", lay)
+    # placed = every key in a page's blocks:[…] (plain or { k:'…' }) and every list row's block:'…'
+    block_lists = re.findall(r"blocks:\[(.*?)\]\s*[,}]", pages)
+    placed = [k for bl in block_lists for k in re.findall(r"(?<![a-z]:)'([a-z0-9-]+)'", bl)] + [k for bl in block_lists for k in re.findall(r"k:'([a-z0-9-]+)'", bl)] + re.findall(r"block:'([a-z0-9-]+)'", home)
+    by_id = [i for bl in block_lists for i in re.findall(r"'#([A-Za-z0-9_]+)'", bl)]
+    if not block_lists or not re.findall(r"block:'", home): problems.append('could not read the pages\' blocks / the list\'s rows (gate parser out of date?)')
+    # every row opens a page that exists, and every page is reachable (the account card opens 'account')
+    page_ids = re.findall(r"\{ id:'([a-z]+)', title:", pages)
+    row_pages = re.findall(r"page:'([a-z]+)'", home)
+    for rp_ in row_pages:
+        if rp_ not in page_ids: problems.append(f'a Profile row opens page "{rp_}", which does not exist')
+    for pid in page_ids:
+        if pid != 'account' and pid not in row_pages: problems.append(f'Profile page "{pid}" is not opened by any row — its controls would be unreachable')
+    for fk in re.findall(r"focus:'([^']+)'", home):
+        if fk.lstrip('#') not in placed + by_id: problems.append(f'a row brings "{fk}" into view, but no page holds it')
     hidden = re.findall(r"'([a-z0-9-]+)'", hid); kept = re.findall(r"'([a-z0-9-]+)'", keep)
     if not lay or not hid or not keep: problems.append('PROFILE_V2_LAYOUT / _HIDDEN / _KEEP not found')
     all_keys = placed + hidden + kept
@@ -6154,8 +6171,25 @@ def gate_profile_v2(html, js):
         problems.append('the emptied old containers must be hidden for real (inline display:flex beats [hidden])')
     if ap.find('screen.insertBefore(v2') == -1 or ap.find('screen.insertBefore(v2') > ap.find('sec.blocks.forEach'):
         problems.append('the new sections must be in the page before controls are moved (a failure must not strand them)')
-    if "sum.appendChild(h);" not in ap or "wrap.setAttribute('aria-labelledby', h.id);" not in ap:
-        problems.append('the collapsed section needs a real heading and a label')
+    if ap.find('screen.insertBefore(v2') > ap.find("_profileV2Blocks(screen, r.block)"):
+        problems.append('the list must be in the page before controls are moved into its rows')
+    if "page.setAttribute('aria-labelledby', h.id);" not in ap or "card.setAttribute('aria-labelledby', h.id);" not in ap or "h.tabIndex = -1;" not in ap:
+        problems.append('each page and each group of rows needs a real heading as its label (and a focusable page heading)')
+    if "if(tag === 'button') el.type = 'button';" not in (extract_decl(js, '_profileV2El') or ''):
+        problems.append('generated rows must be type=button (never submit)')
+    op = extract_decl(js, '_profileOpenPage') or ''; sh = extract_decl(js, '_profileShowHome') or ''
+    if 'h.focus(' not in op or 'opener.focus(' not in sh or 'opener.isConnected' not in sh:
+        problems.append('opening a page must move focus to its heading, and Back must return focus to the row that opened it')
+    gt = extract_decl(js, 'goTab') or ''
+    if "_profileShowHome(true); renderProfile();" not in gt:
+        problems.append('entering the Profile tab must start on the list, not on a page left open earlier')
+    if "_profileV2Refresh()" not in rp_src(js) or "_profileV2Refresh();" not in sh:
+        problems.append('the list\'s values must refresh after renderProfile and when coming back from a page')
+    sw = extract_decl(js, '_settingSwitch') or ''
+    if "btn.setAttribute('aria-pressed', String(!!on));" not in sw:
+        problems.append('a settings switch must expose its state as aria-pressed')
+    for fn in ('_refreshTrackRPEBtn', '_refreshPeriodizeBtn', '_refreshRotateExBtn', '_renderAiSettings', 'applyNavMode'):
+        if '_settingSwitch(' not in (extract_decl(js, fn) or ''): problems.append(f'{fn} must draw its button with _settingSwitch (state in aria-pressed, plain label as a switch)')
     # (c) per-field autosave: valid values only, own field only, honest status
     rules = extract_const_object(js, 'PROFILE_FIELD_RULES') or ''
     for fid in ['profileFirstName', 'profileLastName', 'profileEmail', 'profilePreferredName', 'profileGender', 'profileDOB', 'profileHeightCM', 'profileWeight']:
@@ -8483,7 +8517,7 @@ def gate_today_after(html, js):
         problems.append('changing the target must save locally and to the profile')
     for need in ['activeMinTarget: (typeof _clampActiveTarget', 'userPreferences.activeMinTarget = _clampActiveTarget(blob.prefs.activeMinTarget);',
                  "activeMinTarget: _clampActiveTarget(lsReadRaw('maxgainz_activeMinTarget'))", 'userPreferences.activeMinTarget = _clampActiveTarget(p.activeMinTarget);',
-                 "'train-periodize', 'train-active',", '<div id="activeTargetRow"></div>']:
+                 "{ title:'Weekly target', blocks:['train-active'] }", '<div id="activeTargetRow"></div>']:
         if need not in html: problems.append(f'the active-minutes target must sync, back up and sit in Training settings ({need})')
     for p in problems: print('  ✗ ' + p)
     if not problems:
