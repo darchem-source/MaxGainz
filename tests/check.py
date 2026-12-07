@@ -8373,15 +8373,62 @@ var stuck = { name:'Face Pulls', unit:'kg', st:{ current:25, plateau:{ detected:
 eq('a stalled lift is the note', _todayNoteFacts([stuck], 3), { kind:'stall', name:'Face Pulls', weight:25, unit:'kg', sessions:3, detail:'Add a pause rep.' });
 eq('else the Path ending within a week', _todayNoteFacts([], 5), { kind:'pathEnd', days:5 });
 eq('else no note', [_todayNoteFacts([], 20), _todayNoteFacts([], null), _todayNoteFacts([], -1)], [null, null, null]);
+
+// ── HIIT paths ──
+var AM = function(s){ var e = s.setLog && s.setLog['Glute Bridges']; return e && e.amrap ? { rounds: e.amrap.rounds, minutes: e.amrap.minutes } : null; };
+var t1 = { date:d(1), day:'T&T', durationMin:18, setLog:{ 'Glute Bridges':{ reps:[15], weight:0, amrap:{ rounds:5, minutes:18, circuit:[] } }, 'Squat Hold':{ reps:[30,35], timed:true, weight:0 }, 'Push-Ups':{ reps:[12,10], weight:0 }, 'Curl':{ reps:[10], weight:0 } } };
+var t2 = { date:d(7), day:'T&T', durationMin:18, setLog:{ 'Glute Bridges':{ reps:[15], weight:10, amrap:{ rounds:6, minutes:18, circuit:[] } }, 'Squat Hold':{ reps:[45], timed:true, weight:0 }, 'Push-Ups':{ reps:[11], weight:0 }, 'Curl':{ reps:[10], weight:8 }, 'Clock':{ reps:[60], timed:true, auto:true } } };
+var HH = _hiitHighlights(t2, [t1, t2], AM);
+eq('AMRAP rounds with best and last', HH.rounds, { rounds:6, minutes:18, best:5, last:5 });
+eq('a longer hold is a best; fewer reps is not', HH.bests, [{ name:'Squat Hold', kind:'hold', value:45, gain:10 }]);
+eq('bodyweight → loaded is a load step', HH.load, [{ name:'Curl', from:0, to:8 }]);
+eq('workout-clock entries never count', _countedMoves(t2.setLog).some(function(m){ return m.name === 'Clock'; }), false);
+eq('first AMRAP of a workout has no best yet', _hiitHighlights(t1, [t1], AM).rounds, { rounds:5, minutes:18, best:null, last:null });
+var c1 = { date:d(2), day:'Core', durationMin:20, setLog:{ 'Plank':{ reps:[40], timed:true } } }, c2 = { date:d(6), day:'Core', durationMin:17, setLog:{ 'Plank':{ reps:[40], timed:true } } };
+eq('non-AMRAP compares duration with last time', _hiitHighlights(c2, [c1, c2], AM).vsLast, { durDiff:-3 });
+var run = { date:d(5, 7), day:'Run', manualActivity:true, activityType:'run', durationMin:30, intensity:'easy' };
+var yoga = { date:d(6, 7), day:'Yoga', manualActivity:true, activityType:'yoga', durationMin:45, intensity:'moderate' };
+var KIND = function(s){ return s.manualActivity ? s.activityType : 'HIIT'; };
+eq('active minutes: sessions and activities, by kind, biggest first', _activeMinutes([t1, t2, run, yoga, c2], d(4, 0).getTime(), d(8, 0).getTime(), KIND), { total:110, parts:[{ kind:'yoga', min:45 }, { kind:'HIIT', min:35 }, { kind:'run', min:30 }] });
+var MUS = function(n){ return ({ 'Glute Bridges':['glutes','core'], 'Squat Hold':['legs'], 'Push-Ups':['chest','triceps'], 'Plank':['core'], 'Bird Dog':['core','back'] })[n] || []; };
+var t3 = { date:d(7, 12), day:'T&T', setLog:{ 'Glute Bridges':{ reps:[5], amrap:{ rounds:5, circuit:[{ name:'Bird Dog' }] } } } };
+eq('AMRAP circuit moves count toward areas', Array.from(_sessionAreas(t3, MUS)).sort(), ['core','glutes','upper']);
+var AC = _areasCovered([t1, c2, run], d(4, 0).getTime(), d(8, 0).getTime(), d(8, 10).getTime(), MUS);
+eq('areas this week, activities aside', AC.count, { core:1, obliques:0, glutes:0, legs:0, upper:0 });
+eq('days since each area', [AC.daysSince.core, AC.daysSince.upper, AC.daysSince.obliques], [2, 7, null]);
+var FE = { 'T&T|7':'hard' };
+var feelOf = function(s){ return s.day === 'T&T' && new Date(s.date).getDate() === 7 ? 'hard' : (s.day === 'Core' ? 'brutal' : null); };
+var ED = _effortDays([t1, t2, run, yoga, c2], d(7, 20).getTime(), feelOf);
+eq('effort strip: 7 days, oldest first, hardest of the day', ED.map(function(x){ return x.level; }), ['done', null, null, null, 'easy', 'hard', 'hard']);
+eq('hard days in a row', _hardStreak(ED), 2);
+eq('today not logged yet still counts the run up to yesterday', _hardStreak(ED.slice(1).concat([{ dow:1, level:null }])), 2);
+eq('a rest day breaks the run', _hardStreak([{ level:'hard' }, { level:null }, { level:'hard' }]), 1);
+var A1 = { date:d(1), day:'Blitz' }, A2 = { date:d(3), day:'Blitz' }, A3 = { date:d(5), day:'Blitz' }, R1 = { date:d(6), day:'Run', manualActivity:true };
+eq('same workout in a row (activities aside)', _repeatRun([A1, A2, R1, A3]), { name:'Blitz', n:3 });
+var W = [{ name:'Blitz', duration:20 }, { name:'Pump', duration:12 }, { name:'Endure', duration:25 }, { name:'Tabata', duration:16 }];
+var hist = [{ date:d(1), day:'Endure', setLog:{} }, { date:d(4), day:'Pump', setLog:{} }, A3];
+var PK = _hiitPicks(W, hist, d(25, 12).getTime(), function(){ return null; });
+eq('picks: stale ones first, then one new', PK.map(function(x){ return x.name; }), ['Endure', 'Pump', 'Tabata']);
+eq('a pick says how long ago', PK[0].daysAgo, 24);
+eq('hold target +5 s', _moveTarget({ max:40, timed:true, weight:0 }), { show:'45 s', tag:'+5 s', kind:'up' });
+eq('bodyweight target +1 rep', _moveTarget({ max:12, timed:false, weight:0 }).show, '13 reps');
+eq('loaded move holds its load', _moveTarget({ max:10, timed:false, weight:8 }).tag, 'hold');
+eq('balance note first', _hiitNoteFacts({ hardStreak:3, repeat:{ name:'Blitz', n:4 }, pick:'Pump', freestyle:true }).kind, 'balance');
+eq('variety note on freestyle', _hiitNoteFacts({ hardStreak:1, repeat:{ name:'Blitz', n:4 }, pick:'Pump', gap:{ label:'Upper body', days:9 }, freestyle:true }),
+   { kind:'variety', name:'Blitz', n:4, pick:'Pump', gap:{ label:'Upper body', days:9 } });
+eq('no variety note on a series (the rotation decides)', _hiitNoteFacts({ hardStreak:0, repeat:{ name:'Blitz', n:4 }, pick:'Pump', freestyle:false }), null);
+eq('an area left 9+ days', _hiitNoteFacts({ hardStreak:0, gap:{ label:'Upper body', days:10 } }).kind, 'gap');
 JSON.stringify(P);
 """
 
 def gate_today_after(html, js):
     problems = []
     names = ['_lastSetsFromLog', 'calc1RM', '_loadedSets', '_sessionHighlights', '_groupSetsDone', '_groupSetsPlanned',
-             '_groupHoursSince', '_daysToNextCoreDay', '_nextLiftLine', '_todayNoteFacts']
-    pieces = [extract_decl(js, n) for n in names]
-    if not all(pieces): problems.append('could not extract: ' + ', '.join(n for n, p in zip(names, pieces) if not p))
+             '_groupHoursSince', '_daysToNextCoreDay', '_nextLiftLine', '_todayNoteFacts',
+             '_countedMoves', '_hiitHighlights', '_activeMinutes', '_sessionAreas', '_areasCovered', '_effortDays',
+             '_hardStreak', '_repeatRun', '_hiitPicks', '_moveTarget', '_hiitNoteFacts']
+    pieces = [extract_decl(js, n) for n in names] + [extract_const_line(js, 'TODAY_AREAS'), extract_const_line(js, '_AREA_OF_TAG')]
+    if not all(pieces): problems.append('could not extract: ' + ', '.join(n for n, p in zip(names + ['TODAY_AREAS', '_AREA_OF_TAG'], pieces) if not p))
     else:
         out, _ = run_jxa('\n'.join(pieces) + '\n' + TODAY_AFTER_RUN)
         try: problems += json.loads(out)
@@ -8398,6 +8445,17 @@ def gate_today_after(html, js):
     dc = extract_decl(js, '_todayDoneCardHtml') or ''
     for need in ['${esc(p.name)}', '${esc(b.name)}', 'data-k="${esc(key)}"', 'type="button" class="td-feel-b', 'aria-pressed="${cur === f[0]}"', 'role="group" aria-labelledby="tdFeelQ"']:
         if need not in dc: problems.append(f'done card must escape names and use real, labelled toggle buttons ({need})')
+    la = extract_decl(js, '_todayLookAheadHtml') or ''
+    if "if(prog === 'HIIT') return _todayHiitLookAheadHtml(nextDay, when);" not in la: problems.append('a HIIT path must get the HIIT look-ahead (active minutes, areas, next/picks)')
+    if 'const highlights = hdef ? _hiitDoneHighlightsHtml(s, completion.dayName)' not in dc: problems.append('a HIIT session must get HIIT highlights in the done card')
+    if "_rp === 'HIIT' ? _todayHiitRestHtml(" not in tw: problems.append('a HIIT rest day must show the effort strip')
+    hc = extract_decl(js, 'hasCorePathWorkoutBeenCompletedToday') or ''
+    if "if(programme === 'HIIT') return typeof HIIT !== 'undefined' && HIIT.some(h => h && h.name === s.day);" not in hc:
+        problems.append('a freestyle HIIT path must count any HIIT workout as today\'s session')
+    pk = extract_decl(js, '_todayHiitPicksHtml') or ''
+    if 'type="button" class="td-sugg" onclick="startHIIT(${idx})"' not in pk or 'getHIITIndexByName(p.name) >= 0' not in pk: problems.append('suggestions must be real buttons that start a known workout')
+    nx = extract_decl(js, '_todayHiitNextHtml') or ''
+    if 'aria-pressed="${t.id === tier}" onclick="selectPendingTier(' not in nx: problems.append('equipment choice must be toggle buttons using selectPendingTier')
     sf = extract_decl(js, 'setSessionFeel') or ''
     if 'cloudSaveProfile()' not in sf or 'saveLocalCache()' not in sf: problems.append('a check-in must be saved locally and to the profile')
     # check-ins travel with the profile exactly like daily notes (sync, backup, sign-out)
@@ -8410,6 +8468,7 @@ def gate_today_after(html, js):
     for p in problems: print('  ✗ ' + p)
     if not problems:
         print('  ✓ highlights (PRs, best e1RM, vs last time), weekly sets per group vs plan, next core day, next-lift lines and the one note are right on fixed data')
+        print('  ✓ HIIT: rounds/holds/reps/load highlights, active minutes by kind, areas, effort strip and hard streak, repeat run, picks, targets, one note — on fixed data')
         print('  ✓ one done card, no repeated "done"; look-ahead on rest/done days; check-ins escaped, toggle buttons, synced/backed up/cleared like notes')
     return not problems
 

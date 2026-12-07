@@ -357,6 +357,39 @@ button.chip { font-family:inherit; }
 .td-rc.fresh { background: rgba(var(--green-rgb),0.15); color: var(--green); }
 .td-rc.rec { background: rgba(var(--orange-rgb),0.15); color: var(--orange); }
 .td-mini { display: flex; gap: 8px; margin: 12px 16px 0; }
+.td-sec-v { letter-spacing: 0; text-transform: none; font-size: 12px; font-weight: 700; color: var(--accent-hi); }
+.td-big { font-size: 22px; font-weight: 800; color: var(--text); }
+.td-rot { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
+.td-rot div { min-height: 46px; border-radius: 9px; background: var(--surface3); display: grid; place-items: center; font-size: 9.5px; font-weight: 700; color: var(--text2); text-align: center; line-height: 1.15; padding: 3px 2px; overflow-wrap: anywhere; }
+.td-rot div.d { background: rgba(var(--green-rgb),0.16); color: var(--green); }
+.td-rot div.n { box-shadow: inset 0 0 0 1.5px var(--accent); color: var(--accent-hi); background: rgba(var(--accent-rgb),0.12); }
+.td-stack { display: flex; height: 12px; border-radius: 7px; overflow: hidden; background: var(--line2); margin-top: 12px; }
+.td-stack i { display: block; height: 100%; }
+.td-lg { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 9px; font-size: 11.5px; color: var(--text-mid); }
+.td-lg span::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 3px; margin-right: 5px; background: var(--c); }
+.td-areas { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.td-areas span { font-size: 12px; padding: 6px 10px; border-radius: 999px; background: var(--surface3); color: var(--text2); }
+.td-areas span.y { background: rgba(var(--green-rgb),0.15); color: var(--green); }
+.td-areas b { font-weight: 800; margin-left: 3px; }
+.td-eq { display: flex; gap: 6px; margin-top: 10px; }
+.td-eq button { flex: 1; min-height: 36px; font: inherit; font-size: 11.5px; font-weight: 700; border-radius: 9px; background: var(--surface3); color: var(--text2); border: 1px solid transparent; cursor: pointer; }
+.td-eq button.on { border-color: var(--orange); color: var(--orange); background: rgba(var(--orange-rgb),0.12); }
+.td-fmt { display: inline-block; font-size: 10px; font-weight: 800; letter-spacing: 0.5px; text-transform: uppercase; padding: 3px 7px; border-radius: 6px; background: rgba(var(--accent-rgb),0.18); color: var(--accent-hi); margin-right: 6px; }
+.td-int { display: flex; gap: 5px; margin-top: 8px; }
+.td-int div { flex: 1; text-align: center; font-size: 10px; color: var(--text2); }
+.td-int i { display: block; height: 26px; border-radius: 6px; margin-bottom: 4px; background: var(--surface3); }
+.td-int i.td-e-hard { background: rgba(var(--red-rgb),0.55); }
+.td-int i.td-e-moderate { background: rgba(var(--orange-rgb),0.5); }
+.td-int i.td-e-easy { background: rgba(var(--green-rgb),0.45); }
+.td-int i.td-e-done { background: var(--line3); }
+.td-sugg { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 0; border: none; border-top: 1px solid var(--line); background: none; font: inherit; color: var(--text); text-align: left; cursor: pointer; }
+.td-sugg:first-of-type { border-top: 0; }
+.td-sugg > span:first-child { flex: 1; min-width: 0; }
+.td-sugg-n { display: block; font-size: 13px; }
+.td-sugg small { display: block; color: var(--text2); font-size: 11px; margin-top: 1px; }
+.td-sugg-go { font-size: 11.5px; color: var(--accent-hi); font-weight: 700; flex: none; }
+.td-note-balance { border-left-color: var(--orange); }
+.td-note-variety, .td-note-gap { border-left-color: var(--accent2); }
 .td-mini button { flex: 1; background: transparent; border: 1px dashed var(--border); border-radius: 12px; padding: 11px 8px; font: inherit; font-size: 12px; font-weight: 700; color: var(--text2); cursor: pointer; }
 .btn-p { background: var(--accent); color: #000; border: none; border-radius: var(--radius-md); font-size: 15px; font-weight: 800; padding: var(--space-4); min-height: 48px; cursor: pointer; transition: all var(--dur-fast); }
 .btn-p:active { transform: scale(0.97); }
@@ -28174,6 +28207,8 @@ function hasCorePathWorkoutBeenCompletedToday(programme) {
     if(programme === 'PPL') return pplDays.includes(s.day);
     if(isSeries) return HIIT_SERIES_NAMES.has(s.day);
     if(libDayNames) return libDayNames.has(s.day);
+    // Freestyle HIIT: whichever HIIT workout was done.
+    if(programme === 'HIIT') return typeof HIIT !== 'undefined' && HIIT.some(h => h && h.name === s.day);
     return false;
   });
   if(!match) return null;
@@ -28379,13 +28414,17 @@ function setSessionFeel(key, val){
 }
 function _todayDoneCardHtml(completion, nextDay){
   const s = completion.session || null;
+  const hdef = s ? _hiitDef(s.day) : null;
+  const amr = hdef ? _hiitAmrapOf(s) : null;
+  const tierLbl = s && s.equipTier ? (EQUIP_TIERS.find(t => t.id === s.equipTier) || {}).label : '';
+  const subWhat = hdef ? [_hiitFormatLabel(hdef), tierLbl].filter(Boolean).join(' · ') : "today's path workout";
   const timeStr = completion.date.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
   const volStr = completion.volume >= 1000
     ? (Math.round(completion.volume / 100) / 10) + 'k kg'
     : completion.volume ? completion.volume + ' kg' : '';
   const chips = [
     completion.durationMin ? [completion.durationMin + 'm', 'Duration'] : null,
-    volStr ? [volStr, 'Volume'] : null,
+    amr && amr.rounds > 0 ? [amr.rounds, 'Rounds'] : (volStr ? [volStr, 'Volume'] : null),
     completion.exercises ? [completion.exercises, 'Exercises'] : null
   ].filter(Boolean).map(c => `<div class="td-chip"><b>${esc(c[0])}</b><small>${c[1]}</small></div>`).join('');
   let hl = { prs:[], best:[], vsLast:null };
@@ -28400,7 +28439,8 @@ function _todayDoneCardHtml(completion, nextDay){
       ${vs.volPct !== null ? `<div><b class="${vs.volPct >= 0 ? 'td-good' : ''}">${fmtSigned(vs.volPct, '%')}</b>volume vs last ${esc(completion.dayName)}</div>` : ''}
       ${vs.durDiff !== null ? `<div><b>${fmtSigned(vs.durDiff, ' min')}</b>${vs.durDiff <= 0 ? 'quicker than' : 'longer than'} last time</div>` : ''}
     </div>` : '';
-  const highlights = (rows || vsHtml) ? `<div class="td-hr"></div><div class="td-lbl">Highlights</div>${rows}${vsHtml}` : '';
+  const highlights = hdef ? _hiitDoneHighlightsHtml(s, completion.dayName)
+    : (rows || vsHtml) ? `<div class="td-hr"></div><div class="td-lbl">Highlights</div>${rows}${vsHtml}` : '';
   // One-tap check-in, and bodyweight if none is logged today.
   const key = s ? _sessionFeelKey(s) : '';
   const cur = key && typeof sessionFeel === 'object' && sessionFeel ? sessionFeel[key] : null;
@@ -28415,8 +28455,8 @@ function _todayDoneCardHtml(completion, nextDay){
       <div class="td-row" style="justify-content:flex-start;gap:12px;">
         <div class="td-check" aria-hidden="true">✓</div>
         <div style="flex:1;min-width:0;">
-          <div class="td-title">${esc(completion.dayName)} — done</div>
-          <div class="td-sub">Finished ${timeStr} · today's path workout</div>
+          <div class="td-title">${esc(String(completion.dayName).replace(/^Summer Series · /, ''))} — done</div>
+          <div class="td-sub">Finished ${timeStr} · ${esc(subWhat)}</div>
         </div>
       </div>
       ${chips ? `<div class="td-chips">${chips}</div>` : ''}
@@ -28503,10 +28543,399 @@ function _todayLookAheadHtml(prog, todayOpen){
     const nextDay = getNextPathDay(prog);
     const i = _daysToNextCoreDay(userPath.coreSchedule && userPath.coreSchedule.preferredDays, new Date().getDay(), todayOpen);
     const when = i === null ? 'next' : _whenLabel(i, new Date());
+    if(prog === 'HIIT') return _todayHiitLookAheadHtml(nextDay, when);
     let cands = [];
     try { cands = nextDay ? _coachCandidates(getExercisesForPathDay(prog, nextDay) || []) : []; } catch(e){ cands = []; }
     return _todayWeekSetsHtml(prog, nextDay, when) + _todayNextUpHtml(prog, nextDay, when, cands) + _todayNoteHtml(cands);
   } catch(e){ return ''; }   // never break Today
+}
+
+// ── TODAY on a HIIT path ──────────────────────────────────────────────────
+// HIIT has no barbell PRs or set targets, so its done card and look-ahead use
+// what HIIT does have: AMRAP rounds, holds, rep bests and equipment level;
+// active minutes (runs, yoga and classes count too) and body areas covered;
+// the next workout's format and targets (or, freestyle, a few suggestions);
+// the Summer Series rotation; and a 7-day effort strip. Pure parts take
+// everything as arguments (gate 43); the glue below them reads app state.
+const ACTIVE_MIN_TARGET = 150;   // a week's active minutes: the common general guideline
+const TODAY_AREAS = [['core','Core'],['obliques','Obliques'],['glutes','Glutes'],['legs','Lower body'],['upper','Upper body']];
+const _AREA_OF_TAG = { core:'core', obliques:'obliques', glutes:'glutes', legs:'legs', calves:'legs', hips:'legs', chest:'upper', back:'upper', shoulders:'upper', triceps:'upper', biceps:'upper', forearms:'upper', grip:'upper' };
+
+// Pure: logged moves of a setLog that are real counts (not a workout clock's
+// targets, not an AMRAP / core-circuit carrier): [{name, max, timed, weight}].
+function _countedMoves(setLog){
+  return Object.keys(setLog || {}).map(name => {
+    const e = setLog[name];
+    if(!e || e.auto || e.amrap || e.circuit) return null;
+    const reps = (Array.isArray(e.reps) ? e.reps : []).map(Number).filter(r => r > 0 && isFinite(r));
+    if(!reps.length) return null;
+    return { name, max: Math.max.apply(null, reps), timed: !!e.timed, weight: Number(e.weight) > 0 ? Number(e.weight) : 0 };
+  }).filter(Boolean);
+}
+// Pure: what stood out in one HIIT session against every session before it.
+// rounds: this AMRAP's rounds with the best and last earlier rounds of the same
+// workout; bests: a longer hold / more reps in a set on a move done before;
+// load: a heavier load than ever on a move done before (bodyweight → loaded too);
+// vsLast: duration against the last time (not for AMRAPs, whose clock is fixed).
+function _hiitHighlights(sess, sessions, amrapOf){
+  const out = { rounds:null, bests:[], load:[], vsLast:null };
+  if(!sess || !sess.setLog) return out;
+  const t = new Date(sess.date).getTime();
+  const prior = (sessions || []).filter(s => {
+    if(!s || s === sess || s.manualActivity) return false;
+    const st = new Date(s.date).getTime();
+    return isFinite(st) && st < t;
+  }).sort((a, b) => new Date(a.date) - new Date(b.date));
+  const best = {}, wBest = {};
+  prior.forEach(s => _countedMoves(s.setLog).forEach(m => {
+    if(!(best[m.name] >= m.max)) best[m.name] = m.max;
+    if(!(wBest[m.name] >= m.weight)) wBest[m.name] = m.weight;
+  }));
+  _countedMoves(sess.setLog).forEach(m => {
+    if(m.name in best && m.max > best[m.name] && (m.timed || !m.weight))
+      out.bests.push({ name: m.name, kind: m.timed ? 'hold' : 'reps', value: m.max, gain: m.max - best[m.name] });
+    if(m.name in wBest && m.weight > wBest[m.name]) out.load.push({ name: m.name, from: wBest[m.name], to: m.weight });
+  });
+  out.bests.sort((a, b) => b.gain - a.gain);
+  const same = prior.filter(s => s.day === sess.day);
+  const a = amrapOf ? amrapOf(sess) : null;
+  if(a && a.rounds > 0){
+    const earlier = same.map(s => amrapOf(s)).filter(x => x && x.rounds > 0).map(x => x.rounds);
+    out.rounds = { rounds: a.rounds, minutes: a.minutes || 0,
+      best: earlier.length ? Math.max.apply(null, earlier) : null, last: earlier.length ? earlier[earlier.length - 1] : null };
+  } else if(same.length){
+    const d0 = Number(same[same.length - 1].durationMin) || 0, d1 = Number(sess.durationMin) || 0;
+    if(d0 > 0 && d1 > 0 && d1 !== d0) out.vsLast = { durDiff: Math.round(d1 - d0) };
+  }
+  return out;
+}
+// Pure: active minutes in [fromMs, toMs) — every session and logged activity —
+// split by kindOf(session) (a label), biggest first.
+function _activeMinutes(sessions, fromMs, toMs, kindOf){
+  const by = {}; let total = 0;
+  (sessions || []).forEach(s => {
+    if(!s) return;
+    const t = new Date(s.date).getTime();
+    if(!(t >= fromMs && t < toMs)) return;
+    const m = Math.max(0, Math.round(Number(s.durationMin) || 0));
+    if(!m) return;
+    const k = kindOf(s) || 'Other';
+    by[k] = (by[k] || 0) + m; total += m;
+  });
+  return { total, parts: Object.keys(by).map(k => ({ kind: k, min: by[k] })).sort((a, b) => b.min - a.min) };
+}
+// Pure: the body areas one session trained (a set of area keys). musclesOf(name) → muscle tags.
+function _sessionAreas(s, musclesOf){
+  const out = new Set();
+  if(!s || s.manualActivity || !s.setLog) return out;
+  const names = [];
+  Object.keys(s.setLog).forEach(n => {
+    names.push(n);
+    const e = s.setLog[n] || {};
+    ((e.amrap && e.amrap.circuit) || []).forEach(c => c && c.name && names.push(c.name));
+    ((e.circuit && e.circuit.exercises) || []).forEach(c => c && c.name && names.push(c.name));
+  });
+  names.forEach(n => (musclesOf(n) || []).forEach(tag => { const a = _AREA_OF_TAG[tag]; if(a) out.add(a); }));
+  return out;
+}
+// Pure: sessions in [fromMs, toMs) that trained each area, and whole days since each area last trained (null = never).
+function _areasCovered(sessions, fromMs, toMs, nowMs, musclesOf){
+  const count = {}, last = {};
+  TODAY_AREAS.forEach(([a]) => { count[a] = 0; last[a] = null; });
+  (sessions || []).forEach(s => {
+    const t = s ? new Date(s.date).getTime() : NaN;
+    if(!isFinite(t) || t > nowMs) return;
+    const areas = _sessionAreas(s, musclesOf);
+    areas.forEach(a => {
+      if(t >= fromMs && t < toMs) count[a]++;
+      if(last[a] === null || t > last[a]) last[a] = t;
+    });
+  });
+  const daysSince = {};
+  Object.keys(last).forEach(a => { daysSince[a] = last[a] === null ? null : Math.floor((nowMs - last[a]) / 864e5); });
+  return { count, daysSince };
+}
+// Pure: effort for each of the 7 days ending on nowMs's day, oldest first:
+// {dow, level} with level 'hard' | 'moderate' | 'easy' | 'done' (no rating) | null (nothing logged).
+// A workout's level is its check-in (feelOf); an activity's is the intensity it was logged with.
+function _effortDays(sessions, nowMs, feelOf){
+  const RANK = { done:1, easy:2, moderate:3, hard:4 };
+  const FEEL = { easy:'easy', good:'moderate', hard:'hard', brutal:'hard' };
+  const day0 = new Date(nowMs); day0.setHours(0, 0, 0, 0);
+  const out = [];
+  for(let i = 6; i >= 0; i--){
+    const d = new Date(day0); d.setDate(day0.getDate() - i);
+    const e = new Date(d); e.setDate(d.getDate() + 1);
+    let level = null;
+    (sessions || []).forEach(s => {
+      const t = s ? new Date(s.date).getTime() : NaN;
+      if(!(t >= d.getTime() && t < e.getTime())) return;
+      const raw = s.manualActivity ? String(s.intensity || '') : FEEL[feelOf(s)];
+      const l = RANK[raw] ? raw : 'done';
+      if(level === null || RANK[l] > RANK[level]) level = l;
+    });
+    out.push({ dow: d.getDay(), level });
+  }
+  return out;
+}
+// Pure: how many days in a row, ending yesterday or today, were hard.
+function _hardStreak(days){
+  const D = days || [];
+  let i = D.length - 1;
+  if(i >= 0 && D[i].level === null) i--;            // today may simply not be logged yet
+  let n = 0;
+  for(; i >= 0 && D[i].level === 'hard'; i--) n++;
+  return n;
+}
+// Pure: how many of the latest workouts in a row (activities aside) were this same one.
+function _repeatRun(sessions){
+  const gym = (sessions || []).filter(s => s && !s.manualActivity).sort((a, b) => new Date(a.date) - new Date(b.date));
+  if(!gym.length) return { name: null, n: 0 };
+  const name = gym[gym.length - 1].day;
+  let n = 0;
+  for(let i = gym.length - 1; i >= 0 && gym[i].day === name; i--) n++;
+  return { name, n };
+}
+// Pure: up to 3 workouts to suggest for a freestyle day — the ones done longest
+// ago (at least a week), then one never done, then the least recent of the rest.
+// workouts: [{name, duration, amrapMinutes}]; result: [{name, daysAgo|null, best|null, last|null, duration}].
+function _hiitPicks(workouts, sessions, nowMs, amrapOf){
+  const info = (workouts || []).filter(w => w && w.name).map(w => {
+    const mine = (sessions || []).filter(s => s && !s.manualActivity && s.day === w.name)
+      .sort((a, b) => new Date(a.date) - new Date(b.date));
+    const rounds = mine.map(s => amrapOf(s)).filter(x => x && x.rounds > 0).map(x => x.rounds);
+    const lastMs = mine.length ? new Date(mine[mine.length - 1].date).getTime() : null;
+    return { name: w.name, duration: Number(w.duration) || null,
+      daysAgo: lastMs === null ? null : Math.floor((nowMs - lastMs) / 864e5),
+      best: rounds.length ? Math.max.apply(null, rounds) : null, last: rounds.length ? rounds[rounds.length - 1] : null };
+  });
+  const done = info.filter(x => x.daysAgo !== null).sort((a, b) => b.daysAgo - a.daysAgo);
+  const fresh = info.filter(x => x.daysAgo === null);
+  const out = done.filter(x => x.daysAgo >= 7).slice(0, 2);
+  if(fresh.length) out.push(fresh[0]);
+  done.forEach(x => { if(out.length < 3 && out.indexOf(x) < 0) out.push(x); });
+  fresh.slice(1).forEach(x => { if(out.length < 3) out.push(x); });
+  return out.slice(0, 3);
+}
+// Pure: the target for one move next time, from its last counted entry
+// ({max, timed, weight}): +5 s on a hold, +1 rep on a bodyweight move, same load otherwise.
+function _moveTarget(last){
+  if(!last || !(last.max > 0)) return null;
+  if(last.timed) return { show: (last.max + 5) + ' s', tag: '+5 s', kind: 'up' };
+  if(last.weight > 0) return { show: last.weight + ' kg × ' + last.max, tag: 'hold', kind: 'hold' };
+  return { show: (last.max + 1) + ' reps', tag: '+1 rep', kind: 'up' };
+}
+// Pure: the one HIIT note worth a card, or null. f = {hardStreak, repeat:{name,n},
+// pick (a workout name to mix in), gap:{area,label,days} (longest-untrained area), daysToPathEnd, freestyle}.
+function _hiitNoteFacts(f){
+  const F = f || {};
+  if(F.hardStreak >= 3) return { kind:'balance', n: F.hardStreak };
+  if(F.freestyle && F.repeat && F.repeat.n >= 3 && F.pick && F.pick !== F.repeat.name)
+    return { kind:'variety', name: F.repeat.name, n: F.repeat.n, pick: F.pick, gap: F.gap && F.gap.days >= 7 ? F.gap : null };
+  if(F.gap && F.gap.days >= 9) return { kind:'gap', label: F.gap.label, days: F.gap.days };
+  if(typeof F.daysToPathEnd === 'number' && F.daysToPathEnd >= 0 && F.daysToPathEnd <= 7) return { kind:'pathEnd', days: F.daysToPathEnd };
+  return null;
+}
+
+// ── glue ──
+function _hiitDef(name){ return (typeof HIIT !== 'undefined' && Array.isArray(HIIT)) ? HIIT.find(h => h && h.name === name) || null : null; }
+function _hiitAmrapOf(s){ try { return _sessAmrapInfo(s, HIIT); } catch(e){ return null; } }
+function _hiitFormatLabel(def){
+  if(!def) return '';
+  if(def.amrapMinutes) return 'AMRAP ' + def.amrapMinutes;
+  if(def.emomMinutes) return 'EMOM ' + def.emomMinutes;
+  return String(def.format || '').replace('/', ' · ');
+}
+function _musclesOf(name){
+  const db = (typeof EXDB !== 'undefined') ? EXDB.find(e => e.name === name) : null;
+  if(db && Array.isArray(db.muscles) && db.muscles.length) return db.muscles;
+  const sp = getSplits(name) || [];
+  const M = { push:'chest', pull:'back', legs:'legs', core:'core' };
+  return sp.filter(x => x && Number(x.f) >= 0.5).map(x => M[x.cat]).filter(Boolean);
+}
+function _activityKind(s){
+  if(s.manualActivity){
+    if(s.activityType === 'mobility') return 'Mobility';
+    const t = (typeof ACTIVITY_TYPES !== 'undefined') ? ACTIVITY_TYPES.find(a => a.id === s.activityType) : null;
+    return t ? t.label : 'Other';
+  }
+  const def = _hiitDef(s.day);
+  if(def) return def.series ? 'Series' : 'HIIT';
+  return 'Strength';
+}
+function _weekStartMs(){
+  const d = new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return d.getTime();
+}
+function _lastMoveEntry(name){
+  const past = (completedSessions || []).filter(s => s && !s.manualActivity && s.setLog && s.setLog[name])
+    .sort((a, b) => new Date(b.date) - new Date(a.date));
+  for(const s of past){ const m = _countedMoves({ [name]: s.setLog[name] })[0]; if(m) return m; }
+  return null;
+}
+function _hiitDoneHighlightsHtml(s, dayName){
+  let h = { rounds:null, bests:[], load:[], vsLast:null };
+  try { h = _hiitHighlights(s, completedSessions, _hiitAmrapOf); } catch(e){}
+  const rows = [];
+  if(h.rounds){
+    const R = h.rounds;
+    const tail = R.best !== null && R.rounds > R.best ? ' · +' + (R.rounds - R.best) + ' vs best'
+      : R.last !== null ? ' · ' + (R.rounds > R.last ? '+' : R.rounds < R.last ? '−' : '±') + Math.abs(R.rounds - R.last) + ' vs last time' : '';
+    const isBest = R.best !== null && R.rounds > R.best;
+    rows.push(`<div class="td-hl"><span class="td-tag ${isBest ? 'td-pr' : 'td-up'}">${isBest ? 'BEST' : 'ROUNDS'}</span><span class="td-hl-n">Rounds${R.minutes ? ' in ' + esc(R.minutes) + ' min' : ''}</span><span class="td-hl-v">${esc(R.rounds)}${esc(tail)}</span></div>`);
+  }
+  h.bests.slice(0, 3 - rows.length).forEach(b => rows.push(`<div class="td-hl"><span class="td-tag td-pr">BEST</span><span class="td-hl-n">${esc(b.name)}</span><span class="td-hl-v">${b.kind === 'hold' ? esc(b.value) + ' s · +' + esc(b.gain) + ' s' : esc(b.value) + ' reps · +' + esc(b.gain)}</span></div>`));
+  h.load.slice(0, Math.max(0, 3 - rows.length)).forEach(l => rows.push(`<div class="td-hl"><span class="td-tag td-up">↑ load</span><span class="td-hl-n">${esc(l.name)}</span><span class="td-hl-v">${esc(l.to)} kg (was ${l.from > 0 ? esc(l.from) + ' kg' : 'bodyweight'})</span></div>`));
+  let vs = '';
+  if(h.vsLast && h.vsLast.durDiff !== null){
+    const d = h.vsLast.durDiff;
+    vs = `<div class="td-vs"><div><b>${d < 0 ? '−' : '+'}${Math.abs(d)} min</b>${d < 0 ? 'quicker than' : 'longer than'} last ${esc(String(dayName).replace(/^Summer Series · /, ''))}</div></div>`;
+  }
+  return (rows.length || vs) ? `<div class="td-hr"></div><div class="td-lbl">Highlights</div>${rows.join('')}${vs}` : '';
+}
+function _todayRotationHtml(nextDay){
+  if(!(typeof isHIITSeriesPath === 'function' && isHIITSeriesPath())) return '';
+  const rot = HIIT_SERIES[userPath.hiitSeries].rotation;
+  const start = new Date(userPath.startDate + 'T00:00:00').getTime();
+  const done = new Set();
+  completedSessions.forEach(s => { if(s && !s.manualActivity && new Date(s.date).getTime() >= start && rot.includes(s.day)) done.add(s.day); });
+  const chips = rot.map(n => {
+    const short = n.replace(/^Summer Series · /, '');
+    const cls = n === nextDay ? 'n' : done.has(n) ? 'd' : '';
+    return `<div class="${cls}" aria-label="${esc(short)}: ${n === nextDay ? 'next' : done.has(n) ? 'done' : 'to do'}">${esc(short)}${done.has(n) ? ' ✓' : ''}</div>`;
+  }).join('');
+  const left = rot.length - done.size;
+  return _todaySection('Summer Series rotation', `<span class="td-sec-v">${done.size} of ${rot.length}</span>`)
+    + `<div class="td-card"><div class="td-rot">${chips}</div><div class="td-foot">${left ? `Finish all ${rot.length} to complete the rotation · ${left} to go` : 'Full rotation done ✓'}</div></div>`;
+}
+const _MIN_COLORS = ['var(--accent)', 'var(--accent2)', 'var(--green)', 'var(--orange)', 'var(--purple)', 'var(--red)'];
+function _todayActiveHtml(nextDay, when, areas){
+  const ws = _weekStartMs();
+  const A = _activeMinutes(completedSessions, ws, ws + 7 * 864e5, _activityKind);
+  const pct = m => Math.min(100, m / Math.max(ACTIVE_MIN_TARGET, A.total) * 100);
+  const bar = A.parts.map((p, i) => `<i style="width:${pct(p.min).toFixed(1)}%;background:${_MIN_COLORS[i % _MIN_COLORS.length]}"></i>`).join('');
+  const lg = A.parts.map((p, i) => `<span style="--c:${_MIN_COLORS[i % _MIN_COLORS.length]}">${esc(p.kind)} ${esc(p.min)}</span>`).join('');
+  const left = ACTIVE_MIN_TARGET - A.total;
+  const chips = TODAY_AREAS.map(([a, label]) => areas.count[a] > 0
+    ? `<span class="y">${label}<b>×${areas.count[a]}</b></span>` : `<span>${label}</span>`).join('');
+  let hint = '';
+  if(nextDay){
+    const nx = new Set();
+    (getExercisesForPathDay('HIIT', nextDay) || []).forEach(ex => (_musclesOf(ex.name) || []).forEach(t => { const a = _AREA_OF_TAG[t]; if(a) nx.add(a); }));
+    const fills = TODAY_AREAS.filter(([a]) => !areas.count[a] && nx.has(a)).map(x => x[1].toLowerCase());
+    if(fills.length) hint = `<div class="td-foot">${esc(nextDay.replace(/^Summer Series · /, ''))} ${esc(when)} covers ${esc(fills.join(' & '))}</div>`;
+  }
+  return _todaySection('Active minutes · this week')
+    + `<div class="td-card">
+      <div class="td-row"><div><span class="td-big">${esc(A.total)}</span><span class="td-sub"> / ${ACTIVE_MIN_TARGET} min</span></div><span class="td-sub">${left > 0 ? esc(left) + ' to go' : 'Target met ✓'}</span></div>
+      <div class="td-stack" role="img" aria-label="${esc(A.total)} of ${ACTIVE_MIN_TARGET} active minutes this week">${bar}</div>
+      ${lg ? `<div class="td-lg">${lg}</div>` : ''}
+      <div class="td-hr"></div>
+      <div class="td-lbl">Areas covered</div>
+      <div class="td-areas">${chips}</div>
+      ${hint}
+    </div>`;
+}
+function _todayHiitNextHtml(nextDay, when){
+  const def = _hiitDef(nextDay);
+  if(!def) return '';
+  const raw = def.exercises || [];
+  const tier = window._pendingSessionTier || (userPath && userPath.equipmentDefault) || 'home';
+  const exs = typeof _resolveSummerSeriesExercises === 'function' && def.series ? _resolveSummerSeriesExercises(raw, tier) : raw;
+  const hasSwap = raw.some(e => e && (e.homeSwap || e.gymSwap));
+  const eq = hasSwap ? `<div class="td-eq" role="group" aria-label="Equipment">${EQUIP_TIERS.map(t =>
+    `<button type="button" class="${t.id === tier ? 'on' : ''}" aria-pressed="${t.id === tier}" onclick="selectPendingTier('${t.id}')">${esc(t.label)}</button>`).join('')}</div>` : '';
+  const lines = [];
+  if(def.amrapMinutes){
+    let best = null;
+    completedSessions.forEach(s => { if(s && s.day === def.name){ const a = _hiitAmrapOf(s); if(a && a.rounds > 0 && !(best >= a.rounds)) best = a.rounds; } });
+    if(best !== null) lines.push({ name: 'Rounds', show: (best + 1) + ' rounds', tag: 'best ' + best, kind: 'up' });
+  }
+  exs.forEach(ex => {
+    if(!ex || lines.length >= 3) return;
+    const t = _moveTarget(_lastMoveEntry(ex.name));
+    if(t) lines.push(Object.assign({ name: ex.name }, t));
+  });
+  const whenCap = when.charAt(0).toUpperCase() + when.slice(1);
+  const body = lines.length
+    ? lines.map(l => `<div class="td-lift"><span class="td-lift-n">${esc(l.name)}</span><span class="td-lift-w">${esc(l.show)}</span><span class="td-lift-d td-k-${l.kind}">${esc(l.tag)}</span></div>`).join('')
+    : `<div class="td-names">${exs.slice(0, 5).map(e => `<span>${esc(e.name)}</span>`).join('')}${exs.length > 5 ? `<span>+${exs.length - 5} more</span>` : ''}</div>`;
+  return _todaySection('Next up · ' + esc(whenCap), `<button type="button" class="td-link" onclick="goTab2('path')">Full plan ›</button>`)
+    + `<div class="td-card">
+      <div class="td-row"><div class="td-title" style="font-size:16px;">${esc(def.name.replace(/^Summer Series · /, ''))}</div><span class="td-sub">~${esc(def.duration || Math.max(10, exs.length * 4))} min</span></div>
+      <div style="margin-top:6px;"><span class="td-fmt">${esc(_hiitFormatLabel(def))}</span><span class="td-sub">${esc(def.desc || '')}</span></div>
+      ${eq}
+      <div style="margin-top:8px;">${body}</div>
+    </div>`;
+}
+function _todayHiitPicksHtml(when, picks){
+  if(!picks.length) return '';
+  const rows = picks.filter(p => getHIITIndexByName(p.name) >= 0).map(p => {
+    const idx = getHIITIndexByName(p.name);
+    const sub = p.daysAgo === null ? 'New to you' + (p.duration ? ' · ' + p.duration + ' min' : '')
+      : (p.daysAgo >= 7 ? 'Not done in ' + (p.daysAgo >= 14 ? Math.floor(p.daysAgo / 7) + ' weeks' : p.daysAgo + ' days') : 'Last done ' + (p.daysAgo === 0 ? 'today' : p.daysAgo === 1 ? 'yesterday' : p.daysAgo + ' days ago'))
+        + (p.best !== null ? ' · best ' + p.best + ' rounds' : '');
+    const go = p.best !== null ? 'Go for ' + (p.best + 1) : p.daysAgo === null ? 'Try it' : 'Start';
+    return `<button type="button" class="td-sugg" onclick="startHIIT(${idx})"><span><span class="td-sugg-n">${esc(p.name)}</span><small>${esc(sub)}</small></span><span class="td-sugg-go">${esc(go)} ›</span></button>`;
+  }).join('');
+  const whenCap = when.charAt(0).toUpperCase() + when.slice(1);
+  return _todaySection(esc(whenCap) + ' · your pick', `<button type="button" class="td-link" onclick="openAddOnSelector('HIIT')">All HIIT ›</button>`)
+    + `<div class="td-card"><div class="td-sub" style="margin-bottom:2px;">Suggested from what you haven't done lately</div>${rows}</div>`;
+}
+function _todayEffortHtml(){
+  const days = _effortDays(completedSessions, Date.now(), s => (typeof sessionFeel === 'object' && sessionFeel) ? sessionFeel[_sessionFeelKey(s)] : null);
+  const WD = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  const NAME = { hard:'hard', moderate:'moderate', easy:'easy', done:'done, not rated' };
+  const cells = days.map(d => `<div><i class="${d.level ? 'td-e-' + d.level : ''}"></i>${WD[d.dow]}</div>`).join('');
+  const n = l => days.filter(d => d.level === l).length;
+  const parts = [['hard', n('hard')], ['moderate', n('moderate')], ['easy', n('easy')]].filter(x => x[1]).map(x => x[1] + ' ' + x[0]);
+  const label = days.map(d => WD[d.dow] + ': ' + (d.level ? NAME[d.level] : 'rest')).join(', ');
+  return `<div class="td-lbl" style="margin-top:14px;">Last 7 days · effort</div>
+    <div class="td-int" role="img" aria-label="${esc(label)}">${cells}</div>
+    ${parts.length ? `<div class="td-foot">${esc(parts.join(' · '))}${n('hard') >= 3 ? ' — plan an easy day' : ''}</div>` : '<div class="td-foot">Rate sessions with “How did it feel?” to see your effort here</div>'}`;
+}
+function _todayHiitRestHtml(nextDay, when){
+  const what = nextDay ? esc(nextDay.replace(/^Summer Series · /, '')) : 'HIIT';
+  return `
+    <div class="td-lbl" style="color:var(--accent2);">Rest day</div>
+    <div class="td-title" style="font-size:18px;margin-top:2px;">Recover — ${what} is ${esc(when)}</div>
+    <div class="td-sub" style="margin-top:2px;">Recovery is part of the programme. Eat well, sleep well.</div>
+    ${_todayEffortHtml()}`;
+}
+function _todayHiitNoteHtml(picks, areas){
+  let days = null;
+  try {
+    if(userPath && userPath.endDate){
+      const end = new Date(userPath.endDate + 'T00:00:00'), t = new Date(); t.setHours(0,0,0,0);
+      days = Math.round((end - t) / 864e5);
+    }
+  } catch(e){ days = null; }
+  let gap = null;
+  TODAY_AREAS.forEach(([a, label]) => { const d = areas.daysSince[a]; if(d !== null && (!gap || d > gap.days)) gap = { area: a, label, days: d }; });
+  const freestyle = !(typeof isHIITSeriesPath === 'function' && isHIITSeriesPath());
+  const hs = _hardStreak(_effortDays(completedSessions, Date.now(), s => (typeof sessionFeel === 'object' && sessionFeel) ? sessionFeel[_sessionFeelKey(s)] : null));
+  const f = _hiitNoteFacts({ hardStreak: hs, repeat: _repeatRun(completedSessions), pick: picks[0] ? picks[0].name : null, gap, daysToPathEnd: days, freestyle });
+  if(!f) return '';
+  const lower = s => s.toLowerCase();
+  const text = f.kind === 'balance' ? `<b>${esc(f.n)} hard days in a row.</b> Keep the next one easy — a walk or yoga — so your next session gets your best.`
+    : f.kind === 'variety' ? `<b>${esc(f.name)} ${esc(f.n)} times in a row.</b> Mix in ${esc(f.pick)}${f.gap ? ` — your ${esc(lower(f.gap.label))} hasn't had a session in ${esc(f.gap.days)} days` : ''}.`
+    : f.kind === 'gap' ? `<b>Your ${esc(lower(f.label))} hasn't had a session in ${esc(f.days)} days.</b> Pick a workout that covers it next.`
+    : `<b>Your path ends ${f.days === 0 ? 'today' : f.days === 1 ? 'tomorrow' : 'in ' + f.days + ' days'}.</b> Pick what comes next on the Plan tab.`;
+  const icon = { balance:'⚖️', variety:'🔁', gap:'🎯', pathEnd:'🏁' }[f.kind];
+  return `<div class="td-card td-note td-note-${f.kind}"><span aria-hidden="true">${icon}</span><p>${text}</p></div>`;
+}
+function _todayHiitLookAheadHtml(nextDay, when){
+  const ws = _weekStartMs();
+  const areas = _areasCovered(completedSessions, ws, ws + 7 * 864e5, Date.now(), _musclesOf);
+  const series = typeof isHIITSeriesPath === 'function' && isHIITSeriesPath();
+  let picks = [];
+  if(!series){
+    try { picks = _hiitPicks(HIIT.filter(h => h && !h.series), completedSessions, Date.now(), _hiitAmrapOf); } catch(e){ picks = []; }
+  }
+  return _todayRotationHtml(nextDay)
+    + _todayActiveHtml(nextDay, when, areas)
+    + (series ? _todayHiitNextHtml(nextDay, when) : _todayHiitPicksHtml(when, picks))
+    + _todayHiitNoteHtml(picks, areas);
 }
 
 function renderTodayWithPath() {
@@ -28536,7 +28965,8 @@ function renderTodayWithPath() {
   // Path's window (>= userPath.startDate) so older series sessions from a
   // previous Path don't inflate the count.
   let _seriesPillHtml = '';
-  if(typeof isHIITSeriesPath === 'function' && isHIITSeriesPath()){
+  const _lookAheadShown = todayInfo.isRestDay || !(todayInfo.coreWorkout && !hasCorePathWorkoutBeenCompletedToday(todayInfo.coreWorkout));
+  if(typeof isHIITSeriesPath === 'function' && isHIITSeriesPath() && !_lookAheadShown){
     const _seriesRotation = HIIT_SERIES[userPath.hiitSeries].rotation;
     const _seriesStart = new Date(userPath.startDate + 'T00:00:00').getTime();
     const _seriesDone = new Set();
@@ -28716,7 +29146,8 @@ function renderTodayWithPath() {
         const _rp = userPath && userPath.programme;
         const _rNext = _rp ? getNextPathDay(_rp) : null;
         const _ri = _daysToNextCoreDay(userPath.coreSchedule && userPath.coreSchedule.preferredDays, new Date().getDay(), false);
-        _restHead = _todayRecoveryHtml(_rNext, _ri === null ? 'next' : _whenLabel(_ri, new Date()));
+        const _rWhen = _ri === null ? 'next' : _whenLabel(_ri, new Date());
+        _restHead = _rp === 'HIIT' ? _todayHiitRestHtml(_rNext, _rWhen) : _todayRecoveryHtml(_rNext, _rWhen);
       } catch(e){ _restHead = '<div class="td-title">Rest Day</div>'; }
       html += `
         <div style="margin:16px;background:var(--surface2);border-radius:16px;padding:18px;">
