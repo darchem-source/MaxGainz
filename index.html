@@ -8444,6 +8444,19 @@ function openDataHealth(){
 
 const REMINDER_OVERDUE_DAYS = 7; // a major group >= this many days untrained = overdue
 
+// Broad groups (push/pull/legs/core) covered by the session that is running now.
+function _liveSessionGroups(){
+  const out = new Set();
+  try {
+    if(typeof _sessionRunning !== 'function' || !_sessionRunning()) return out;
+    (typeof sessExs !== 'undefined' && sessExs || []).forEach(e => {
+      const sp = e && e.name ? getSplits(e.name) : null;
+      if(sp) sp.forEach(x => out.add(x.cat));
+    });
+  } catch(e){}
+  return out;
+}
+
 function getTrainingReminder(){
   if(typeof calcFrequency !== 'function') return null;
   const freq = calcFrequency();
@@ -8454,9 +8467,12 @@ function getTrainingReminder(){
     { key:'push',  label:'Push',  emoji:'🏋️' },
     { key:'core',  label:'Core',  emoji:'⚡' },
   ];
+  // A session in progress counts: the groups it trains are being trained right
+  // now, so they are not overdue (history only updates when the session is saved).
+  const live = _liveSessionGroups();
   const overdue = groups
     .map(g => ({ ...g, days: freq.broadDays[g.key] }))
-    .filter(x => x.days !== null && x.days >= REMINDER_OVERDUE_DAYS)
+    .filter(x => x.days !== null && x.days >= REMINDER_OVERDUE_DAYS && !live.has(x.key))
     .sort((a, b) => b.days - a.days);
   if(!overdue.length) return null;
   const w = overdue[0];
@@ -8504,6 +8520,8 @@ function maybeFireOSNotification(){
   if(!('Notification' in window)) return;
   if(Notification.permission !== 'granted') return;
   if(_isReminderDismissedToday()) return;
+  // Never interrupt a workout: coming back to the app mid-session is not a nudge moment.
+  if(typeof _sessionRunning === 'function' && _sessionRunning()) return;
   const r = getTrainingReminder();
   if(!r) return;
   // Dedupe across the same day with `tag`
