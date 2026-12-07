@@ -940,6 +940,10 @@ button.sess-row { width:100%; text-align:left; font-family:inherit; color:inheri
 .coach-btn{min-height:44px;padding:0 14px;border-radius:10px;border:0.5px solid var(--border);background:var(--surface3);color:var(--text);font-size:13px;font-weight:700;cursor:pointer;}
 .coach-primary{background:var(--accent);color:#000;border-color:var(--accent);}
 .coach-done{font-size:13px;font-weight:700;color:var(--green);margin:0 0 8px;}
+.coach-adj:not([hidden]){display:block;margin-top:10px;}
+.coach-adj-row{display:flex;align-items:center;gap:10px;margin-bottom:8px;}
+.coach-step{min-width:44px;padding:0;font-size:18px;}
+.coach-adj-val{flex:1;text-align:center;font-size:18px;font-weight:700;color:var(--text);}
 .coach-why{margin:10px 0 0;padding-left:18px;font-size:12px;color:var(--text2);line-height:1.5;}
 .coach-applied:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0;padding:6px 6px 6px 12px;border-radius:10px;background:rgba(var(--accent-rgb),0.08);border:0.5px solid rgba(var(--accent-rgb),0.35);font-size:12px;color:var(--text);}
 .btn-nl{flex:0 0 64px;min-height:56px;border-radius:12px;background:var(--surface2);color:var(--text);border:0.5px solid var(--border);font-size:18px;line-height:1.1;cursor:pointer;font-family:inherit;}
@@ -10200,10 +10204,17 @@ function _renderCoachCardInner(){
   } else {
     actions = `<div class="coach-actions">
       ${c.pain ? '' : `<button type="button" class="coach-btn coach-primary" onclick="coachAccept()">${changes ? 'Accept ' + esc(c.st.suggested) + ' ' + esc(c.unit) : 'Got it'}</button>`}
-      ${c.pain ? '' : `<button type="button" class="coach-btn" onclick="coachAdjust()" aria-describedby="coachAdjustHint">Adjust</button>`}
+      ${c.pain ? '' : `<button type="button" class="coach-btn" aria-expanded="false" aria-controls="coachAdj" id="coachAdjBtn" onclick="coachAdjust()">Adjust</button>`}
       <button type="button" class="coach-btn" aria-expanded="false" aria-controls="coachWhy" id="coachWhyBtn" onclick="coachWhy()">Why?</button>
     </div>
-    ${c.pain ? '' : '<span id="coachAdjustHint" hidden>Starts today\'s workout at this exercise so you can set the weight yourself.</span>'}`;
+    ${c.pain ? '' : `<div class="coach-adj" id="coachAdj" hidden>
+      <div class="coach-adj-row" role="group" aria-label="Weight for ${esc(c.name)} today">
+        <button type="button" class="coach-btn coach-step" id="coachAdjMinus" aria-label="Lower the weight" onclick="coachAdjMinus()">−</button>
+        <span class="coach-adj-val" aria-live="polite"><span id="coachAdjVal">${esc(_coachAdjStart(c))}</span> ${esc(c.unit)}</span>
+        <button type="button" class="coach-btn coach-step" id="coachAdjPlus" aria-label="Raise the weight" onclick="coachAdjPlus()">+</button>
+      </div>
+      <div class="coach-actions"><button type="button" class="coach-btn coach-primary" onclick="coachAdjSet()">Set weight</button><button type="button" class="coach-btn" onclick="coachAdjCancel()">Cancel</button></div>
+    </div>`}`;
   }
   const why = _coachWhyLines(c).map(l => `<li>${esc(l)}</li>`).join('');
   return `<section class="coach-card" id="coachCard" aria-labelledby="coachTitle">
@@ -10274,14 +10285,59 @@ function _coachHideAcked(){
     }
   } catch(e){}
 }
+// The weight the Adjust stepper opens at: the coach's number when it has one,
+// else what the session would pre-fill anyway.
+function _coachAdjStart(c){
+  if(_coachChangesWeight(c)) return c.st.suggested;
+  return typeof c.prefill === 'number' ? c.prefill : c.planned;
+}
+// Adjust never starts a workout. Before one, it opens a stepper on the card and
+// "Set weight" stores the chosen weight like Accept does (pre-filled when the
+// workout starts, Undo on the card). During one, it goes to that exercise there.
 function coachAdjust(){
   const c = _coachCurrent();
-  if(!c) return;
+  if(!c || c.pain) return;
+  if(_sessionRunning()){ _coachAdjustRunning(c); return; }
+  const box = document.getElementById('coachAdj'), btn = document.getElementById('coachAdjBtn'), val = document.getElementById('coachAdjVal');
+  if(!box || !btn || !val) return;
+  const open = box.hidden;
+  box.hidden = !open;
+  btn.setAttribute('aria-expanded', String(open));
+  if(open){ val.textContent = _coachAdjStart(c); const p = document.getElementById('coachAdjPlus'); if(p) p.focus(); }
+}
+function _coachAdjStep(dir){
+  const c = _coachCurrent(), val = document.getElementById('coachAdjVal');
+  if(!c || !val) return;
+  const ex = c.plan.exs[c.idx];
+  if(!ex) return;
+  const cur = parseFloat(val.textContent) || _coachAdjStart(c);
+  val.textContent = stepWeight(cur, dir, getWeightSteps(ex));
+}
+function coachAdjMinus(){ _coachAdjStep(-1); }
+function coachAdjPlus(){ _coachAdjStep(1); }
+function coachAdjCancel(){
+  const box = document.getElementById('coachAdj'), btn = document.getElementById('coachAdjBtn');
+  if(box) box.hidden = true;
+  if(btn){ btn.setAttribute('aria-expanded', 'false'); btn.focus(); }
+}
+function coachAdjSet(){
+  const c = _coachCurrent(), val = document.getElementById('coachAdjVal');
+  if(!c || c.pain || !val || _sessionRunning()) return;
+  const to = parseFloat(val.textContent);
+  if(!(to > 0) || !isFinite(to)) return;
+  const base = typeof c.prefill === 'number' ? c.prefill : c.planned;
+  const cache = _coachCacheGet();
+  try { localStorage.setItem(COACH_ACCEPT_KEY, JSON.stringify({ uid:_aiUid(), day:_aiDayKey(Date.now()), sessDay:c.plan.day, idx:c.idx, exName:c.name, from: typeof base === 'number' ? base : to, to, adjusted:true, auditId: cache && cache.auditId || null })); } catch(e){}
+  _coachEvent('adjusted', 'coach_adjusted');
+  showToast('✅ ' + to + ' ' + c.unit + ' set for ' + c.name + ' — undo any time');
+  renderToday();
+  const b = document.querySelector('#coachCard .coach-btn'); if(b) b.focus();
+}
+function _coachAdjustRunning(c){
   _coachEvent('adjusted', 'coach_adjusted');
   const name = c.name;
   // A running workout is resumed, never restarted (restarting would wipe logged sets).
-  if(_sessionRunning()) resumeSession();
-  else if(c.plan.path) startPathSession(c.plan.prog, c.plan.day); else beginSession();
+  resumeSession();
   let i = _coachSlotFor({ sessDay:c.plan.day, idx:c.idx, exName:name }, sessDay, sessExs);
   if(i < 0) i = (sessExs || []).findIndex(e => e && e.name === name);
   if(i >= 0 && !(setsDone[i] || []).length){
@@ -28551,10 +28607,7 @@ function renderTodayWithPath() {
 function _getCorePathDayNames(programme){
   if(programme === 'ULF') return ['Upper','Lower','Full Body'];
   if(programme === 'PPL'){
-    const variant = (userPath && userPath.coreSchedule && userPath.coreSchedule.variant) || 'standard';
-    return variant === '6day'
-      ? ['Push A','Pull A','Legs A','Push B','Pull B','Legs B']
-      : ['Push A','Pull A','Legs A'];
+    return _pplCycleDays();
   }
   // HIIT series — "day names" are the workout names in the series rotation.
   if(programme === 'HIIT' && typeof isHIITSeriesPath === 'function' && isHIITSeriesPath()){
@@ -28767,13 +28820,14 @@ function rankPathDayChoices(programme, daysOverride){
   return _rankNextPathDays(cands, recent);
 }
 
+// PPL walks all six workouts whatever the variant: 6 Day fits them in one week,
+// 3 Day does the A workouts one week and the B workouts the next. (A 3 Day
+// cycle of only the A workouts never scheduled Push B / Pull B / Legs B.)
+function _pplCycleDays(){ return ['Push A','Pull A','Legs A','Push B','Pull B','Legs B']; }
 // The written cycle for a programme (rotation order).
 function _pathCycleDays(programme){
   if(programme === 'ULF') return ['Upper','Lower','Full Body'];
-  if(programme === 'PPL'){
-    const variant = userPath ? userPath.coreSchedule.variant : 'standard';
-    return variant === '6day' ? ['Push A','Pull A','Legs A','Push B','Pull B','Legs B'] : ['Push A','Pull A','Legs A'];
-  }
+  if(programme === 'PPL') return _pplCycleDays();
   if(programme === 'HIIT' && typeof isHIITSeriesPath === 'function' && isHIITSeriesPath()){
     return HIIT_SERIES[userPath.hiitSeries].rotation.slice();
   }
@@ -28831,10 +28885,7 @@ function _getNextPathDayRotation(programme) {
     return ulfDays[done % ulfDays.length];
   }
   if(programme === 'PPL'){
-    const variant = userPath ? userPath.coreSchedule.variant : 'standard';
-    const pplDays = variant === '6day'
-      ? ['Push A','Pull A','Legs A','Push B','Pull B','Legs B']
-      : ['Push A','Pull A','Legs A'];
+    const pplDays = _pplCycleDays();
     const done = completedSessions.filter(s => !s.adhoc && Object.keys(PPL).includes(s.day)).length;
     return pplDays[done % pplDays.length];
   }
@@ -29224,11 +29275,7 @@ function _renderAdhocList(){
   // ── 🏋️ Strength: built-in (ULF days + PPL days) ──────────────────
   if(showStrength){
     const ulfDays = ['Upper','Lower','Full Body'].filter(matches);
-    const pplVariant = (typeof userPath !== 'undefined' && userPath?.coreSchedule?.variant) || 'standard';
-    const pplDays = (pplVariant === '6day'
-      ? ['Push A','Pull A','Legs A','Push B','Pull B','Legs B']
-      : ['Push A','Pull A','Legs A']
-    ).filter(matches);
+    const pplDays = _pplCycleDays().filter(matches);
 
     if(ulfDays.length || pplDays.length){
       html += sectionLabel('🏋️ Strength — Built-in');
@@ -29562,11 +29609,8 @@ function getAddOnRecommendations(addOnType, balance, recentlyDone, maxResults) {
     });
   } else {
     // Recommend ULF + PPL days
-    const ulfVariant = userPath ? userPath.coreSchedule.variant : 'standard';
     const ulfDays = ['Upper','Lower','Full Body'];
-    const pplDays = ulfVariant === '6day'
-      ? ['Push A','Pull A','Legs A','Push B','Pull B','Legs B']
-      : ['Push A','Pull A','Legs A'];
+    const pplDays = _pplCycleDays();
 
     ulfDays.forEach(day => {
       const focus = STRENGTH_MUSCLE_FOCUS[day] || [];
@@ -29623,11 +29667,8 @@ function getFilteredAddOnList(addOnType) {
     }
     return groups;
   } else {
-    const ulfVariant = userPath ? userPath.coreSchedule.variant : 'standard';
     const ulfDays = ['Upper','Lower','Full Body'];
-    const pplDays = ulfVariant === '6day'
-      ? ['Push A','Pull A','Legs A','Push B','Pull B','Legs B']
-      : ['Push A','Pull A','Legs A'];
+    const pplDays = _pplCycleDays();
     const groups = [
       { label:'ULF', workouts: ulfDays.map(d => ({ day:d, name:d, prog:'ULF', duration:60, diff:2 })) },
       { label:'PPL', workouts: pplDays.map(d => ({ day:d, name:d, prog:'PPL', duration:60, diff:2 })) },
@@ -29829,10 +29870,7 @@ function _renderPathTabActive() {
   // Upcoming schedule — today + next 6 days (7 days total)
   // ── Core workout rotation ──
   const _ulfDays = ['Upper','Lower','Full Body'];
-  const _pplVariant = userPath.coreSchedule?.variant;
-  const _pplCycle = _pplVariant === '6day'
-    ? ['Push A','Pull A','Legs A','Push B','Pull B','Legs B']
-    : ['Push A','Pull A','Legs A'];
+  const _pplCycle = _pplCycleDays();
   let _coreWorkoutCycle = [];
   let _baseCoreSessionsDone = 0;
   if(userPath.programme === 'ULF'){
@@ -31261,7 +31299,7 @@ function renderPathStep3() {
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
           <div class="path-duration-btn ${_pathWizard.variant === '3day' ? 'selected' : ''}" role="button" tabindex="0" onkeydown="_cardKey(event,this)" aria-pressed="${_pathWizard.variant === '3day'}" onclick="selectPathVariant('3day')">
             <div style="font-size:15px;font-weight:800;">3 Day</div>
-            <div style="font-size:11px;color:var(--text2);">Mon · Wed · Fri</div>
+            <div style="font-size:11px;color:var(--text2);">Mon · Wed · Fri · A week, then B week</div>
           </div>
           <div class="path-duration-btn ${_pathWizard.variant === '6day' ? 'selected' : ''}" role="button" tabindex="0" onkeydown="_cardKey(event,this)" aria-pressed="${_pathWizard.variant === '6day'}" onclick="selectPathVariant('6day')">
             <div style="font-size:15px;font-weight:800;">6 Day</div>

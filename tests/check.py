@@ -3435,19 +3435,24 @@ def gate_coach_card(html, js):
     if "try { return _renderCoachCardInner(); } catch(e){ return ''; }" not in (extract_decl(js, '_renderCoachCard') or ''):
         lint.append('_renderCoachCard must never throw into renderToday')
     for h in re.findall(r'\son[a-z]+="([^"]*)"', rc):
-        if not re.fullmatch(r'coach(Accept|Adjust|Why|Undo)\(\)', h): lint.append(f'coach card handler takes data: {h}')
+        if not re.fullmatch(r'coach(Accept|Adjust|Why|Undo|AdjMinus|AdjPlus|AdjSet|AdjCancel)\(\)', h): lint.append(f'coach card handler takes data: {h}')
     # every ${ (nested ones included) must start with esc( or a known-safe name/ternary
     safe = ('esc(', 'body}', 'actions}', 'why}', "cache.text ? '<span", "c.pain ? '' :", "changes ? 'Accept ' + esc(", "_aiIntro('coach')}")
     for m in re.finditer(r'\$\{', rc):
         nxt = rc[m.end():m.end() + 40].lstrip()
         if not nxt.startswith(safe): lint.append(f'_renderCoachCard interpolates without esc(): ${{{nxt[:40]}')
     if "cache.text ? _coachAiHtml(cache.text, c.name) : esc(_coachText(c))" not in rc: lint.append('card body must be escaped own text or _coachAiHtml')
-    for fn in ['coachAccept', 'coachAdjust', 'coachUndo', '_coachApplyAccepted']:
+    for fn in ['coachAccept', 'coachAdjust', 'coachAdjSet', '_coachAdjStep', '_coachAdjustRunning', 'coachUndo', '_coachApplyAccepted']:
         src = extract_async_decl(js, fn) or ''
         for bad in ['completedSessions', 'customWeights', 'cloudSave', 'saveData', 'repsLogged', 'markSet(']:
             if bad in src: lint.append(f'{fn} touches saved training data ({bad}) — Accept/Undo may only pre-fill today\'s weight')
-    adj = extract_decl(js, 'coachAdjust') or ''
-    if not re.search(r'if\(_sessionRunning\(\)\) resumeSession\(\);\s*else if\(c\.plan\.path\)', adj): lint.append('Adjust must resume a running workout, never restart it (restarting wipes logged sets)')
+    adj = (extract_decl(js, 'coachAdjust') or '') + (extract_decl(js, 'coachAdjSet') or '') + (extract_decl(js, '_coachAdjStep') or '') + (extract_decl(js, '_coachAdjustRunning') or '')
+    for bad in ['startPathSession(', 'beginSession(', 'startSession(', 'startSessionULF(']:
+        if bad in adj: lint.append(f'Adjust must never start a workout ({bad}) — it sets the weight on the card; a running workout is only resumed')
+    if 'if(_sessionRunning()){ _coachAdjustRunning(c); return; }' not in (extract_decl(js, 'coachAdjust') or '') or 'resumeSession();' not in (extract_decl(js, '_coachAdjustRunning') or ''):
+        lint.append('Adjust during a running workout must resume it at that exercise')
+    if '_sessionRunning()) return;' not in (extract_decl(js, 'coachAdjSet') or '') or 'COACH_ACCEPT_KEY' not in (extract_decl(js, 'coachAdjSet') or ''):
+        lint.append('Set weight must store the choice like Accept does, and only before a workout')
     leg = extract_decl(js, 'renderTodayLegacy') or ''; pth = extract_decl(js, 'renderTodayWithPath') or ''
     if '_renderCoachCard()' not in leg or '_renderCoachCard()' not in pth: lint.append('coach card not rendered on both Today views')
     if '_renderCoachApplied()' not in (extract_decl(js, 'updateSessUI') or ''): lint.append('session does not show the applied coach weight / Undo')
