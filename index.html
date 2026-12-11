@@ -14886,9 +14886,35 @@ function unlinkSuperset(){
   showToast('Superset unlinked — sets logged so far are kept');
   updateSessUI();
 }
+// "+ Something not in today's session": keep what was picked in the builder,
+// open the exercise search, and link the chosen exercise into the superset
+// once it is added (addExFromPicker → _ssFinishAddNew). Previously the
+// builder was discarded here, so the new move only landed in the list.
+let _ssPendingAdd = null;
 function supersetAddNew(){
+  const pending = { exercises: [...supersetBuilder.exercises], sets: supersetBuilder.sets };
   cancelSuperset();
   sessAddExercise();
+  exPickerContext = 'superset-add';
+  _ssPendingAdd = pending;
+}
+function _ssFinishAddNew(name){
+  const pending = _ssPendingAdd;
+  _ssPendingAdd = null;
+  const before = sessExs.length;
+  addExToSession(name);
+  const newIdx = sessExs.length - 1;
+  // Core circuit placeholder can't be a superset member; nothing added → nothing to link.
+  if(!pending || sessExs.length === before || isCoreCircuit(sessExs[newIdx])) return;
+  supersetBuilder = { exercises: pending.exercises.filter(i => sessExs[i]).concat(newIdx), sets: pending.sets };
+  if(supersetBuilder.exercises.length >= 2){
+    const names = supersetBuilder.exercises.map(i => sessExs[i].name);
+    confirmSuperset();
+    showToast('Superset: ' + names.join(' + '));
+  } else {
+    renderSupersetBuilder();
+    document.getElementById('supersetMod').classList.add('open');
+  }
 }
 
 // ── Phase 1: Repeat previous set ───────────────────────────────────────────
@@ -19900,6 +19926,7 @@ function addExFromPicker(name){
   document.getElementById('customExPickerMod').classList.remove('open');
   if(exPickerContext==='hiit') addHIITEx(name);
   else if(exPickerContext==='session-add') addExToSession(name);
+  else if(exPickerContext==='superset-add') _ssFinishAddNew(name);
   else addCustomEx(name);
 }
 
