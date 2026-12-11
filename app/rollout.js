@@ -18,7 +18,7 @@
 // still decide behaviour; gate 26 runs them against this registry so the two
 // can never disagree. mode: 'optIn' = on only when the key is '1';
 // 'optOut' = on unless the key is '0'. requires = another entry that must be on.
-const APP_VERSION = '2026.12.07.8';   // bump on every production push (shown in Data health)
+const APP_VERSION = '2026.12.11.1';   // bump on every production push (shown in Data health)
 const ROLLOUT_REGISTRY = [
   { id:'p4_reminders', key:'maxgainz_p4_reminders', mode:'optOut', label:'Training-day reminders',
     audience:'Everyone (the reminder itself is off until the user turns it on)', killSwitch:"?p4=0 on a device; PUSH_ENABLED unset on the server stops all sends",
