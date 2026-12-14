@@ -80,7 +80,16 @@ That release has to be **live and activated** before any page that needs those f
 
 **Step B, first module: done locally on 5 Dec 2026 (not yet pushed).** `app/profile-icons.js` is in `LOAD_AS_FILES` (`tools/bundle.py`): it has no region in `index.html` (the page is about 140 KB smaller) and `_loadProfileIcons()` adds `<script src="app/profile-icons.js?v=<APP_VERSION>">` the first time the picture picker is drawn. If the file cannot be fetched the picker shows a message with a retry, and `selectProfileIcon` does nothing; the avatar itself never needed the file (`userProfile.photoData`). Gate 38 allows exactly `LOAD_AS_FILES`, requires the version query and the failure handling, and `tools/mutate_modules.py app/profile-icons.js` covers it. `PROFILE_ICONS` is on the undeclared-global allowlist in `tests/check.py`.
 
-The original recipe, kept for the next module:
+**Step B, second module: `app/media.js`, done locally on 14 Dec 2026 (not yet pushed).** The v4 worker had been live since 1 Dec and `app/profile-icons.js` had loaded as a file since 5 Dec. `app/media.js` is in `LOAD_AS_FILES`, so the page is about 23 KB smaller. Unlike the icons, a workout needs it, including offline, so:
+- `_loadMedia()` adds `<script src="app/media.js?v=<APP_VERSION>">` at startup (`DOMContentLoaded`). sw.js precaches the file and serves it network-first with the cached copy as the offline fallback. If it cannot be fetched, the loader resolves false and a later caller retries. Opening the form guide is such a caller.
+- `index.html` reads `EX_GIF_MAP`, `EX_MEDIA_FILES` and `EX_VIDEO_MAP` only through `_media()` / `_mediaReady()`. Until the file has run, `_media()` gives empty maps, so demos fall back to the next layer (the V2 clip or the text cues) instead of throwing.
+- Offline media is never deleted, downloaded or removed without the manifest. Empty maps would make every cached file look stale or orphaned. `_offlineStaleKeys` returns nothing, `_offlineReadCache` waits for the file and does nothing without it, and `offlineDownload` and `_offlineRemoveKey` wait for it or say the media list could not be loaded.
+- When the file arrives, `_mediaArrived()` redraws an open form guide that lacks a layer the maps now give, and the offline card.
+- `tests/check.py` runs the gates on the inline script plus `app/media.js`, as the running app has both. Gate 38 also fails on a direct map read in `index.html`, a loader without retry, no startup load, or no form-guide retry. It runs the real offline functions without the maps against a fake cache and checks that nothing is deleted, downloaded or removed. `tools/mutate_modules.py app/media.js` proves 11 planted bugs are caught.
+
+No module is left to move: the other modules are code the page runs at load time, and they stay inlined.
+
+The original recipe, kept for reference:
 1. Start with `app/profile-icons.js` (only the profile picture picker and avatar use it). Remove its region from `index.html`, add `app/profile-icons.js` to a new `LOAD_AS_FILES` list in `tools/bundle.py`, and load it with `<script src="app/profile-icons.js?v=<APP_VERSION>" defer>` (or lazily when the picker opens). Make the avatar renderer fall back to the emoji when `PROFILE_ICONS` is not defined yet.
 2. Change gate 38's "page does not load module files" check to allow exactly `LOAD_AS_FILES`.
 3. Media manifests (`app/media.js`) are needed in a workout offline: only move them once step A has been live for a while, and load them before the session screen can open.

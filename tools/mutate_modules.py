@@ -173,8 +173,18 @@ def _html_mutants(m, html):
     if m == 'sw.js':
         return [('page loads a module file before step B', html.replace('\n<script>\n', '\n<script src="app/media.js"></script>\n<script>\n', 1))]
     if m == 'app/media.js':
-        return [('region edited by hand (drift)', html.replace("const EX_VIDEO_MAP = {", "const EX_VIDEO_MAP = { 'X': 'Y',", 1)),
-                ('const re-declared in index.html', html.replace(end, end + '\nconst EX_VIDEO_MAP = {};', 1))]
+        # loaded as a file (step B): no region; the page reads the maps only through _media(),
+        # and with the file not loaded nothing in the offline cache is deleted, downloaded or removed
+        return [('const re-declared in index.html', html.replace('\n<script>\n', '\n<script>\nconst EX_VIDEO_MAP = {};\n', 1)),
+                ('inlined again as well as loaded as a file', html.replace('\n<script>\n', '\n<script>\n' + bundle.begin(m) + '\n' + end + '\n', 1)),
+                ('loaded without the build version', html.replace("'app/media.js?v=' + encodeURIComponent(APP_VERSION)", "'app/media.js'", 1)),
+                ('a map read directly', html.replace("const row = _media().files[id] || null;", "const row = EX_MEDIA_FILES[id] || null;", 1)),
+                ('stale check runs without the manifest', html.replace("  if(!_mediaReady()) return [];\n", "", 1)),
+                ('cache read/sweep runs without the manifest', html.replace("  if(!(await _loadMedia())) { _offlineCached = null; return null; }\n", "", 1)),
+                ('remove runs without the manifest', html.replace("  if(!(await _loadMedia())){ _offlineLastMsg", "  if(false){ _offlineLastMsg", 1)),
+                ('download runs without the manifest', html.replace("  if(!_mediaReady()){\n    _loadMedia().then", "  if(false){\n    _loadMedia().then", 1)),
+                ('failed load cannot be retried', html.replace("el.onerror = () => { _mediaLoad = null; el.remove(); res(false); };", "el.onerror = () => { res(false); };", 1)),
+                ('not loaded at startup', html.replace("  _loadMedia();   // app/media.js", "  // app/media.js", 1))]
     if m == 'app/profile-icons.js':
         # loaded as a file (step B): no region, so re-declare or inline it at the top of the script
         return [('const re-declared in index.html', html.replace('\n<script>\n', '\n<script>\nconst PROFILE_ICONS = [];\n', 1)),

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regenerate EX_MEDIA_FILES in app/media.js from exercise-media/ on disk (then re-bundle index.html).
+"""Regenerate EX_MEDIA_FILES in app/media.js from exercise-media/ on disk (the page loads that file at startup).
 
 Each self-hosted media id maps to [size0, hash0, size1, hash1, sizeLoop, hashLoop]
 (bytes + first 8 hex chars of sha256; 0/'' when the file does not exist).
@@ -47,8 +47,8 @@ def render(m):
 
 
 def main():
-    # Since Priority 7 slice 6 the manifest lives in app/media.js; index.html
-    # gets it through tools/bundle.py (run below).
+    # Since Priority 7 slice 6 the manifest lives in app/media.js; since step B
+    # the page loads that file at startup, so bundling (run below) leaves it out.
     path = os.path.join(ROOT, 'app', 'media.js')
     src = open(path, encoding='utf-8').read()
     block = render(manifest())

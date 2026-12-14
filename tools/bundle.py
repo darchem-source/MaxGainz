@@ -34,7 +34,7 @@ LAZY_CANDIDATES = ['app/media.js', 'app/profile-icons.js']
 # instead of inlining. They stay in MODULES so sw.js keeps precaching them, but
 # they must NOT have a region in index.html. Only data that the app can run
 # without belongs here: the page has to cope when the file cannot be fetched.
-LOAD_AS_FILES = ['app/profile-icons.js']
+LOAD_AS_FILES = ['app/media.js', 'app/profile-icons.js']
 INLINE = [m for m in MODULES if m not in LOAD_AS_FILES]
 
 def begin(m): return f'// ==== BEGIN MODULE {m} — generated: edit {m}, then run python3 tools/bundle.py ===='
