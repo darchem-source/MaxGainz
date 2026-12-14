@@ -1946,7 +1946,8 @@ out.chosenLabel = chosen.indexOf('<span class="lt">65kg</span>') !== -1 && chose
   && chosen.indexOf('kg, same as set') === -1;
 // The feedback card never repeats what the chips and rest timer show ("Set 2
 // logged", "Next: set 3 …", the rest): only the comparison with last time and
-// a heavier weight to try — dropped once − / + already chose it. Nothing → hidden.
+// a heavier weight to try — dropped once − / + already chose it. A set that
+// only matched last time, or has nothing to compare with, shows no card.
 var _ni = { nextSetNo:3, totalSets:3, w:62.5, reps:'3–5', restSecs:90, bw:false, timed:false, suggestW:65 };
 window._setFb = { exIdx:0, setIdx:1, delta:{ text:'+2.5 kg vs last time', dir:'up' }, next:'', nextInfo:_ni, handoffTo:-1, handoffHead:'' };
 delete sessExs[0]._nextSetW;
@@ -1956,11 +1957,14 @@ _renderSetFeedback(); var fbNoTip = document.getElementById('setFeedback').inner
 window._setFb = { exIdx:0, setIdx:1, delta:{ text:'No matching set last time to compare', dir:'new' }, next:'',
   nextInfo:Object.assign({}, _ni, { suggestW:0 }), handoffTo:-1, handoffHead:'' };
 _renderSetFeedback(); var fbEl = document.getElementById('setFeedback');
+var fbNewHidden = fbEl.style.display === 'none' && fbEl.innerHTML === '';
+window._setFb.delta = { text:'Matched last time', dir:'same' };
+_renderSetFeedback(); fbEl = document.getElementById('setFeedback');
 delete sessExs[0]._nextSetW;
 out.nextLine = fbTip.indexOf('+2.5 kg vs last time') !== -1 && fbTip.indexOf('try 65 kg for set 3') !== -1
   && fbNoTip.indexOf('+2.5 kg vs last time') !== -1 && fbNoTip.indexOf('try 65') === -1
   && !/logged|Next: set|rest/.test(fbTip + fbNoTip)
-  && fbEl.style.display === 'none' && fbEl.innerHTML === '';
+  && fbNewHidden && fbEl.style.display === 'none' && fbEl.innerHTML === '';
 JSON.stringify(out);
 """
 
@@ -2029,7 +2033,7 @@ def gate_phase1_session(js):
     if not r.get('chosenLabel'):
         rfails.append('a weight chosen with − / + after a logged set does not show on the open set bubbles ("65kg")')
     if not r.get('nextLine'):
-        rfails.append('the set feedback card repeats what the set chips / rest timer show, or offers a weight − / + already chose, or stays up with nothing to say')
+        rfails.append('the set feedback card repeats what the set chips / rest timer show, or offers a weight − / + already chose, or stays up for a set that only matched last time / has nothing to compare')
     if rfails:
         for f in dict.fromkeys(rfails): print('  ✗ ' + f)
         ok_all = False

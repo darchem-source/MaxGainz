@@ -15023,7 +15023,7 @@ function _recordSetFeedback(exIdx, setIdx, restSecs){
       : roundDone ? 'Superset round done · rest, then the next round'
       : (nx != null && nx !== exIdx && sessExs[nx] ? 'Superset · Next: ' + sessExs[nx].name : 'Superset · continue the round');
     window._setFb = { exIdx, setIdx, delta, next, handoffTo: roundDone ? -1 : nx,
-      handoffHead: ex.name + ' · set ' + (setIdx + 1) + ' logged' + (delta.dir !== 'new' && delta.text ? ' · ' + delta.text : '') };
+      handoffHead: ex.name + ' · set ' + (setIdx + 1) + ' logged' + (delta.dir !== 'new' && delta.dir !== 'same' && delta.text ? ' · ' + delta.text : '') };
     return;
   }
   let handoffTo = -1, nextExName = '';
@@ -15057,8 +15057,9 @@ function _renderSetFeedback(){
   }
   // The set chips already show what was logged and what the next set is
   // (weight and reps), and the rest timer shows the rest. So say only what
-  // they can't: how this set compares with last time, a heavier weight worth
-  // trying, and where to go once the exercise is done. Nothing → no card.
+  // they can't: a set that beat or missed last time (a matched one is plain
+  // from the "Last time" box), a heavier weight worth trying, and where to go
+  // once the exercise is done. Nothing → no card.
   const d = fb.delta || {};
   let tip = '';
   if(fb.nextInfo){
@@ -15066,7 +15067,7 @@ function _renderSetFeedback(){
     if(sw > 0 && sw !== Number(nw !== null ? nw : fb.nextInfo.w))
       tip = 'Reps are above the range · try ' + _fmtKg(sw) + ' kg for set ' + fb.nextInfo.nextSetNo;
   } else tip = fb.next || '';
-  const html = (d.dir !== 'new' && d.text ? `<div class="fb-delta ${esc(d.dir)}">${esc(d.text)}</div>` : '')
+  const html = (d.dir !== 'new' && d.dir !== 'same' && d.text ? `<div class="fb-delta ${esc(d.dir)}">${esc(d.text)}</div>` : '')
     + (tip ? `<div class="fb-next">${esc(tip)}</div>` : '');
   if(!html){ el.style.display = 'none'; el.innerHTML = ''; return; }
   el.innerHTML = html;
