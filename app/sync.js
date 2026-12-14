@@ -41,6 +41,7 @@
 //   weights      — exercise_name → weight awaiting a confirmed upsert
 //   deletes      — cloud session ids whose DELETE hasn't been confirmed
 //   deletedKeys  — _sessionKey()s deleted locally before they had a cloud_id
+//   metas        — cloud session ids whose extras (meta) the cloud row still lacks
 // Sessions themselves need no entry: a session without cloud_id IS pending.
 // Persisted per account (stamped userId; a different account ignores it) and
 // wiped by authLogout(). `var` + lazy init: safe if touched during early boot.
@@ -57,6 +58,10 @@ var _lastSyncErrorDetail = null; // { status, text } of the last HTTP error (set
 // the first upsert fails with a schema error, this flips to false for the page,
 // and uploads fall back to plain inserts (deduped by the reload+merge path).
 var _sessClientIdSupported = null; // null = unknown, true = confirmed, false = column/constraint missing
+// Session extras (SESS_META_KEYS) travel in sessions.meta (supabase/sessions_meta.sql).
+// Until that column exists, an upload carrying extras gets a schema error: this flips
+// to false for the page, uploads go without them, and the extras stay on the device.
+var _sessMetaSupported = null;     // null = unknown, true = confirmed, false = column missing
 var _syncInFlight = null;       // promise of the running flushPending(), if any
 var _syncRetryTimer = null;
 var _syncBackoff = 0;
@@ -78,6 +83,50 @@ function _isClientIdSchemaError(detail){
   const t = String(detail.text);
   return /client_id/i.test(t) || /PGRST204|42703|42P10/.test(t) || /no unique or exclusion constraint/i.test(t);
 }
+// Session extras the cloud keeps in sessions.meta. Before that column existed they
+// lived only on the device that logged the session, and were lost there as well on
+// the next cloud load (the cloud copy replaced the local one).
+//   adhoc        true for an add-on workout (it does not count as a Path day)
+//   progKey      the programme it belonged to (rotation cycles are counted per programme)
+//   equipTier    equipment tier of a HIIT series session
+//   notes        the note typed on a logged activity
+//   progressions weight changes applied after the workout (shown in its details)
+var SESS_META_KEYS = ['adhoc', 'progKey', 'equipTier', 'notes', 'progressions'];
+// Pure: the validated extras of a session, or of a cloud row's meta (untrusted
+// input), as a fresh object — or null when there are none.
+function _sessMeta(s){
+  if(!s || typeof s !== 'object' || Array.isArray(s)) return null;
+  const out = {};
+  if(s.adhoc === true) out.adhoc = true;
+  if(typeof s.progKey === 'string' && /^[A-Za-z0-9:_-]{1,60}$/.test(s.progKey)) out.progKey = s.progKey;
+  if(typeof s.equipTier === 'string' && /^[A-Za-z0-9_-]{1,20}$/.test(s.equipTier)) out.equipTier = s.equipTier;
+  if(typeof s.notes === 'string' && s.notes.trim()) out.notes = s.notes.slice(0, 1000);
+  if(Array.isArray(s.progressions)){
+    const num = v => (typeof v === 'number' && isFinite(v)) ? v : null;
+    const pr = s.progressions.filter(p => p && typeof p === 'object' && typeof p.name === 'string' && p.name).slice(0, 40).map(p => {
+      const o = { name: p.name.slice(0, 120), current: num(p.current), suggested: num(p.suggested) };
+      if(typeof p.action === 'string' && /^[a-z_-]{1,20}$/.test(p.action)) o.action = p.action;
+      return o;
+    });
+    if(pr.length) out.progressions = pr;
+  }
+  return Object.keys(out).length ? out : null;
+}
+// Pure: does this PostgREST error mean "sessions.meta isn't there yet"?
+function _isMetaSchemaError(detail){
+  if(!detail || !detail.text) return false;
+  const t = String(detail.text);
+  return /\bmeta\b/.test(t) && /PGRST204|42703|column/i.test(t);
+}
+// A session already in the cloud holds extras its row lacks (progressions applied
+// after the upload, or extras logged before sessions.meta existed): queue a PATCH.
+function _queueSessionMeta(s){
+  if(!s || !s.cloud_id || _sessMetaSupported === false || !_sessMeta(s)) return false;
+  const p = _P();
+  if(!p.userId) return false;
+  if(!p.metas.includes(s.cloud_id)){ p.metas.push(s.cloud_id); _savePending(); }
+  return true;
+}
 // Pure: content fingerprint — two rows are duplicates only if key AND this match
 // (backdated activities on the same day share a key but are different sessions).
 function _sessFingerprint(s){
@@ -85,7 +134,7 @@ function _sessFingerprint(s){
     (s && s.activityType) || '', (s && s.intensity) || '', (s && s.manualActivity) ? 1 : 0].join('|');
 }
 function _emptyPending(userId){
-  return { userId: userId || null, profile: false, weights: {}, deletes: [], deletedKeys: [] };
+  return { userId: userId || null, profile: false, weights: {}, deletes: [], deletedKeys: [], metas: [] };
 }
 // Pure: normalise a stored pending record for `userId`; anything else → empty.
 function _normalisePending(raw, userId){
@@ -100,6 +149,7 @@ function _normalisePending(raw, userId){
   }
   if(Array.isArray(raw.deletes)) out.deletes = raw.deletes.filter(id => typeof id === 'string' || typeof id === 'number');
   if(Array.isArray(raw.deletedKeys)) out.deletedKeys = raw.deletedKeys.filter(k => typeof k === 'string');
+  if(Array.isArray(raw.metas)) out.metas = raw.metas.filter(id => typeof id === 'string' || typeof id === 'number');
   return out;
 }
 function _P(){
@@ -124,7 +174,7 @@ function _unsyncedSessionCount(){
 function _countPending(p, unsyncedSessions){
   if(!p) return unsyncedSessions || 0;
   return (p.profile ? 1 : 0) + Object.keys(p.weights || {}).length + (p.deletes || []).length
-    + (p.deletedKeys || []).length + (unsyncedSessions || 0);
+    + (p.deletedKeys || []).length + (p.metas || []).length + (unsyncedSessions || 0);
 }
 function _pendingCount(){ return _countPending(_P(), _unsyncedSessionCount()); }
 
@@ -300,6 +350,24 @@ function flushPending(){
       if(i >= 0) p.deletes.splice(i, 1);
       _savePending(); _markSynced();
     }
+    for(const id of p.metas.slice()){
+      if(!same()) return false;
+      const drop = () => { const i = p.metas.indexOf(id); if(i >= 0) p.metas.splice(i, 1); _savePending(); };
+      const s = completedSessions.find(x => x && x.cloud_id === id);
+      const meta = s ? _sessMeta(s) : null;
+      if(!meta || _sessMetaSupported === false){ drop(); continue; }   // gone, or nothing to copy
+      const r = await sbFetch('sessions?id=eq.' + encodeURIComponent(id), { method: 'PATCH', silent: true, body: JSON.stringify({ meta }) });
+      if(r === null){
+        if(_lastSyncError === 'http' && _isMetaSchemaError(_lastSyncErrorDetail)){
+          // sessions.meta not there yet: nothing failed. The extras stay on this device,
+          // and the first cloud load after supabase/sessions_meta.sql has run queues them again.
+          _sessMetaSupported = false; p.metas.length = 0; _savePending(); _lastSyncError = null; break;
+        }
+        ok = false; continue;
+      }
+      _sessMetaSupported = true;
+      drop(); _markSynced();
+    }
     if(_cloudLoadedThisPage){
       for(const s of completedSessions.filter(x => x && !x.cloud_id)){
         if(!same()) return false;
@@ -414,6 +482,7 @@ function _restoreStash(){
 async function cloudSaveSession(s, opts) {
   if(!isAuthenticated()) return null;
   const useCid = !!(s && s.client_id) && _sessClientIdSupported !== false;
+  const meta = _sessMetaSupported !== false ? _sessMeta(s) : null;
   const result = await sbFetch(useCid ? 'sessions?on_conflict=user_id,client_id' : 'sessions', {
     method: 'POST',
     silent: !!(opts && opts.silent),
@@ -432,9 +501,17 @@ async function cloudSaveSession(s, opts) {
       activity_type: s.activityType || null,
       activity_emoji: s.activityEmoji || null,
       intensity: s.intensity || null,
-      xp_awarded: s.xpAwarded || 0
+      xp_awarded: s.xpAwarded || 0,
+      ...(meta ? { meta } : {})
     })
   });
+  // Checked BEFORE the client_id fallback: its PGRST204 test would match a missing meta column too.
+  if(meta && result === null && _lastSyncError === 'http' && _isMetaSchemaError(_lastSyncErrorDetail)){
+    console.warn('[sync] sessions.meta unavailable — run supabase/sessions_meta.sql; uploading without the extras');
+    _sessMetaSupported = false;
+    return cloudSaveSession(s, opts);
+  }
+  if(meta && Array.isArray(result) && result.length) _sessMetaSupported = true;
   if(useCid){
     if(Array.isArray(result) && result[0] && result[0].id){
       _sessClientIdSupported = true;
@@ -733,7 +810,8 @@ async function cloudLoadAll() {
       activityEmoji: r.activity_emoji,
       intensity: r.intensity,
       xpAwarded: r.xp_awarded,
-      ...(r.client_id ? { client_id: r.client_id } : {})
+      ...(r.client_id ? { client_id: r.client_id } : {}),
+      ...(_sessMeta(r.meta) || {})
     })).filter(c => {
       const k = _sessionKey(c);
       if (!_pend.deletedKeys.includes(k)) return true;
@@ -756,6 +834,17 @@ async function cloudLoadAll() {
     completedSessions.length = 0;
     merged.forEach(s => completedSessions.push(s));
     _normalizeSessionWeights(completedSessions); // repair amended-weight sessions
+
+    // Extras this device holds that the cloud row lacks (logged before sessions.meta
+    // existed, or applied after the upload): copy them up (flushPending below).
+    if (_sessMetaSupported !== false) {
+      const _cloudMeta = {};
+      sessRows.forEach(r => { _cloudMeta[String(r.id)] = JSON.stringify(_sessMeta(r.meta)); });
+      completedSessions.forEach(s => {
+        if (s && s.cloud_id != null && Object.prototype.hasOwnProperty.call(_cloudMeta, String(s.cloud_id))
+            && JSON.stringify(_sessMeta(s)) !== _cloudMeta[String(s.cloud_id)]) _queueSessionMeta(s);
+      });
+    }
 
     // Local-only (offline) sessions are re-uploaded by flushPending() below —
     // it keeps them queued until the cloud confirms, with retry/backoff.
@@ -950,12 +1039,16 @@ function _sessionKey(s){
 // authoritative (they carry cloud_id); any LOCAL session whose key is absent
 // from the cloud set is an unsynced/offline session — keep it and flag it for
 // re-upload (_needsUpload). Never drops data, never duplicates a matched one.
+// A matched local copy keeps the extras (SESS_META_KEYS) its cloud copy lacks;
+// where both have one, the cloud's wins.
 function _mergeSessions(localArr, cloudArr){
   const byKey = {};
   (cloudArr || []).forEach(s => { byKey[_sessionKey(s)] = s; });
   (localArr || []).forEach(s => {
     const k = _sessionKey(s);
-    if(!(k in byKey)) byKey[k] = Object.assign({}, s, { _needsUpload: true });
+    if(!(k in byKey)){ byKey[k] = Object.assign({}, s, { _needsUpload: true }); return; }
+    const c = byKey[k];
+    SESS_META_KEYS.forEach(f => { if(c[f] === undefined && s && s[f] !== undefined) c[f] = s[f]; });
   });
   return Object.values(byKey).sort((a, b) => new Date(a.date) - new Date(b.date));
 }

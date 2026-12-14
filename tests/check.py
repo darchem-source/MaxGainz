@@ -470,6 +470,10 @@ def gate_invariants(js):
         if not cline:
             print(f'  ✗ could not extract {cname}'); return False
         pieces.append(cline)
+    smk = re.search(r'^var SESS_META_KEYS = \[[^\n]*\];', js, re.M)
+    if not smk:
+        print('  ✗ could not extract SESS_META_KEYS'); return False
+    pieces.append(smk.group(0))
     for fn in ['getRank', 'getPrestigeStars', '_sessionXP', '_weekKey',
                'getMaxWeeklySessions', 'calcWeekStreak', 'getLongestWeekStreak', '_localYMD',
                '_sessionKey', '_mergeSessions', '_validateSession',
@@ -935,7 +939,8 @@ JSC = '/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Help
 SYNC_FUNCS = ['_emptyPending', '_normalisePending', '_P', '_savePending', '_unsyncedSessionCount',
               '_countPending', '_pendingCount', '_isHydrated', '_markSynced', '_lastSyncedAt',
               '_setProfileSeen', '_profileSeenAt', '_mergeLocalProfileExtras',
-              '_newClientId', '_isClientIdSchemaError', '_fetchAllSessionRows', '_sortSessionRows',
+              '_newClientId', '_isClientIdSchemaError', '_sessMeta', '_isMetaSchemaError', '_queueSessionMeta',
+              '_fetchAllSessionRows', '_sortSessionRows',
               '_buildStash', '_stashUnsynced', '_restoreStash', '_sessFingerprint',
               '_syncLabel', '_recomputeSyncStatus', '_scheduleRetry', '_uploadSession', 'flushPending',
               'cloudSaveSession', 'cloudDeleteSession', 'cloudSaveWeight', 'cloudSaveProfile',
@@ -1132,6 +1137,109 @@ SYNC_SCENARIOS = {
       const ok = await _uploadSession(s);
       return ok === true && s.cloud_id === 'plain1' && _sessClientIdSupported === false
         && __calls.filter(c => c.method === 'POST' && /^sessions/.test(c.path)).length === 2;
+    ''',
+    'session extras (add-on, programme, notes, progressions) upload in meta and come back on another device': r'''
+      __net = (p, o) => o.method === 'POST' && /^sessions/.test(p) ? [{ id: 'm1' }] : [];
+      const s = { date: new Date('2026-12-01T10:00:00Z'), day: 'Upper A', adhoc: true, progKey: 'library:stronglifts', equipTier: 'home',
+        progressions: [{ name: 'Bench Press', current: 60, suggested: 62.5, action: 'increase', reason: 'x' }] };
+      completedSessions.push(s);
+      await _uploadSession(s);
+      const body = JSON.parse(__calls.filter(c => c.method === 'POST')[0].body);
+      const sent = body.meta && body.meta.adhoc === true && body.meta.progKey === 'library:stronglifts' && body.meta.equipTier === 'home'
+        && body.meta.progressions.length === 1 && body.meta.progressions[0].suggested === 62.5 && !('reason' in body.meta.progressions[0]);
+      // a plain workout carries no meta at all (works before supabase/sessions_meta.sql)
+      __calls.length = 0;
+      const plain = { date: new Date('2026-12-02T10:00:00Z'), day: 'Lower A', adhoc: false };
+      completedSessions.push(plain); await _uploadSession(plain);
+      const plainBody = JSON.parse(__calls.filter(c => c.method === 'POST')[0].body);
+      // another device: nothing local, the row carries meta
+      completedSessions.length = 0; localStorage.removeItem(STORAGE_KEY);
+      __net = (p, o) => /^sessions/.test(p) && !o.method ? [{ id: 'm1', date: '2026-12-01T10:00:00Z', day: 'Upper A', meta: body.meta }] : [];
+      await cloudLoadAll();
+      const c = completedSessions[0];
+      return sent && !('meta' in plainBody) && completedSessions.length === 1 && c.adhoc === true && c.progKey === 'library:stronglifts'
+        && c.equipTier === 'home' && c.progressions[0].name === 'Bench Press';
+    ''',
+    'a reload keeps the extras the cloud row lacks and copies them up once': r'''
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ userId: 'userA' }));
+      completedSessions.push({ cloud_id: 'c1', date: new Date('2026-12-03T10:00:00Z'), day: 'Push', adhoc: true, progKey: 'PPL', notes: 'felt strong' });
+      completedSessions.push({ cloud_id: 'c2', date: new Date('2026-12-04T10:00:00Z'), day: 'Pull', progKey: 'PPL' });
+      const patches = [];
+      __net = (p, o) => {
+        if (o.method === 'PATCH') { patches.push({ p: p, b: JSON.parse(o.body) }); return []; }
+        return /^sessions/.test(p) && !o.method ? [{ id: 'c1', date: '2026-12-03T10:00:00Z', day: 'Push' },
+                                                   { id: 'c2', date: '2026-12-04T10:00:00Z', day: 'Pull', meta: { progKey: 'PPL' } }] : [];
+      };
+      await cloudLoadAll();
+      if (_syncInFlight) await _syncInFlight;
+      const a = completedSessions.find(x => x.cloud_id === 'c1');
+      const kept = a.adhoc === true && a.progKey === 'PPL' && a.notes === 'felt strong';
+      const once = patches.length === 1 && patches[0].p === 'sessions?id=eq.c1' && patches[0].b.meta.adhoc === true && patches[0].b.meta.notes === 'felt strong';
+      // a second load finds the rows complete: nothing more to copy
+      __net = (p, o) => {
+        if (o.method === 'PATCH') { patches.push({ p: p }); return []; }
+        return /^sessions/.test(p) && !o.method ? [{ id: 'c1', date: '2026-12-03T10:00:00Z', day: 'Push', meta: { adhoc: true, progKey: 'PPL', notes: 'felt strong' } },
+                                                   { id: 'c2', date: '2026-12-04T10:00:00Z', day: 'Pull', meta: { progKey: 'PPL' } }] : [];
+      };
+      _cloudLoadedThisPage = false; await cloudLoadAll();
+      if (_syncInFlight) await _syncInFlight;
+      return kept && once && patches.length === 1 && _P().metas.length === 0 && last() === 'synced';
+    ''',
+    'progressions applied after the upload are copied up; a failed copy stays pending and retries': r'''
+      const s = { cloud_id: 'c9', date: new Date('2026-12-05T10:00:00Z'), day: 'Legs' };
+      completedSessions.push(s);
+      s.progressions = [{ name: 'Squat', current: 100, suggested: 102.5, action: 'increase' }];
+      let fail = true;
+      __net = (p, o) => o.method === 'PATCH' ? (fail ? (_lastSyncError = 'network', null) : []) : [];
+      const queued = _queueSessionMeta(s);
+      await flushPending();
+      const pendingAfterFail = _P().metas.slice(); const label = _syncLabel(last(), _pendingCount(), null, true);
+      const stored = JSON.parse(localStorage.getItem(PENDING_KEY) || '{}');
+      const statusAfterFail = last();
+      _pending = null;                                           // app restarts: the queue is read back from storage
+      const survives = _P().metas.length === 1 && _P().metas[0] === 'c9';
+      fail = false; await flushPending();
+      return queued && survives && pendingAfterFail.length === 1 && pendingAfterFail[0] === 'c9' && /1 waiting to sync/.test(label) && statusAfterFail !== 'synced'
+        && Array.isArray(stored.metas) && stored.metas[0] === 'c9' && _P().metas.length === 0 && last() === 'synced'
+        && __calls.filter(c => c.method === 'PATCH').every(c => c.path === 'sessions?id=eq.c9' && JSON.parse(c.body).meta.progressions[0].suggested === 102.5);
+    ''',
+    'missing meta column: uploads fall back without extras, nothing stays pending, extras stay on the device': r'''
+      const missing = '{"code":"PGRST204","message":"Could not find the \'meta\' column of \'sessions\' in the schema cache"}';
+      _sessClientIdSupported = true;
+      __net = (p, o) => {
+        const b = o.body ? JSON.parse(o.body) : {};
+        if ((o.method === 'POST' || o.method === 'PATCH') && 'meta' in b) { _lastSyncError = 'http'; _lastSyncErrorDetail = { status: 400, text: missing }; return null; }
+        if (o.method === 'POST' && /^sessions/.test(p)) return [{ id: 'n1' }];
+        return [];
+      };
+      const s = { date: new Date('2026-12-06T10:00:00Z'), day: 'Push', adhoc: true };
+      completedSessions.push(s);
+      const ok = await _uploadSession(s);
+      const postBodies = __calls.filter(c => c.method === 'POST').map(c => JSON.parse(c.body));
+      // a queued copy hits the same missing column: dropped, not an error
+      _sessMetaSupported = null;
+      const t = { cloud_id: 'old', date: new Date('2026-12-07T10:00:00Z'), day: 'Pull', progKey: 'PPL' };
+      completedSessions.push(t); _queueSessionMeta(t);
+      await flushPending();
+      return ok === true && s.cloud_id === 'n1' && s.adhoc === true && _sessClientIdSupported === true && _sessMetaSupported === false
+        && postBodies.length === 2 && 'meta' in postBodies[0] && !('meta' in postBodies[1])
+        && _P().metas.length === 0 && _pendingCount() === 0 && last() === 'synced' && _queueSessionMeta(t) === false;
+    ''',
+    'cloud meta is untrusted: only known, valid extras are taken; where both have one the cloud wins': r'''
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ userId: 'userA' }));
+      completedSessions.push({ cloud_id: 'k1', date: new Date('2026-12-08T10:00:00Z'), day: 'Push', progKey: 'ULF' });
+      const evil = { adhoc: 'yes', progKey: '<img src=x onerror=alert(1)>', notes: 5, equipTier: 'gym', evil: 1, cloud_id: 'x', day: 'Hacked',
+        progressions: [{ name: 'Bench', current: '80', suggested: 82.5, action: '<b>' }, 'junk', { current: 1 }] };
+      __net = (p, o) => /^sessions/.test(p) && !o.method ? [
+        { id: 'k1', date: '2026-12-08T10:00:00Z', day: 'Push', meta: { progKey: 'PPL' } },
+        { id: 'k2', date: '2026-12-09T10:00:00Z', day: 'Pull', meta: evil },
+        { id: 'k3', date: '2026-12-10T10:00:00Z', day: 'Legs', meta: ['adhoc'] }] : [];
+      await cloudLoadAll();
+      if (_syncInFlight) await _syncInFlight;
+      const [a, b, c] = completedSessions;
+      return a.progKey === 'PPL' && b.adhoc === undefined && b.progKey === undefined && b.notes === undefined && b.evil === undefined
+        && b.cloud_id === 'k2' && b.day === 'Pull' && b.equipTier === 'gym' && b.progressions.length === 1 && b.progressions[0].current === null
+        && b.progressions[0].action === undefined && c.adhoc === undefined && __calls.filter(x => x.method === 'PATCH').length === 0;
     ''',
     'cloud load pages past 500 sessions (newest are not dropped)': r'''
       localStorage.setItem(STORAGE_KEY, JSON.stringify({ userId: 'userA' }));
@@ -7172,6 +7280,35 @@ function posts(re){ return __calls.filter(c => c.method === 'POST' && re.test(c.
 '''
 
 SYNC_MODULE_SCENARIOS = {
+    'session extras: uploaded in meta, read back, kept on reload, queued copies counted and persisted': r'''
+      __net = (p, o) => o.method === 'POST' && /^sessions/.test(p) ? [{ id: 'x1' }] : [];
+      const s = { date: new Date('2026-12-01T10:00:00Z'), day: 'Push', adhoc: true, progKey: 'PPL' };
+      completedSessions.push(s); await _uploadSession(s);
+      const sent = JSON.parse(posts(/^sessions/)[0].body).meta;
+      // missing column: the upload falls back without the extras
+      __calls.length = 0;
+      __net = (p, o) => { const b = o.body ? JSON.parse(o.body) : {};
+        if (o.method === 'POST' && 'meta' in b) { _lastSyncError = 'http'; _lastSyncErrorDetail = { status: 400, text: 'PGRST204 Could not find the meta column' }; return null; }
+        return o.method === 'POST' ? [{ id: 'x2' }] : []; };
+      const t = { date: new Date('2026-12-02T10:00:00Z'), day: 'Pull', adhoc: true };
+      completedSessions.push(t); const fellBack = await _uploadSession(t);
+      _sessMetaSupported = null;
+      // reload: the cloud rows lack the extras, the local copies keep them and queue a copy
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ userId: 'userA' }));
+      let fail = true;
+      __net = (p, o) => { if (o.method === 'PATCH') return fail ? (_lastSyncError = 'network', null) : [];
+        return /^sessions/.test(p) && !o.method ? [{ id: 'x1', date: '2026-12-01T10:00:00Z', day: 'Push', meta: { adhoc: true, progKey: 'PPL' } },
+                                                   { id: 'x2', date: '2026-12-02T10:00:00Z', day: 'Pull' },
+                                                   { id: 'x3', date: '2026-12-03T10:00:00Z', day: 'Legs', meta: { progKey: 'ULF', equipTier: 'home' } }] : []; };
+      await cloudLoadAll(); if (_syncInFlight) await _syncInFlight;
+      const b = completedSessions.find(x => x.cloud_id === 'x2');
+      const other = completedSessions.find(x => x.cloud_id === 'x3');   // logged on another device
+      const queued = JSON.stringify(_P().metas) === '["x2"]' && _pendingCount() === 1;
+      _pending = null; const persisted = JSON.stringify(_P().metas) === '["x2"]';
+      fail = false; await flushPending();
+      return sent && sent.adhoc === true && sent.progKey === 'PPL' && fellBack === true && other.progKey === 'ULF' && other.equipTier === 'home' && t.cloud_id === 'x2' && b.adhoc === true
+        && queued && persisted && _pendingCount() === 0 && last() === 'synced';
+    ''',
     'queue is normalised per account: another account never sees (or inherits) it': r'''
       _P().weights['Bench Press'] = 80; _P().deletes.push('c9'); _savePending();
       const storedA = JSON.parse(localStorage.getItem(PENDING_KEY));
