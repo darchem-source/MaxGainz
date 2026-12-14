@@ -109,10 +109,8 @@ function _setDeltaText(cur, prev, opts){
     if(o.timed) parts.push((dr > 0 ? '+' : '−') + Math.abs(dr) + unit);
     else parts.push((dr > 0 ? '+' : '−') + Math.abs(dr) + (Math.abs(dr) === 1 ? ' rep' : ' reps'));
   }
-  if(!parts.length){
-    const what = o.timed ? (cur.r + unit) : (useW ? (o.bw ? 'BW +' : '') + _fmtKg(cur.w) + ' kg × ' + cur.r : cur.r + (cur.r === 1 ? ' rep' : ' reps'));
-    return { text: 'Matched last time (' + what + ')', dir: 'same' };
-  }
+  // The set chip already shows the weight and reps, so don't repeat them.
+  if(!parts.length) return { text: 'Matched last time', dir: 'same' };
   let dir;
   if((dw > 0 && dr >= 0) || (dw === 0 && dr > 0)) dir = 'up';
   else if((dw < 0 && dr <= 0) || (dw === 0 && dr < 0)) dir = 'down';

@@ -4193,10 +4193,8 @@ function _setDeltaText(cur, prev, opts){
     if(o.timed) parts.push((dr > 0 ? '+' : '−') + Math.abs(dr) + unit);
     else parts.push((dr > 0 ? '+' : '−') + Math.abs(dr) + (Math.abs(dr) === 1 ? ' rep' : ' reps'));
   }
-  if(!parts.length){
-    const what = o.timed ? (cur.r + unit) : (useW ? (o.bw ? 'BW +' : '') + _fmtKg(cur.w) + ' kg × ' + cur.r : cur.r + (cur.r === 1 ? ' rep' : ' reps'));
-    return { text: 'Matched last time (' + what + ')', dir: 'same' };
-  }
+  // The set chip already shows the weight and reps, so don't repeat them.
+  if(!parts.length) return { text: 'Matched last time', dir: 'same' };
   let dir;
   if((dw > 0 && dr >= 0) || (dw === 0 && dr > 0)) dir = 'up';
   else if((dw < 0 && dr <= 0) || (dw === 0 && dr < 0)) dir = 'down';
@@ -15025,7 +15023,7 @@ function _recordSetFeedback(exIdx, setIdx, restSecs){
       : roundDone ? 'Superset round done · rest, then the next round'
       : (nx != null && nx !== exIdx && sessExs[nx] ? 'Superset · Next: ' + sessExs[nx].name : 'Superset · continue the round');
     window._setFb = { exIdx, setIdx, delta, next, handoffTo: roundDone ? -1 : nx,
-      handoffHead: ex.name + ' · set ' + (setIdx + 1) + ' logged' + (delta.text ? ' · ' + delta.text : '') };
+      handoffHead: ex.name + ' · set ' + (setIdx + 1) + ' logged' + (delta.dir !== 'new' && delta.text ? ' · ' + delta.text : '') };
     return;
   }
   let handoffTo = -1, nextExName = '';
@@ -15035,8 +15033,8 @@ function _recordSetFeedback(exIdx, setIdx, restSecs){
     if(handoffTo === exIdx) handoffTo = -1;
     if(handoffTo !== -1 && sessExs[handoffTo]) nextExName = sessExs[handoffTo].name;
   }
-  // nextInfo is kept so the line can name the next set's weight as it is when
-  // drawn (− / + after this set change it) — see _renderSetFeedback.
+  // nextInfo is kept so _renderSetFeedback can offer suggestW only while the
+  // next set isn't already at it (− / + after this set change that weight).
   const nextInfo = nextOpen >= 0 ? {
     nextSetNo: nextOpen + 1, totalSets: ex.sets, w: cur.w || ex.weight, reps: ex.reps,
     restSecs: restSecs || 0, bw: !!ex.bw, timed, suggestW: _suggestNextWeight(ex, exIdx)
@@ -15053,17 +15051,25 @@ function _renderSetFeedback(){
   if(!fb || (fb.exIdx !== curIdx && fb.handoffTo !== curIdx) || (_cx && isCoreCircuit(_cx))){
     el.style.display = 'none'; el.innerHTML = ''; return;
   }
-  const onNext = fb.exIdx !== curIdx;
-  const head = onNext ? (fb.handoffHead || 'Last exercise done') : ('Set ' + (fb.setIdx + 1) + ' logged');
-  // "Next: set 3 of 4 · 97.5 kg × 3–5": the weight the next set will use NOW,
-  // the same one the big weight control shows.
-  let next = fb.next;
-  if(!onNext && fb.nextInfo && !fb.nextInfo.timed){
-    const nw = _nextSetWeight(curIdx);
-    if(nw !== null) next = _nextStepText(Object.assign({}, fb.nextInfo, { w: nw }));
+  if(fb.exIdx !== curIdx){
+    el.innerHTML = `<div class="fb-delta">${esc(fb.handoffHead || 'Last exercise done')}</div>`;
+    el.style.display = 'block'; return;
   }
-  el.innerHTML = `<div class="fb-delta ${esc(onNext ? '' : fb.delta.dir)}">${esc(head)}${!onNext && fb.delta.text ? ' · ' + esc(fb.delta.text) : ''}</div>`
-    + (onNext ? '' : `<div class="fb-next">${esc(next)}</div>`);
+  // The set chips already show what was logged and what the next set is
+  // (weight and reps), and the rest timer shows the rest. So say only what
+  // they can't: how this set compares with last time, a heavier weight worth
+  // trying, and where to go once the exercise is done. Nothing → no card.
+  const d = fb.delta || {};
+  let tip = '';
+  if(fb.nextInfo){
+    const sw = Number(fb.nextInfo.suggestW), nw = _nextSetWeight(curIdx);
+    if(sw > 0 && sw !== Number(nw !== null ? nw : fb.nextInfo.w))
+      tip = 'Reps are above the range · try ' + _fmtKg(sw) + ' kg for set ' + fb.nextInfo.nextSetNo;
+  } else tip = fb.next || '';
+  const html = (d.dir !== 'new' && d.text ? `<div class="fb-delta ${esc(d.dir)}">${esc(d.text)}</div>` : '')
+    + (tip ? `<div class="fb-next">${esc(tip)}</div>` : '');
+  if(!html){ el.style.display = 'none'; el.innerHTML = ''; return; }
+  el.innerHTML = html;
   el.style.display = 'block';
 }
 

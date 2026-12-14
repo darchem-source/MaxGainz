@@ -1835,11 +1835,11 @@ eq('heavier, same reps → up', _setDeltaText({w:82.5,r:8},{w:80,r:8},{}), {text
 eq('same weight, more reps → up', _setDeltaText({w:80,r:9},{w:80,r:8},{}), {text:'+1 rep vs last time', dir:'up'});
 eq('lighter, fewer reps → down', _setDeltaText({w:77.5,r:6},{w:80,r:8},{}), {text:'−2.5 kg, −2 reps vs last time', dir:'down'});
 eq('heavier but fewer reps → mixed', _setDeltaText({w:85,r:6},{w:80,r:8},{}), {text:'+5 kg, −2 reps vs last time', dir:'mixed'});
-eq('identical → matched', _setDeltaText({w:80,r:8},{w:80,r:8},{}), {text:'Matched last time (80 kg × 8)', dir:'same'});
+eq('identical → matched', _setDeltaText({w:80,r:8},{w:80,r:8},{}), {text:'Matched last time', dir:'same'});
 eq('float noise is rounded (72.5 vs 70)', _setDeltaText({w:72.5,r:8},{w:70,r:8},{}).text, '+2.5 kg vs last time');
 eq('plain bodyweight compares reps', _setDeltaText({w:0,r:12},{w:0,r:10},{bw:true}), {text:'+2 reps vs last time', dir:'up'});
 eq('bodyweight + more added load → up', _setDeltaText({w:15,r:8},{w:10,r:8},{bw:true}), {text:'+5 kg vs last time', dir:'up'});
-eq('bodyweight + same load → matched with BW +', _setDeltaText({w:10,r:8},{w:10,r:8},{bw:true}).text, 'Matched last time (BW +10 kg × 8)');
+eq('bodyweight + same load → matched with BW +', _setDeltaText({w:10,r:8},{w:10,r:8},{bw:true}).text, 'Matched last time');
 eq('timed compares seconds', _setDeltaText({w:0,r:45},{w:0,r:40},{timed:true}), {text:'+5 s vs last time', dir:'up'});
 eq('no previous set → new', _setDeltaText({w:80,r:8}, null, {}).dir, 'new');
 eq('previous set without reps → new', _setDeltaText({w:80,r:8}, {w:80,r:null}, {}).dir, 'new');
@@ -1939,19 +1939,28 @@ renderBubbles(sessExs[0]); var mid = document.getElementById('setsRow').innerHTM
 out.lastLabel = fresh.indexOf('last 57.5×8') !== -1 && fresh.indexOf('last 60×8') !== -1;
 out.carryLabel = mid.indexOf('<span class="lt">62.5kg</span>') !== -1 && mid.indexOf('class="lt">last') === -1
   && mid.indexOf('62.5 kg, same as set 2') !== -1;
-// − / + after a logged set: the open chips and the "Next:" line show the
-// chosen weight; without a choice the line names the carried one.
+// − / + after a logged set: the open chips show the chosen weight.
 sessExs[0]._nextSetW = 65;
 renderBubbles(sessExs[0]); var chosen = document.getElementById('setsRow').innerHTML;
-window._setFb = { exIdx:0, setIdx:1, delta:{ text:'', dir:'up' }, next:'Next: set 3 of 3 · 62.5 kg × 3–5',
-  nextInfo:{ nextSetNo:3, totalSets:3, w:62.5, reps:'3–5', restSecs:90, bw:false, timed:false }, handoffTo:-1, handoffHead:'' };
-_renderSetFeedback(); var fbChosen = document.getElementById('setFeedback').innerHTML;
-delete sessExs[0]._nextSetW;
-_renderSetFeedback(); var fbCarry = document.getElementById('setFeedback').innerHTML;
 out.chosenLabel = chosen.indexOf('<span class="lt">65kg</span>') !== -1 && chosen.indexOf(', 65 kg') !== -1
   && chosen.indexOf('kg, same as set') === -1;
-out.nextLine = fbChosen.indexOf('Next: set 3 of 3 · 65 kg × 3–5 after 90 s rest') !== -1
-  && fbCarry.indexOf('Next: set 3 of 3 · 62.5 kg × 3–5 after 90 s rest') !== -1;
+// The feedback card never repeats what the chips and rest timer show ("Set 2
+// logged", "Next: set 3 …", the rest): only the comparison with last time and
+// a heavier weight to try — dropped once − / + already chose it. Nothing → hidden.
+var _ni = { nextSetNo:3, totalSets:3, w:62.5, reps:'3–5', restSecs:90, bw:false, timed:false, suggestW:65 };
+window._setFb = { exIdx:0, setIdx:1, delta:{ text:'+2.5 kg vs last time', dir:'up' }, next:'', nextInfo:_ni, handoffTo:-1, handoffHead:'' };
+delete sessExs[0]._nextSetW;
+_renderSetFeedback(); var fbTip = document.getElementById('setFeedback').innerHTML;
+sessExs[0]._nextSetW = 65;
+_renderSetFeedback(); var fbNoTip = document.getElementById('setFeedback').innerHTML;
+window._setFb = { exIdx:0, setIdx:1, delta:{ text:'No matching set last time to compare', dir:'new' }, next:'',
+  nextInfo:Object.assign({}, _ni, { suggestW:0 }), handoffTo:-1, handoffHead:'' };
+_renderSetFeedback(); var fbEl = document.getElementById('setFeedback');
+delete sessExs[0]._nextSetW;
+out.nextLine = fbTip.indexOf('+2.5 kg vs last time') !== -1 && fbTip.indexOf('try 65 kg for set 3') !== -1
+  && fbNoTip.indexOf('+2.5 kg vs last time') !== -1 && fbNoTip.indexOf('try 65') === -1
+  && !/logged|Next: set|rest/.test(fbTip + fbNoTip)
+  && fbEl.style.display === 'none' && fbEl.innerHTML === '';
 JSON.stringify(out);
 """
 
@@ -2020,7 +2029,7 @@ def gate_phase1_session(js):
     if not r.get('chosenLabel'):
         rfails.append('a weight chosen with − / + after a logged set does not show on the open set bubbles ("65kg")')
     if not r.get('nextLine'):
-        rfails.append('the "Next:" line does not name the next set\'s weight as it is now (the − / + choice, else the carried weight)')
+        rfails.append('the set feedback card repeats what the set chips / rest timer show, or offers a weight − / + already chose, or stays up with nothing to say')
     if rfails:
         for f in dict.fromkeys(rfails): print('  ✗ ' + f)
         ok_all = False
@@ -7335,7 +7344,7 @@ SESSION_MODULE_SCENARIOS = {
       const timed = _setDeltaText({ w: 0, r: 45 }, { w: 0, r: 40 }, { timed: true });
       return up.dir === 'up' && up.text === '+2.5 kg vs last time'
         && down.dir === 'down' && down.text === '−2 reps vs last time'
-        && same.dir === 'same' && same.text === 'Matched last time (80 kg × 8)'
+        && same.dir === 'same' && same.text === 'Matched last time'
         && mixed.dir === 'mixed' && mixed.text === '+5 kg, −2 reps vs last time'
         && timed.dir === 'up' && timed.text === '+5 s vs last time'
         && _setDeltaText({ w: 80, r: 8 }, null).dir === 'new' && _setDeltaText(null, { w: 80, r: 8 }).text === '';
