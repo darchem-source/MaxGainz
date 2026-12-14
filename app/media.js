@@ -1,11 +1,11 @@
 // app/media.js — exercise media manifests (data only). Priority 7, slice 6.
 //
-// Moved verbatim from index.html. Edit THIS file (EX_MEDIA_FILES is rewritten
-// by tests/gen_media_manifest.py), then run `python3 tools/bundle.py`.
+// Edit THIS file (EX_MEDIA_FILES is rewritten by tests/gen_media_manifest.py).
 // Data only: three const literals, no functions, nothing read at load time.
-// Listed in LAZY_CANDIDATES (tools/bundle.py) and precached by sw.js since
-// slice 6, so a later release may load it as a file instead of inlining it
-// (step B in docs/architecture.md). Gate 38 checks both.
+// Since step B (docs/architecture.md) the page loads it as a FILE at startup
+// (_loadMedia in index.html, LOAD_AS_FILES in tools/bundle.py) instead of
+// inlining it; sw.js precaches it, so it also loads offline. index.html reads
+// the maps only through _media(). Gate 38 checks all of this.
 
 // ═══ ExerciseDB GIF ids (online fallback) ═══
 const EX_GIF_MAP = {

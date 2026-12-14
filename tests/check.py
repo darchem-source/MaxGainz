@@ -3848,14 +3848,14 @@ OFFLINE_FNS = ['isLibraryProgramme', 'getLibraryProgramme', '_p3FlagsFromQuery',
                '_offlineDeletePaths', '_offlineSha8', '_offlineIsQuota', '_offlineFetchOne',
                'offlineDownload', 'offlineAddVideo', 'offlineCancel', '_offlineRemoveKey', '_offlineMetric', '_offlineIsOffline',
                '_offlineNoteSessionStart', '_offlineNoteSessionDone', '_offlineNoteConnectivity',
-               '_exVideoEntry', '_exFallbackBlockHtml', '_exFramesHtml', '_exLoopUsable',
+               '_exVideoEntry', '_exFallbackBlockHtml', '_exFramesHtml', '_exLoopUsable', '_mediaReady', '_media', '_loadMedia',
                '_exVideoBlockHtml', '_exVideoBlockHtmlNoV2', '_offlineCardInner', '_offlineKeyName', '_offlineOtherKeys', 'isCoreCircuit', 'isLibraryProgramme',
                'getLibraryId', 'getLibraryProgramme', '_aiStoreLoad', '_aiDayKey', 'esc']
 OFFLINE_CONSTS_OBJ = ['ULF_VARIANTS', 'ULF', 'PPL', 'EX_ROTATION_POOLS', 'EX_VIDEO_MAP', 'STRETCH_MEDIA_MAP',
                       'HIIT_SERIES', 'EX_MEDIA_FILES', 'P3_FLAG_KEYS', 'P3_DEFAULT_ON', 'EX_V2_ID_MAP', 'EX_GIF_MAP']
 OFFLINE_CONSTS_ARR = ['LIBRARY_PROGRAMMES', 'CORE_EXERCISES', 'HIIT', 'OFFLINE_FILE_SLOTS']
 OFFLINE_CONSTS_LINE = ['OFFLINE_JOB_KEY', 'MEDIA_CACHE_NAME', 'OFFLINE_STATE_KEY', 'OFFLINE_METRICS_KEY', 'OFFLINE_SESS_KEY',
-                       'OFFLINE_HEADROOM', 'OFFLINE_CONCURRENCY', 'EX_MEDIA_BASE', 'EDB_GIF_BASE', 'AI_KEEP_DAYS']
+                       'OFFLINE_HEADROOM', 'OFFLINE_CONCURRENCY', 'EX_MEDIA_BASE', 'EDB_GIF_BASE', 'AI_KEEP_DAYS', '_MEDIA_NONE']
 
 OFFLINE_STUBS = r"""
 var print = (typeof print === 'function') ? print : function(){};
@@ -7943,6 +7943,49 @@ SW_MODULE_SCENARIOS = {
     """,
 }
 
+MEDIA_NOT_LOADED = r"""
+(async function(){
+  var r = {};
+  r.ready = _mediaReady();
+  r.maps = Object.keys(_media().files).length + Object.keys(_media().video).length + Object.keys(_media().gif).length;
+  r.stale = _offlineStaleKeys(['https://app.test/exercise-media/Pullups/0.jpg?v=abcdef12', 'junk']).length;
+  r.block = _exFallbackBlockHtml('Bench Press');
+  var mc = await caches.open(MEDIA_CACHE_NAME);
+  await mc.put('https://app.test/exercise-media/Pullups/0.jpg?v=abcdef12', new Response('x'));
+  await mc.put('https://app.test/exercise-media/Old_Thing/1.jpg?v=00000000', new Response('x'));
+  LS[OFFLINE_STATE_KEY] = JSON.stringify({ v:1, progs:{ ULF:{ tier:'images', at:1 } } });
+  r.read = await _offlineReadCache({ sweep:true });
+  await _offlineRemoveKey('ULF');
+  offlineDownload(); await new Promise(function(res){ setTimeout(res, 0); });
+  r.left = mediaKeys().length; r.state = !!JSON.parse(LS[OFFLINE_STATE_KEY]).progs.ULF; r.fetched = CFG.fetched.length; r.job = _offlineJob;
+  return r.ready === false && r.maps === 0 && r.stale === 0 && r.block === '' && r.read === null
+    && r.left === 2 && r.state && r.fetched === 0 && r.job === null && /could not be loaded/.test(_offlineLastMsg) ? true : r;
+})()"""
+
+def _media_file_problems(html):
+    """Step B for app/media.js: the page reads the maps only through _media()/_mediaReady(),
+    and with the file not loaded (offline, no cached copy) offline media is never deleted,
+    downloaded or removed — empty maps would make every cached file look stale."""
+    problems = []
+    page = inline_script(html)
+    # every read goes through the two accessors
+    code = strip_js_noise(page)
+    code = re.sub(r'function _mediaReady\(\)\{[^\n]*\}|function _media\(\)\{[^\n]*\}', '', code)
+    raw = sorted(set(re.findall(r'\bEX_(?:GIF_MAP|MEDIA_FILES|VIDEO_MAP)\b', code)))
+    if raw: problems.append(f'index.html reads {raw} directly — use _media() (app/media.js may not have loaded yet)')
+    if not re.search(r'el\.onerror = \(\) => \{ _mediaLoad = null; el\.remove\(\); res\(false\); \};', page): problems.append('the media loader must resolve false (and allow a retry) when app/media.js cannot be fetched')
+    if 'el.onload = () => { const ok = _mediaReady(); if(ok) _mediaArrived(); res(ok); };' not in page: problems.append('the media loader must redraw (_mediaArrived) once app/media.js has run, and never add it twice')
+    if not re.search(r"DOMContentLoaded', \(\) => \{\n  _loadMedia\(\);", page): problems.append('app/media.js must start loading at startup (DOMContentLoaded)')
+    if 'if(!_mediaReady()) _loadMedia();' not in page: problems.append('opening the form guide must retry loading app/media.js')
+    # behaviour with the file NOT loaded: run the real offline functions without the maps
+    if os.path.exists(JSC):
+        base, missing = _offline_base(page)
+        missing = [m for m in missing if m not in ('EX_VIDEO_MAP', 'EX_MEDIA_FILES', 'EX_GIF_MAP')]
+        if missing: problems.append(f'media-not-loaded scenario: could not extract {missing}')
+        else:
+            problems += ['media not loaded: ' + f for f in _run_jsc_scenarios(JSC_CONSOLE + base + '\n', {'nothing deleted, downloaded or removed; demos fall back': 'return await ' + MEDIA_NOT_LOADED.strip() + ';'})]
+    return problems
+
 def gate_module_files(html, js, root=None):
     root = root or ROOT
     problems = []
@@ -7976,6 +8019,8 @@ def gate_module_files(html, js, root=None):
     if 'app/profile-icons.js' in as_files:
         if not re.search(r'el\.onerror = \(\) => \{[^}]*res\(false\)', html): problems.append('the profile-icon loader must resolve false when the file cannot be fetched')
         if 'if(!_profileIconsReady()) return;' not in html: problems.append('selectProfileIcon must do nothing until the icon file has loaded')
+    if 'app/media.js' in as_files:
+        problems += _media_file_problems(html)
     # lazy candidates: data only, load with no globals at all
     for x in getattr(bundle, 'LAZY_CANDIDATES', []):
         if x not in bundle.MODULES: problems.append(f'{x} is a lazy candidate but not in MODULES'); continue
@@ -8503,7 +8548,9 @@ def gate_today_after(html, js):
 
 def main():
     html = read_index()
-    js = inline_script(html)
+    # The page loads app/media.js as a file at startup (step B) and reads its maps through
+    # _media(); the running app is the inline script plus that file. Gate 38 checks the loader.
+    js = inline_script(html) + '\n' + open(os.path.join(ROOT, 'app', 'media.js'), encoding='utf-8').read()
     print('Max Gainz checks:')
     print('[1/43] parse')
     p = gate_parse(js)
