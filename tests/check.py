@@ -480,7 +480,8 @@ def gate_invariants(js):
                'getLiftState', '_leanFor', 'snapToSteps', 'stepWeight', 'calc1RM', 'parseRepTarget',
                '_comebackEvents', '_measureDelta', '_exVideoEntry', '_exVideoPickSex', '_rotatePick',
                '_buildCooldown', '_rankNextPathDays',
-               'getRecencyWeight', '_calcMuscleGroupShare', '_muscleBalanceVerdict']:
+               'getRecencyWeight', '_volumeSets', '_calcMuscleGroupShare', '_muscleBalanceVerdict',
+               '_qualifyingWeeks', '_weekKeyAfter', '_weekRuns', 'getLongestActivityStreak']:
         src = extract_decl(js, fn)
         if not src:
             print(f'  ✗ could not extract function {fn}'); return False
@@ -3114,14 +3115,15 @@ def gate_briefing(html, js):
     ds = extract_decl(js, 'buildDashboardSummary') or ''
     if '_prsInWindow(gym, wStart.getTime()' not in ds or 'priorMax' in ds: lint.append('dashboard prsThisWeek does not use the week tile rule (_prsInWindow), so first-ever lifts count as PRs')
     bb = extract_decl(js, '_briefingBalance') or ''
-    if not re.search(r'^let muscleBalWindow=6;', js, re.M) or 'windowWeeks:6' not in bb or 'userProfile.weight' not in bb:
+    if not re.search(r'^let muscleBalWindow=6;', js, re.M) or 'windowWeeks:6' not in bb or 'bodyweight:_currentBodyWeightKg()' not in bb:
         lint.append('briefing balance is not on the Muscle Balance card default window (6 weeks) and body weight')
     for fn in ('renderWeeklyBriefing', '_shareBriefing'):
         if '_briefingBalance()' not in (extract_decl(js, fn) or '') or '_calcMuscleGroupShare' in (extract_decl(js, fn) or ''):
             lint.append(f'{fn} does not take its balance from _briefingBalance()')
     if 'reset XP to 0' in (extract_decl(js, 'confirmClear') or ''): lint.append('Clear history still promises "reset XP to 0" (some achievements do not read sessions)')
     wi = extract_decl(js, 'renderWeekInsights') or ''
-    if 'userPath.daysPerWeek' in wi or '_plannedPerWeek(' not in wi: lint.append('insights weekly target still reads the missing userPath.daysPerWeek')
+    if 'userPath.daysPerWeek' in wi or '_briefingPlan()' not in wi or '_plannedPerWeek(' not in (extract_decl(js, '_briefingPlan') or ''):
+        lint.append('insights weekly target still reads the missing userPath.daysPerWeek (or is not the briefing\'s plan)')
     pb = extract_decl(js, 'renderPBCards') or ''
     if '_withPB' not in pb or 'pb-empty' not in pb: lint.append('PB tiles with no data are still rendered as "– kg" cards')
     if not re.search(r'_noPB\.map\([^`]*`<button type="button"[^>]*onclick="openChangePB\(\$\{x\.j\}\)"', pb):
@@ -8495,6 +8497,21 @@ RULES_SCENARIOS = {
         && getMaxWeeklySessions(hist) === 3 && getMaxWeeklySessions([]) === 0 && getLongestWeekStreak(hist) === 3
         && getLongestWeekStreak([]) === 0 && calcWeekStreak(recent) === 2;
     """,
+    'weeks: runs of weeks follow the calendar across both clock changes, each dated when it got there': r"""
+      const at = (w, day) => ({ date: new Date(2026, 1, 2 + w * 7 + day, 18) });   // Mon 2 Feb 2026; 40 weeks span both changes
+      const S = [];
+      for(let w = 0; w < 40; w++) if(w !== 20) [0, 2, 4].forEach(d => S.push(at(w, d)));
+      S.push(at(20, 0), at(20, 1), { date: new Date(2026, 1, 1, 12) }, { date: 'not a date' });   // week 20: two; Sun 1 Feb: the week before
+      S.push(at(0, 5), at(19, 6));                                                                // a fourth: the week still dates from its third
+      S.reverse();                                                                                // any order
+      const runs = _weekRuns(S, 3), q = _qualifyingWeeks(S, 3), t = x => x.date.getTime();
+      return runs.length === 2 && runs[0].start === '2026-02-02' && runs[0].len === 20 && runs[0].end === _weekKey(at(19, 0).date)
+        && runs[1].start === _weekKey(at(21, 0).date) && runs[1].len === 19 && runs[0].at === t(at(19, 4)) && runs[1].at === t(at(39, 4))
+        && q.length === 39 && q[0].key === '2026-02-02' && q[0].at === t(at(0, 4)) && q[20].key === _weekKey(at(21, 0).date)
+        && getLongestWeekStreak(S) === 20 && getLongestActivityStreak(S) === 41 && _weekRuns(S, 1).length === 1
+        && _weekKeyAfter('2026-03-23') === '2026-03-30' && _weekKeyAfter('2026-10-19') === '2026-10-26' && _weekKeyAfter('2026-12-28') === '2027-01-04'
+        && getLongestWeekStreak([]) === 0 && getLongestActivityStreak(null) === 0;
+    """,
     'weight steps and rep targets': r"""
       const st = [77.5, 80, 82.5, 85];
       return snapToSteps(81, st) === 80 && snapToSteps(81.3, null) === 81.5 && stepWeight(80, 1, st) === 82.5
@@ -9186,7 +9203,7 @@ JSON.stringify(P);
 
 def gate_today_after(html, js):
     problems = []
-    names = ['_lastSetsFromLog', 'calc1RM', '_loadedSets', '_sessionHighlights', '_groupSetsDone', '_groupSetsPlanned',
+    names = ['_lastSetsFromLog', 'calc1RM', '_loadedSets', '_sessionHighlights', 'isCoreCircuit', '_groupSetsOf', '_groupSetsDone', '_groupSetsPlanned',
              '_groupHoursSince', '_daysToNextCoreDay', '_nextLiftLine', '_todayNoteFacts',
              '_countedMoves', '_hiitHighlights', '_activeMinutes', '_sessionAreas', '_areasCovered', '_effortDays',
              '_hardStreak', '_repeatRun', '_hiitPicks', '_moveTarget', '_hiitNoteFacts']
@@ -10162,7 +10179,7 @@ def gate_privacy_batchc(html, js):
             boot_src = m1.group(1) + '\n' + m2.group(1).replace('let userPath = ', 'userPath = ', 1)
             path_base = (JSC_CONSOLE + BATCHC_PATH_STUBS + 'var BOOT_SRC = ' + json.dumps(boot_src) + ';\n'
                          + (extract_const_line(js, '_PATH_WEEKDAYS') or '') + '\n'
-                         + fns(['_cleanText', 'getPathEndDate', '_pathToken', '_pathYMD', '_pathInt', '_pathNum', '_pathDays', '_isPathObj',
+                         + fns(['_cleanText', '_localYMD', 'getPathEndDate', '_pathToken', '_pathYMD', '_pathInt', '_pathNum', '_pathDays', '_isPathObj',
                                 '_sanitisePath', '_sanitisePathHistory', '_isPlainObj', '_applyProfileBlob', '_validateSession']))
             problems += _run_jsc_scenarios(path_base, BATCHC_PATH_SCENARIOS)
     # _httpsUrl against the real WHATWG URL parser
@@ -10185,106 +10202,451 @@ def gate_privacy_batchc(html, js):
     return not problems
 
 
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Gate 47 — numbers (December 2026 audit, batch D)
+#   17 streak achievements and the streak bonus stay once a streak ends: total
+#      XP never falls as sessions are added in date order.
+#   18 a core circuit counts by its rounds in "sets per muscle group" and in the
+#      volume estimates (saved as one set per move per round, it read 0 sets on
+#      Today and a third of all training in Muscle Balance).
+#   19 "Best streak" follows weeks by calendar date across both clock changes.
+#   20 the end-of-workout PR uses the weight lifted, not the plan.
+#   21 Path adherence counts the finished weeks only.
+#   22 the weekly challenge awards what its card counts; the Progress tile
+#      counts this week's sessions as Today does.
+#   23 AMRAP and EMOM clocks follow the wall clock (a locked phone pauses the
+#      interval, not the workout); EMOM logs every minute.
+#   24 XP history: newest first, achievements dated by the session that earned them.
+#   25 swipe-to-log logs what the reps stepper shows.
+#   26 the estimates use the latest logged body weight; a new newest entry is the
+#      profile's weight.
+#   27 Path dates are calendar dates; the briefing and Today count only the
+#      Path's sessions; a re-download keeps a saved video tier; PR Collector,
+#      Night Owl, Early Bird, Weekend Warrior and Path Builder/Devotee count
+#      the right things.
+D_PAGE_FNS = ['getMaxWeeklyVolume', 'calcActivityStreak', 'getUniqueExerciseCount', 'getUniqueProgrammes',
+              'hasSessionUnder', 'hasSessionOver', '_sessionClock', '_trainedLate', '_trainedEarly', '_trainedWholeWeekend',
+              'hadBreakThenReturn', '_pathSinceMs', 'getPathCoreSessions', '_keepPathSince', 'getPathWeeksCompleted',
+              'isPathActive', 'getPathCurrentWeek', '_ymdDaysBetween', '_localYMD', '_pathYMD', 'getPRsFromSessions',
+              'getXPEvents', 'getTotalXP', '_sessionsOldestFirst', '_achievementDate', '_xpHistoryRows',
+              'getPathEndDate', 'checkPathWeekProgression', '_pathAdherenceSoFar', '_pathSessionCounter', '_addOnSessionMatcher',
+              '_plannedPerWeek', 'getPathAdherenceThisWeek', '_briefingPlan', '_weeklyBriefing', '_weekStartMs', '_sessTime',
+              '_prsInWindow', '_todayHeadline', '_todayPinClean', '_todayLiftNames', 'renderWeekKpi',
+              'isCoreCircuit', '_groupSetsOf', '_volumeSets', '_groupSetsDone', '_calcMuscleGroupShare',
+              'generateSessionInsight', 'quickLogSet', '_nextSetReps',
+              'startTimer', 'stopTimer', 'formatMMSS', 'startAmrapTimer', 'startEmomAutoTimer', '_logClockSet',
+              '_currentBodyWeightKg', 'saveBWEntry']
+D_STUBS = r"""
+var window = globalThis;
+var HIIT = [], PPL = {}, customWorkouts = [], customHIITs = [], userPath = null, pathHistory = [], userProfile = {},
+    completedSessions = [], bodyWeightLog = [], EXDB = [];
+var localStorage = { _m: {}, getItem(k){ return k in this._m ? this._m[k] : null; }, setItem(k, v){ this._m[k] = String(v); }, removeItem(k){ delete this._m[k]; } };
+function getPB(){ return null; } function getFormGuideUseCount(){ return 0; }
+function _hiitSessionCount(){ return 0; } function _hiitFormatsExplored(){ return 0; } function _hiitDoubleDay(){ return false; }
+function _summerSeriesCount(){ return 0; } function _summerSeriesUniqueDone(){ return 0; } function _summerSeriesPathDone(){ return false; }
+function getSplits(n){ return ({ 'Abdominal Work':[{cat:'core',f:1}], 'Bench Press':[{cat:'push',f:1}], 'Row':[{cat:'pull',f:1}], 'Squat':[{cat:'legs',f:1}] })[n] || null; }
+// The clock: __NOW null = the real one.
+var __NOW = null, __realNow = Date.now.bind(Date);
+class __FD extends Date { constructor(...a){ if(a.length) super(...a); else super(__NOW === null ? __realNow() : __NOW); } static now(){ return __NOW === null ? __realNow() : __NOW; } }
+Date = __FD;
+// Page and timer stubs. Locked = no callbacks run (iOS suspends the page).
+var __els = {};
+var document = { getElementById(id){ return __els[id] || (__els[id] = { id: id, style: {}, textContent: '', innerHTML: '', value: '', classList: { add(){}, remove(){}, contains(){ return false; } } }); } };
+var __timers = new Map(), __tid = 1;
+globalThis.setInterval = function(fn, ms){ var id = __tid++; __timers.set(id, { fn: fn, ms: ms, next: Date.now() + ms }); return id; };
+globalThis.clearInterval = function(id){ __timers.delete(id); };
+function __advance(secs, locked){
+  var end = Date.now() + secs * 1000;
+  while(true){
+    var due = null; __timers.forEach(function(t, id){ if(t.next <= end && (!due || t.next < due[1].next)) due = [id, t]; });
+    if(!due) break;
+    if(locked){ due[1].next = end + due[1].ms; continue; }
+    __NOW = due[1].next; due[1].next += due[1].ms; due[1].fn();
+  }
+  __NOW = end;
+}
+var _timers = new Map(), _amrapInterval = null, _emomInterval = null;
+var __spoken = []; function playCompletionDing(){} function speakCountdown(w){ __spoken.push([w, Date.now()]); }
+function esc(s){ return String(s); }
+var hiitState = null, restStartTime = null, __marked = [];
+function openCoreRoundLog(){} function _checkSetPR(){} function stopRest(){} function markSet(i){ __marked.push(i); (setsDone[curIdx] = setsDone[curIdx] || []).push(i); }
+function _currLastSets(ex){ return ex && ex.name === 'Row' ? { sets: [{ r: 6, w: 70 }] } : null; }
+var __hist = {}; function getLiftHistoryByName(n){ return __hist[n] || []; }
+function savePathLocal(){} function _archiveCompletedPathIfNeeded(){}
+var _bwUnit = 'kg'; function showToast(){} function saveLocalCache(){} function cloudSaveProfile(){ return null; }
+function renderBWRecentList(){} function renderBWChart(){} function _announceSave(){}
+"""
+D_SCENARIOS = {
+    'XP never falls as sessions are added: a streak that ends keeps its achievements and its bonus': r"""
+      const S = [], at = (w, off, h) => new Date(2026, 0, 5 + w * 7 + off, h || 18);   // 5 Jan 2026 = Monday
+      const g = d => ({ date: d, day: 'Upper', durationMin: 45, volume: 3000, setLog: {} });
+      for(let w = 0; w < 12; w++) [0, 2, 4].forEach(o => S.push(g(at(w, o))));
+      [0, 2].forEach(o => S.push(g(at(12, o))));                                       // a short week
+      for(let w = 13; w < 16; w++) [0, 2, 4].forEach(o => S.push(g(at(w, o))));
+      S.push({ date: at(5, 5, 10), day: 'Run', manualActivity: true, durationMin: 30, intensity: 'easy', xpAwarded: 50, setLog: {} });
+      S.sort((a, b) => a.date - b.date);
+      let prev = -1; const falls = [];
+      for(let k = 1; k <= S.length; k++){
+        completedSessions = S.slice(0, k); __NOW = S[k - 1].date.getTime() + 3600e3;   // "now" = just after each session
+        const xp = getTotalXP(); if(xp < prev) falls.push(k + ': ' + prev + ' → ' + xp); prev = xp;
+      }
+      __NOW = new Date(2026, 3, 30, 12).getTime();
+      const st = getXPEvents().filter(e => e.type === 'streak').map(e => e.desc + ' +' + e.pts + ' ' + _localYMD(e.date));
+      const ach = ACHIEVEMENTS.filter(a => /^(activity_)?streak_/.test(a.id)).filter(a => !a.check(S)).map(a => a.id);
+      if(falls.length || ach.length) return { falls: falls.slice(0, 3), locked: ach };
+      return JSON.stringify(st) === JSON.stringify(['12-week streak bonus +600 2026-03-27', '3-week streak bonus +150 2026-04-24']) || st;
+    """,
+    'XP history: newest first; an achievement is dated by the session that earned it': r"""
+      const S = [], at = (w, off) => new Date(2026, 9, 19 + w * 7 + off, 18);
+      for(let w = 0; w < 8; w++) [0, 2, 4].forEach(o => S.push({ date: at(w, o), day: 'Upper', durationMin: 45, volume: 3000, setLog: {} }));
+      S.push({ date: new Date(2026, 11, 14, 7, 30), day: 'Lower', durationMin: 45, volume: 3000, setLog: {} });
+      completedSessions = S; customWorkouts = [{ name: 'Mine' }];   // Creator does not read sessions: no date
+      __NOW = new Date(2026, 11, 14, 9).getTime();
+      const all = _xpHistoryRows(getXPEvents({ dated: true }), 999), top = all.slice(0, 12);
+      const q = all.find(e => e.desc === 'Achievement: Quarter Century'), u = all.find(e => e.desc === 'Achievement: Unstoppable');
+      const ci = all.findIndex(e => e.desc === 'Achievement: Creator');
+      const dated = all.filter(e => e.date);
+      const sorted = dated.every((e, i) => !i || new Date(dated[i - 1].date) >= new Date(e.date));
+      return top[0].desc === 'Achievement: Quarter Century' && top[1].desc.indexOf('Lower session completed') === 0
+        && q && q.date.getTime() === S[24].date.getTime() && u && u.date.getTime() === at(7, 4).getTime()
+        && ci === all.length - 1 && all[ci].date === null && sorted
+        && getXPEvents().every(e => e.type !== 'achievement' || e.date === null)
+        || { top: top.slice(0, 4).map(e => e.desc), q: q && q.date, ci, n: all.length };
+    """,
+    'weekly challenge: awarded for what its card counts; Progress counts the week as Today does': r"""
+      const g = (d, day) => ({ date: d, day, durationMin: 50, volume: 4000, setLog: {} });
+      const run = d => ({ date: d, day: 'Run', durationMin: 30, manualActivity: true, intensity: 'moderate', xpAwarded: 50, setLog: {} });
+      completedSessions = [g(new Date(2026, 11, 7, 18), 'Upper'), g(new Date(2026, 11, 9, 18), 'Lower'), run(new Date(2026, 11, 12, 9))];
+      const ch = getXPEvents().filter(e => e.type === 'challenge');
+      __NOW = new Date(2026, 11, 13, 20).getTime();
+      renderWeekKpi();
+      const tile = Number((document.getElementById('weekKpiCard').innerHTML.match(/font-weight:900;[^>]*>([^<]*)</) || [])[1]);
+      return ch.length === 1 && ch[0].pts === 150 && ch[0].date.getTime() === new Date(2026, 11, 12, 9).getTime() && tile === 3
+        || { ch: ch.map(e => e.desc), tile };
+    """,
+    'achievements: PR Collector, Night Owl, Early Bird and Weekend Warrior count the right things': r"""
+      const gs = (d, log, x) => Object.assign({ date: d, day: 'Upper', durationMin: 45, volume: 1000, setLog: log || {} }, x || {});
+      const A = id => ACHIEVEMENTS.find(a => a.id === id);
+      const ten = []; for(let i = 0; i < 10; i++) ten.push('Ex' + i);
+      const firsts = [gs(new Date(2026, 0, 5), Object.fromEntries(ten.map(n => [n, { weight: 50 }])))];
+      const oneMoving = [1, 2, 3, 4, 5, 6].map(k => gs(new Date(2026, 0, 5 + k), { Ex0: { weight: 50 + k * 2.5 } }));
+      const allBeaten = firsts.concat([gs(new Date(2026, 0, 20), Object.fromEntries(ten.map(n => [n, { weight: 52.5 }])))]);
+      const act = gs(new Date(2026, 0, 5, 23, 0), {}, { manualActivity: true, day: 'Walk' });
+      const pastMidnight = gs(new Date(2026, 0, 6, 0, 30), {}, { durationMin: 60 });   // 23:30 → 00:30
+      const early = gs(new Date(2026, 0, 6, 6, 30), {}, { durationMin: 45 });          // 05:45 → 06:30
+      const late = gs(new Date(2026, 0, 6, 22, 15), {}, { durationMin: 50 });
+      const small = gs(new Date(2026, 0, 7, 2, 0), {}, { durationMin: 60 });           // 01:00 → 02:00
+      const day = d => gs(new Date(2026, 11, d, 10));   // 5, 12, 26 Dec 2026 are Saturdays
+      const r = {
+        prFirsts: A('pr_collector').check(firsts), prOne: getPRsFromSessions(firsts.concat(oneMoving).reverse()), prAll: getPRsFromSessions(allBeaten.slice().reverse()),
+        owlAct: A('night_owl').check([act]), birdAct: A('early_bird').check([act]),
+        owlMid: A('night_owl').check([pastMidnight]), birdMid: A('early_bird').check([pastMidnight]),
+        birdEarly: A('early_bird').check([early]), owlEarly: A('night_owl').check([early]), owlLate: A('night_owl').check([late]),
+        birdSmall: A('early_bird').check([small]), owlSmall: A('night_owl').check([small]),
+        wwApart: A('weekend').check([day(5), day(13)]), wwSunSat: A('weekend').check([day(6), day(12)]),
+        wwSame: A('weekend').check([day(12), day(13)]), wwSame2: A('weekend').check([day(26), day(27)])
+      };
+      return JSON.stringify(r) === JSON.stringify({ prFirsts: false, prOne: 1, prAll: 10, owlAct: false, birdAct: false, owlMid: true, birdMid: false,
+        birdEarly: true, owlEarly: false, owlLate: true, birdSmall: false, owlSmall: true, wwApart: false, wwSunSat: false, wwSame: true, wwSame2: true }) || r;
+    """,
+    'Path Builder counts workouts on a Path, and keeps them when the Path is cancelled': r"""
+      const S = []; for(let i = 0; i < 30; i++) S.push({ date: new Date(2026, 8, 1 + i, 18), day: 'Upper', setLog: {} });
+      S.push({ date: new Date(2026, 8, 20, 19), day: 'HIIT X', adhoc: true, setLog: {} });
+      const b10 = ACHIEVEMENTS.find(a => a.id === 'path_workouts_10'), b25 = ACHIEVEMENTS.find(a => a.id === 'path_workouts_25');
+      userPath = null; pathHistory = []; userProfile = {};
+      const none = getPathCoreSessions(S).length, lockedNone = b10.check(S);
+      userPath = { startDate: '2026-09-11', status: 'active' };
+      const fromStart = getPathCoreSessions(S).length;   // 11–30 Sep; the add-on extra aside
+      _keepPathSince(userPath); userPath = null;          // cancelled
+      const kept = getPathCoreSessions(S).length;
+      _keepPathSince({ startDate: '2026-09-20' });        // a later Path does not move it
+      pathHistory = [{ startDate: '2026-09-01' }];
+      const hist = getPathCoreSessions(S).length;
+      userPath = { startDate: '2026-09-25', status: 'active' };   // a new Path: the earliest start still counts
+      const withNew = getPathCoreSessions(S).length;
+      return none === 0 && !lockedNone && fromStart === 20 && kept === 20 && userProfile.pathSince === '2026-09-11' && hist === 30 && withNew === 30 && b25.check(S)
+        || { none, fromStart, kept, since: userProfile.pathSince, hist, withNew };
+    """,
+    'Path adherence: the finished weeks only, their sessions against their plan': r"""
+      const g = (d, day, x) => Object.assign({ date: d, day, setLog: {} }, x || {});
+      const S = [g(new Date(2026, 11, 2, 18), 'Upper'), g(new Date(2026, 11, 8, 18), 'Lower'), g(new Date(2026, 11, 9, 18), 'Full Body'),
+                 g(new Date(2026, 11, 10, 18), 'Upper'), g(new Date(2026, 11, 3, 18), 'Push A', { adhoc: true })];
+      const counts = s => !s.adhoc;
+      const wk2 = _pathAdherenceSoFar('2026-12-01', 4, S, counts, new Date(2026, 11, 10, 20));
+      const wk1 = _pathAdherenceSoFar('2026-12-01', 4, S, counts, new Date(2026, 11, 5, 20));
+      const spring = _pathAdherenceSoFar('2026-03-23', 3, [g(new Date(2026, 2, 30, 0, 30), 'Upper')], counts, new Date(2026, 2, 30, 0, 45));
+      return wk2.planned === 4 && wk2.done === 1 && wk2.pct === 25 && wk2.sessions.length === 4 && wk1.pct === null && wk1.planned === 0
+        && spring.planned === 3 && spring.done === 0 || { wk2, wk1, spring };
+    """,
+    'the briefing, the Path tab and Today count the Path\'s sessions, not an Extra one': r"""
+      userPath = { status: 'active', programme: 'ULF', startDate: '2026-11-02', coreSchedule: { daysPerWeek: 3 }, addOns: [{ type: 'HIIT', frequency: 1 }] };
+      HIIT = [{ name: 'EMOM 20 – Power Circuit' }]; PPL = { 'Push A': [] };
+      const g = (d, day, x) => Object.assign({ date: d, day, durationMin: 45, volume: 3000, setLog: {} }, x || {});
+      const S = [g(new Date(2026, 11, 7, 18), 'Upper'), g(new Date(2026, 11, 8, 18), 'Lower'), g(new Date(2026, 11, 9, 18), 'Push A', { adhoc: true }),
+                 g(new Date(2026, 11, 10, 18), 'EMOM 20 – Power Circuit', { adhoc: true })];
+      completedSessions = S; __NOW = new Date(2026, 11, 10, 20).getTime();
+      const B = _weeklyBriefing(S, Object.assign({ nowMs: Date.now(), balance: null }, _briefingPlan()));
+      const A = getPathAdherenceThisWeek();
+      const H = _todayHeadline({ nowMs: Date.now(), sessions: S, isCardio: () => false, liftHistory: () => [], pin: null, goal: null,
+        plan: { kind: 'path', name: 'ULF', perWeek: 4, startMs: new Date(2026, 10, 2).getTime(), counts: _pathSessionCounter() } });
+      userPath.startDate = '2026-12-09';   // started on Wednesday: Monday's and Tuesday's sessions were before it
+      const B2 = _weeklyBriefing(S, Object.assign({ nowMs: Date.now(), balance: null }, _briefingPlan())), A2 = getPathAdherenceThisWeek();
+      userPath = null;
+      const B0 = _weeklyBriefing(S, Object.assign({ nowMs: Date.now(), balance: null }, _briefingPlan()));   // no Path: every gym session, against 3
+      return B.done === 3 && B.planned === 4 && A.completed === 3 && A.planned === 4 && H.kind === 'plan' && /^3 of /.test(H.sub)
+        && B2.done === 1 && A2.completed === 1 && B0.done === 4 && B0.planned === 3 || { B: [B.done, B.planned], A, H, B2: B2.done, A2, B0: [B0.done, B0.planned] };
+    """,
+    'core circuits count by rounds: Today\'s sets and the volume estimates': r"""
+      const circ = { sets: 9, reps: [], weight: 0, bw: true, circuit: { exercises: [{ name: 'Plank' }, { name: 'Cable Crunch' }, { name: 'V-Ups' }],
+        rounds: [['completed', 'completed', 'completed'], ['completed', 'failed', 'completed'], ['completed', 'completed', 'completed']] } };
+      const old = { sets: 3, reps: [], weight: 0, bw: true };   // saved before rounds were kept: its sets were rounds
+      const d = new Date(2026, 11, 8, 18), from = new Date(2026, 11, 7).getTime(), to = new Date(2026, 11, 14).getTime();
+      const a = _groupSetsDone([{ date: d, setLog: { 'Abdominal Work': circ, 'Bench Press': { reps: [8, 8, 8], weight: 60 } } }], from, to, getSplits);
+      const b = _groupSetsDone([{ date: d, setLog: { 'Abdominal Work': old } }], from, to, getSplits);
+      const mk = e => [{ date: d, setLog: { 'Abdominal Work': e, 'Bench Press': { sets: 3, reps: [8, 8, 8], weight: 60 } } }];
+      const sa = _calcMuscleGroupShare(mk(circ), { windowWeeks: 6, nowMs: d.getTime() + 864e5, bodyweight: 80 }).share;
+      const sb = _calcMuscleGroupShare(mk(old), { windowWeeks: 6, nowMs: d.getTime() + 864e5, bodyweight: 80 }).share;
+      return a.core === 3 && a.push === 3 && b.core === 3 && Math.abs(sa.core - sb.core) < 1e-9 && _volumeSets(circ) === 3 && _volumeSets({ sets: 4 }) === 4
+        || { a, b, sa: sa.core, sb: sb.core };
+    """,
+    'end-of-workout PR: the weight lifted, the plan only when no set has a weight': r"""
+      sessExs = [{ name: 'Bench Press', weight: 90, reps: '5', sets: 3 }];
+      setsDone = { 0: [0, 1, 2] }; repsLogged = { 0: { 0: 5, 1: 5, 2: 4 } }; setWeights = { 0: { 0: 85, 1: 85, 2: 85 } };
+      __hist = { 'Bench Press': [{ weight: 80 }, { weight: 87.5 }] }; completedSessions = [];
+      const dropped = generateSessionInsight();
+      setWeights = { 0: { 0: 92.5, 1: 92.5, 2: 90 } };
+      const beat = generateSessionInsight();
+      setWeights = {};
+      const plan = generateSessionInsight();
+      return !(dropped && dropped.emoji === '🏆') && !!beat && beat.title === 'New Bench Press PR!' && /^92\.5kg/.test(beat.sub) && !!plan && /^90kg/.test(plan.sub)
+        || { dropped, beat, plan };
+    """,
+    'swipe-to-log logs what the reps stepper shows': r"""
+      sessExs = [{ name: 'Bench Press', reps: '5–8', sets: 3, weight: 80 }, { name: 'Row', reps: '8–10', sets: 3, weight: 70 }];
+      curIdx = 0; setsDone = {}; repsLogged = {}; setWeights = {};
+      sessExs[0]._nextReps = 3;          // the stepper, turned down from the range top
+      quickLogSet(0);
+      quickLogSet(2);                    // not the next open set: the set before, else the range top
+      curIdx = 1;                        // untouched stepper: it shows last session's 6
+      quickLogSet(0);
+      return repsLogged[0][0] === 3 && repsLogged[0][2] === 8 && repsLogged[1][0] === 6 && __marked.join() === '0,2,0' || { r: repsLogged, m: __marked };
+    """,
+    'AMRAP and EMOM clocks keep time while the phone is locked; EMOM logs every minute': r"""
+      __NOW = new Date(2026, 11, 14, 18).getTime();
+      startAmrapTimer(20 * 60);
+      __advance(5 * 60, false); __advance(5 * 60, true); __advance(30, false);
+      const mid = document.getElementById('amrapLiveCountdown').textContent;
+      __advance(9 * 60 + 30, false);
+      const doneAt = (__spoken.find(x => x[0] === 'Done') || [])[1];
+      stopTimer('amrap');
+      sessExs = [{ name: 'Burpees', reps: '10' }, { name: 'Kettlebell Swing', reps: '15', weight: 16 }, { name: 'Push-ups', reps: '12', bw: true }, { name: 'Air Squat', reps: '20', bw: true }];
+      setsDone = {}; repsLogged = {}; setWeights = {}; totalSets = 0; autoLogged = {};
+      __NOW = new Date(2026, 11, 14, 19).getTime();
+      startEmomAutoTimer({ emomMinutes: 20, exercises: sessExs });
+      __advance(5 * 60, false); __advance(5 * 60 + 20, true); __advance(2 * 60 + 10, false);   // unlocked 20 s into a minute
+      const head = (document.getElementById('hiitDisplay').innerHTML.match(/MINUTE \d+ OF \d+/) || [''])[0];
+      const per = sessExs.map((e, i) => (setsDone[i] || []).length).join();
+      __advance(8 * 60, false);
+      const fin = sessExs.map((e, i) => (setsDone[i] || []).length).join();
+      const go = __spoken.filter(x => x[0] === 'Go').length;   // minutes 2–6, 11 (after the lock), 12–20
+      return mid === '9:30' && doneAt === new Date(2026, 11, 14, 18, 20).getTime() && head === 'MINUTE 13 OF 20' && per === '3,3,3,3'
+        && fin === '5,5,5,5' && totalSets === 20 && go === 15 && /EMOM Complete/.test(document.getElementById('hiitDisplay').innerHTML)
+        || { mid, doneAt, head, per, fin, totalSets, go };
+    """,
+    'body weight: the latest logged weight; a new newest entry is the profile\'s weight': r"""
+      userProfile = { weight: 80 }; bodyWeightLog = [];
+      const none = _currentBodyWeightKg();
+      bodyWeightLog = [{ date: '2026-12-01', weight: 82 }, { date: '2026-12-10', weight: 78.5 }, { date: '2026-12-12', weight: 5 }, { date: 20261213, weight: 77 }, { date: '2026-11-20', weight: 90 }];
+      const latest = _currentBodyWeightKg();
+      userProfile = {}; bodyWeightLog = [];
+      const dflt = _currentBodyWeightKg();
+      userProfile = { weight: 80 }; bodyWeightLog = [{ date: '2026-12-10', weight: 79, unit: 'kg' }];
+      document.getElementById('bwLogInput').value = '81'; document.getElementById('bwLogDate').value = '2026-12-01';
+      saveBWEntry();
+      const back = userProfile.weight;
+      document.getElementById('bwLogInput').value = '77.5'; document.getElementById('bwLogDate').value = '2026-12-14';
+      saveBWEntry();
+      return none === 80 && latest === 78.5 && dflt === 80 && back === 80 && userProfile.weight === 77.5 && bodyWeightLog.length === 3 && _currentBodyWeightKg() === 77.5
+        || { none, latest, dflt, back, now: userProfile.weight, n: bodyWeightLog.length };
+    """,
+}
+# Run in two zones whose clocks change on different dates.
+D_TZ_SCENARIOS = {
+    'best streak: one run across both clock changes': r"""
+      const S = [];
+      for(let w = 0; w < 44; w++) for(const off of [0, 2, 4]) S.push({ date: new Date(2026, 1, 2 + w * 7 + off, 18) });   // Mon 2 Feb 2026 on
+      const runs = _weekRuns(S, 3);
+      return getLongestWeekStreak(S) === 44 && getLongestActivityStreak(S) === 44 && runs.length === 1 && runs[0].start === '2026-02-02' && runs[0].len === 44
+        && getLongestWeekStreak(S.filter((s, i) => Math.floor(i / 3) !== 20)) === 23 || runs.map(r => r.start + ':' + r.len);
+    """,
+    'Path dates are calendar dates, and "today" is the user\'s': r"""
+      const ends = [['2026-03-02', 8, '2026-04-27'], ['2026-02-23', 6, '2026-04-06'], ['2026-09-07', 8, '2026-11-02'], ['2026-10-26', 1, '2026-11-02']]
+        .map(([s, w, e]) => getPathEndDate(s, w) === e ? '' : s + '→' + getPathEndDate(s, w)).join('');
+      const days = _ymdDaysBetween('2026-03-28', '2026-03-30') === 2 && _ymdDaysBetween('2026-10-24', '2026-10-26') === 2;
+      userPath = { status: 'active', startDate: '2026-03-02', duration: 8, currentWeek: 1, endDate: getPathEndDate('2026-03-02', 8) };
+      __NOW = new Date(2026, 2, 30, 0, 30).getTime();   // four weeks on by the calendar, an hour short of it by the clock
+      const wk5 = getPathCurrentWeek();
+      __NOW = new Date(2026, 3, 26, 10).getTime();     // its last day, 10:00
+      checkPathWeekProgression();
+      const lastDay = userPath.status === 'active' && userPath.currentWeek === 8;
+      __NOW = new Date(2026, 3, 27, 0, 30).getTime();   // the next day, 00:30 (in UTC still the 26th in London)
+      checkPathWeekProgression();
+      return !ends && days && wk5 === 5 && lastDay && userPath.status === 'completed' || { ends, days, wk5, lastDay, status: userPath.status };
+    """,
+}
+
+def gate_numbers_batchd(html, js, root=None):
+    root = root or ROOT
+    problems = []
+    fns = [extract_decl(js, n) for n in D_PAGE_FNS]
+    consts = [extract_const_array(js, 'ACHIEVEMENTS'), extract_const_line(js, 'TODAY_WINDOW_DAYS')]
+    missing = [n for n, f in zip(D_PAGE_FNS + ['ACHIEVEMENTS', 'TODAY_WINDOW_DAYS'], fns + consts) if not f]
+    mods = {m: os.path.join(root, 'app', m) for m in ('session.js', 'rules.js')}
+    if missing: problems.append('could not extract: ' + ', '.join(missing))
+    elif not os.path.exists(JSC): problems.append(f'jsc not found at {JSC}')
+    elif not all(os.path.exists(p) for p in mods.values()): problems.append('app/session.js or app/rules.js missing')
+    else:
+        base = (JSC_CONSOLE + open(mods['session.js'], encoding='utf-8').read() + '\n' + open(mods['rules.js'], encoding='utf-8').read() + '\n'
+                + D_STUBS + '\n'.join(consts) + '\n' + '\n'.join(fns) + '\n')
+        problems += _run_jsc_scenarios(base, D_SCENARIOS, env={'TZ': 'Europe/London'})
+        for tz in ('Europe/London', 'America/Los_Angeles'):
+            problems += [f'(TZ={tz}) ' + f for f in _run_jsc_scenarios(base, D_TZ_SCENARIOS, env={'TZ': tz})]
+    # wiring the scenarios cannot reach
+    body = lambda n: extract_decl(js, n) or ''
+    if "_xpHistoryRows(getXPEvents({dated:true}),12)" not in body('renderGame'): problems.append('the XP history must list _xpHistoryRows(getXPEvents({dated:true}),12): newest first, achievements dated')
+    if len(re.findall(r'_weeklyBriefing\(completedSessions, Object\.assign\(\{[^}]*\}, _briefingPlan\(\)\)\)', js)) != 3:
+        problems.append("every weekly briefing must take the plan's count from _briefingPlan() (3 call sites)")
+    if 'counts:_pathSessionCounter()' not in body('_todayPlanCtx'): problems.append("Today's plan adherence must count the Path's sessions (_todayPlanCtx → counts:_pathSessionCounter())")
+    if len(re.findall(r'^function _weekStartMs\(', js, re.M)) != 1: problems.append('_weekStartMs must be declared once (a second copy ignoring nowMs replaced it)')
+    if '_pathAdherenceSoFar(userPath.startDate,' not in body('_renderPathTabActive') or "adherencePct === null ? '–'" not in body('_renderPathTabActive'):
+        problems.append("the Path tab's Adherence must come from _pathAdherenceSoFar and show '–' before a week has finished")
+    for fn, before in (('confirmCancelPath', 'clearPath();'), ('confirmStartPath', 'userPath = {')):
+        b = body(fn); k = b.find('_keepPathSince(userPath);')
+        if k < 0 or b.find(before) < k: problems.append(f'{fn}() must keep the Path start (_keepPathSince) before the Path goes')
+    if 'saveLocalCache();' not in body('confirmCancelPath'): problems.append('confirmCancelPath() must save the kept Path start on this device (saveLocalCache)')
+    for fn in ('confirmStartPath', 'renderPathStep5', 'checkPathWeekProgression', '_buildPathSummary', 'generateSessionsCSV', 'getPathEndDate', 'getPathCurrentWeek'):
+        b = body(fn)
+        if re.search(r"toISOString\(\)\.slice\(0,\s*10\)", b) or 'new Date(userPath.startDate)' in b or '_localYMD(' not in b and '_ymdDaysBetween(' not in b:
+            problems.append(f'{fn}() must use the user\'s calendar date (_localYMD / _ymdDaysBetween), not UTC')
+    if "(_saved && _saved.tier === 'full')" not in body('offlineDownload'): problems.append('a re-download must keep a programme\'s saved video tier')
+    bw = [l for l in js.split('\n') if re.search(r'userProfile\.weight\s*\|\|\s*80', l)]
+    if any('profileWeight' not in l for l in bw): problems.append('an estimate still weighs bodyweight moves with userProfile.weight (use _currentBodyWeightKg())')
+    for fn in ('_briefingBalance', 'renderMuscleBalance', 'calcMuscleHeatmap', 'calcCompoundIsolation', 'calcMuscleImbalance', 'buildDashboardSummary'):
+        if '_currentBodyWeightKg()' not in body(fn): problems.append(f'{fn}() must weigh bodyweight moves with _currentBodyWeightKg()')
+    for fn in ('_calcMuscleGroupShare', 'calcMuscleHeatmap', 'calcCompoundIsolation', 'calcMuscleImbalance'):
+        b = body(fn)
+        if '_volumeSets(data)' not in b or re.search(r'data\.sets\s*\|\|\s*0', b): problems.append(f'{fn}() must count a core circuit by its rounds (_volumeSets)')
+    if "check:s=>calcWeekStreak(" in js or "check:s=>calcActivityStreak(" in js: problems.append('a streak achievement still follows the current streak (it must be the longest-ever run)')
+    for p in problems: print('  ✗ ' + p)
+    if not problems:
+        print(f'  ✓ {len(D_SCENARIOS)} scenarios + {len(D_TZ_SCENARIOS)} in two time zones (XP never falls, dated XP history, challenge = card, '
+              'achievements, Path Builder, adherence, briefing/Path/Today counts, core circuits, PR, swipe, locked clocks, body weight, Path dates) + wiring')
+    return not problems
+
+
 def main():
     html = read_index()
     # The page loads app/media.js as a file at startup (step B) and reads its maps through
     # _media(); the running app is the inline script plus that file. Gate 38 checks the loader.
     js = inline_script(html) + '\n' + open(os.path.join(ROOT, 'app', 'media.js'), encoding='utf-8').read()
     print('Max Gainz checks:')
-    print('[1/46] parse')
+    print('[1/47] parse')
     p = gate_parse(js)
-    print('[2/46] invariants')
+    print('[2/47] invariants')
     inv = gate_invariants(js)
-    print('[3/46] video map')
+    print('[3/47] video map')
     vm = gate_videomap(js)
-    print('[4/46] inline handler wiring')
+    print('[4/47] inline handler wiring')
     wi = gate_wiring(html, js)
-    print('[5/46] auth log hygiene')
+    print('[5/47] auth log hygiene')
     au = gate_authlogs(js)
-    print('[6/46] sign-out scrub')
+    print('[6/47] sign-out scrub')
     sc = gate_logout_scrub(js)
-    print('[7/46] safe rendering of user text')
+    print('[7/47] safe rendering of user text')
     sr = gate_safe_render(html, js)
-    print('[8/46] sync honesty')
+    print('[8/47] sync honesty')
     sy = gate_sync(js)
-    print('[9/46] media fallback + reminder copy')
+    print('[9/47] media fallback + reminder copy')
     mf = gate_media_fallback(js, html)
-    print('[10/46] Phase 1 session logic (last time, repeat, feedback)')
+    print('[10/47] Phase 1 session logic (last time, repeat, feedback)')
     ps = gate_phase1_session(js)
-    print('[11/46] core-journey accessibility (session + dialogs)')
+    print('[11/47] core-journey accessibility (session + dialogs)')
     ca = gate_core_a11y(html, js)
-    print('[12/46] Start today (first-use flow) + shortened Path wizard')
+    print('[12/47] Start today (first-use flow) + shortened Path wizard')
     st = gate_start_today(html, js)
-    print('[13/46] simplified navigation (default, reversible, one-time notice)')
+    print('[13/47] simplified navigation (default, reversible, one-time notice)')
     nv = gate_nav_v2(html, js)
-    print('[14/46] Progress weekly briefing')
+    print('[14/47] Progress weekly briefing')
     br = gate_briefing(html, js)
-    print('[15/46] Phase 2 AI foundation (consent, gated calls, validation, limits)')
+    print('[15/47] Phase 2 AI foundation (consent, gated calls, validation, limits)')
     ai = gate_ai_foundation(html, js)
-    print('[16/46] Phase 2 Today coach card (engine-built, undoable)')
+    print('[16/47] Phase 2 Today coach card (engine-built, undoable)')
     cc = gate_coach_card(html, js)
-    print('[17/46] Phase 2 typed sets (preview before save)')
+    print('[17/47] Phase 2 typed sets (preview before save)')
     nl = gate_nl_log(html, js)
-    print('[18/46] Phase 2 weekly AI recap + measurement')
+    print('[18/47] Phase 2 weekly AI recap + measurement')
     rc = gate_recap(html, js)
-    print('[19/46] Phase 3 offline media (download, cache versioning, fallback order)')
+    print('[19/47] Phase 3 offline media (download, cache versioning, fallback order)')
     om = gate_offline_media(html, js)
-    print('[20/46] Phase 3 programme discovery (metadata, finder, why, switch preview)')
+    print('[20/47] Phase 3 programme discovery (metadata, finder, why, switch preview)')
     dc = gate_discovery(html, js)
-    print('[21/46] Phase 3 private sharing (whitelist, viewer isolation, links, revocation)')
+    print('[21/47] Phase 3 private sharing (whitelist, viewer isolation, links, revocation)')
     sh = gate_sharing(html, js)
-    print('[22/46] Phase 3 leftovers (self-hosted Lottie, anonymous feedback, data download before deletion)')
+    print('[22/47] Phase 3 leftovers (self-hosted Lottie, anonymous feedback, data download before deletion)')
     lf = gate_leftovers(html, js)
-    print('[23/46] Phase 4 training-day reminders (opt-in, payload privacy, capability)')
+    print('[23/47] Phase 4 training-day reminders (opt-in, payload privacy, capability)')
     rm = gate_reminders(html, js)
-    print('[24/46] Phase 4 reminders server (scheduler, payload privacy, cleanup, SQL)')
+    print('[24/47] Phase 4 reminders server (scheduler, payload privacy, cleanup, SQL)')
     rs = gate_reminders_server(html, js)
-    print('[25/46] Profile & settings information model (flagged)')
+    print('[25/47] Profile & settings information model (flagged)')
     pv = gate_profile_v2(html, js)
-    print('[26/46] rollout registry + configuration in Data health')
+    print('[26/47] rollout registry + configuration in Data health')
     ro = gate_rollout(html, js)
-    print('[27/46] Today headline metric (context-sensitive, pinnable)')
+    print('[27/47] Today headline metric (context-sensitive, pinnable)')
     tm = gate_today_metric(html, js)
-    print('[28/46] authentication forms (Enter, password managers, errors, local data kept)')
+    print('[28/47] authentication forms (Enter, password managers, errors, local data kept)')
     af = gate_auth_forms(html, js)
-    print('[29/46] product-wide accessibility (click targets, state, dialog names)')
+    print('[29/47] product-wide accessibility (click targets, state, dialog names)')
     ax = gate_a11y_product(html, js)
-    print('[30/46] offline coverage explained (what works in the gym, what removal deletes)')
+    print('[30/47] offline coverage explained (what works in the gym, what removal deletes)')
     oc = gate_offline_coverage(html, js)
-    print('[31/46] feedback operational controls (bounded payloads, safe retries, rate limits, receipt)')
+    print('[31/47] feedback operational controls (bounded payloads, safe retries, rate limits, receipt)')
     fo = gate_feedback_ops(html, js)
-    print('[32/46] controlled AI beta (cohort, explanations, outcomes, failure review)')
+    print('[32/47] controlled AI beta (cohort, explanations, outcomes, failure review)')
     ab = gate_ai_beta(html, js)
-    print('[33/46] extracted modules (app/rollout.js: verbatim bundle, works standalone, one source of truth)')
+    print('[33/47] extracted modules (app/rollout.js: verbatim bundle, works standalone, one source of truth)')
     md = gate_modules(html, js)
-    print('[34/46] sync module (app/sync.js: verbatim bundle, no duplicate declarations, works standalone)')
+    print('[34/47] sync module (app/sync.js: verbatim bundle, no duplicate declarations, works standalone)')
     sm = gate_sync_module(html, js)
-    print('[35/46] session module (app/session.js: state, pure session logic and transitions, works standalone)')
+    print('[35/47] session module (app/session.js: state, pure session logic and transitions, works standalone)')
     ss = gate_session_module(html, js)
-    print('[36/46] AI modules (app/ai-validators.js one source for app + server; app/ai.js client works standalone)')
+    print('[36/47] AI modules (app/ai-validators.js one source for app + server; app/ai.js client works standalone)')
     am = gate_ai_module(html, js)
-    print('[37/46] rules module (app/rules.js: data contracts + pure training rules, works standalone)')
+    print('[37/47] rules module (app/rules.js: data contracts + pure training rules, works standalone)')
     ru = gate_rules_module(html, js)
-    print('[38/46] module files (sw.js precaches + serves app modules; lazy candidates data-only; page still inlined)')
+    print('[38/47] module files (sw.js precaches + serves app modules; lazy candidates data-only; page still inlined)')
     mf2 = gate_module_files(html, js)
-    print('[39/46] build-credit saver (Netlify ignore: skip non-site changes and non-release previews)')
+    print('[39/47] build-credit saver (Netlify ignore: skip non-site changes and non-release previews)')
     bi = gate_build_ignore()
-    print('[40/46] calendar icons show the real date (no fixed "July 17" emoji)')
+    print('[40/47] calendar icons show the real date (no fixed "July 17" emoji)')
     ci = gate_calendar_icons(html, js)
-    print('[41/46] add-on catch-up (missed add-on offered on rest days; one weekly count)')
+    print('[41/47] add-on catch-up (missed add-on offered on rest days; one weekly count)')
     ac = gate_addon_catchup(html, js)
-    print('[42/46] themes share one look (palettes only, one tonal ladder, clean switching)')
+    print('[42/47] themes share one look (palettes only, one tonal ladder, clean switching)')
     th = gate_themes(html, js)
-    print('[43/46] Today after the session (one done card, highlights, week sets, next up; without a Path, the list is what was logged)')
+    print('[43/47] Today after the session (one done card, highlights, week sets, next up; without a Path, the list is what was logged)')
     ta = gate_today_after(html, js)
-    print('[44/46] a workout in progress is never lost (kept across restarts, asked before replacing, no mid-workout update, swaps keep logged sets)')
+    print('[44/47] a workout in progress is never lost (kept across restarts, asked before replacing, no mid-workout update, swaps keep logged sets)')
     wk = gate_workout_kept(html, js)
-    print('[45/46] sync audit batch B, page side (delete by reference, backdated times, local dates, full device, photo size)')
+    print('[45/47] sync audit batch B, page side (delete by reference, backdated times, local dates, full device, photo size)')
     bb = gate_batchb_page(html, js)
-    print('[46/46] privacy audit batch C (account deletion incl. login, video element, sign-out ends the session, Path/emoji cleaning, HIIT list)')
+    print('[46/47] privacy audit batch C (account deletion incl. login, video element, sign-out ends the session, Path/emoji cleaning, HIIT list)')
     pc = gate_privacy_batchc(html, js)
+    print('[47/47] numbers audit batch D (XP and streaks, achievements, Path dates and counts, core circuits, PR, swipe, locked clocks, body weight)')
+    nd = gate_numbers_batchd(html, js)
     print()
-    if p and inv and vm and wi and au and sc and sr and sy and mf and ps and ca and st and nv and br and ai and cc and nl and rc and om and dc and sh and lf and rm and rs and pv and ro and tm and af and ax and oc and fo and ab and md and sm and ss and am and ru and mf2 and bi and ci and ac and th and ta and wk and bb and pc:
+    if p and inv and vm and wi and au and sc and sr and sy and mf and ps and ca and st and nv and br and ai and cc and nl and rc and om and dc and sh and lf and rm and rs and pv and ro and tm and af and ax and oc and fo and ab and md and sm and ss and am and ru and mf2 and bi and ci and ac and th and ta and wk and bb and pc and nd:
         print('✅ ALL CHECKS PASSED'); return 0
     print('❌ CHECKS FAILED'); return 1
 

@@ -227,23 +227,46 @@ function calcWeekStreak(sessions){
   return streak;
 }
 
-// Longest-ever run of consecutive weeks with 3+ sessions (for lifetime stats).
-function getLongestWeekStreak(sessions){
-  const weeks={};
-  sessions.forEach(s=>{
-    const d=new Date(s.date);
-    const mon=new Date(d); mon.setDate(d.getDate()-(d.getDay()+6)%7); mon.setHours(0,0,0,0);
-    weeks[mon.getTime()]=(weeks[mon.getTime()]||0)+1;
+// Weeks (oldest first) with at least `min` sessions: [{ key, at }], key = the
+// week's _weekKey, at = when it reached `min` (that session's time, ms).
+function _qualifyingWeeks(sessions, min){
+  const need = Math.max(1, Math.floor(Number(min)) || 1);
+  const byWeek = {};
+  (sessions || []).forEach(s => {
+    const t = new Date(s && s.date).getTime();
+    if(!isFinite(t)) return;
+    const k = _weekKey(t);
+    (byWeek[k] = byWeek[k] || []).push(t);
   });
-  const qualifying=Object.keys(weeks).filter(k=>weeks[k]>=3).map(Number).sort((a,b)=>a-b);
-  if(!qualifying.length) return 0;
-  const WEEK=7*24*60*60*1000;
-  let best=1, run=1;
-  for(let i=1;i<qualifying.length;i++){
-    if(qualifying[i]-qualifying[i-1]===WEEK){ run++; best=Math.max(best,run); }
-    else run=1;
-  }
-  return best;
+  return Object.keys(byWeek).sort().filter(k => byWeek[k].length >= need)
+    .map(k => ({ key: k, at: byWeek[k].sort((a, b) => a - b)[need - 1] }));
+}
+// The week key seven calendar days after `key`.
+function _weekKeyAfter(key){
+  const p = String(key).split('-').map(Number);
+  return _weekKey(new Date(p[0], p[1] - 1, p[2] + 7));
+}
+// Runs of consecutive weeks with at least `min` sessions, oldest first:
+// [{ start, end, len, at }], at = when the run's last week reached `min`.
+// Weeks follow by calendar date: the weeks of the clock changes are 167 and
+// 169 hours long, and a fixed 7×24 h step used to end the run there.
+function _weekRuns(sessions, min){
+  const runs = [];
+  let cur = null;
+  _qualifyingWeeks(sessions, min).forEach(w => {
+    if(cur && _weekKeyAfter(cur.end) === w.key){ cur.end = w.key; cur.len++; cur.at = w.at; }
+    else { cur = { start: w.key, end: w.key, len: 1, at: w.at }; runs.push(cur); }
+  });
+  return runs;
+}
+// Longest-ever run of consecutive weeks with 3+ sessions (lifetime stats, and
+// the streak achievements, which stay earned once a streak ends).
+function getLongestWeekStreak(sessions){
+  return _weekRuns(sessions, 3).reduce((best, r) => Math.max(best, r.len), 0);
+}
+// Longest-ever run of consecutive weeks with any session (activity streaks).
+function getLongestActivityStreak(sessions){
+  return _weekRuns(sessions, 1).reduce((best, r) => Math.max(best, r.len), 0);
 }
 
 // ═══ Progression: weight steps, rep targets, adaptive coaching engine ═══

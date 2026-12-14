@@ -6042,23 +6042,46 @@ function calcWeekStreak(sessions){
   return streak;
 }
 
-// Longest-ever run of consecutive weeks with 3+ sessions (for lifetime stats).
-function getLongestWeekStreak(sessions){
-  const weeks={};
-  sessions.forEach(s=>{
-    const d=new Date(s.date);
-    const mon=new Date(d); mon.setDate(d.getDate()-(d.getDay()+6)%7); mon.setHours(0,0,0,0);
-    weeks[mon.getTime()]=(weeks[mon.getTime()]||0)+1;
+// Weeks (oldest first) with at least `min` sessions: [{ key, at }], key = the
+// week's _weekKey, at = when it reached `min` (that session's time, ms).
+function _qualifyingWeeks(sessions, min){
+  const need = Math.max(1, Math.floor(Number(min)) || 1);
+  const byWeek = {};
+  (sessions || []).forEach(s => {
+    const t = new Date(s && s.date).getTime();
+    if(!isFinite(t)) return;
+    const k = _weekKey(t);
+    (byWeek[k] = byWeek[k] || []).push(t);
   });
-  const qualifying=Object.keys(weeks).filter(k=>weeks[k]>=3).map(Number).sort((a,b)=>a-b);
-  if(!qualifying.length) return 0;
-  const WEEK=7*24*60*60*1000;
-  let best=1, run=1;
-  for(let i=1;i<qualifying.length;i++){
-    if(qualifying[i]-qualifying[i-1]===WEEK){ run++; best=Math.max(best,run); }
-    else run=1;
-  }
-  return best;
+  return Object.keys(byWeek).sort().filter(k => byWeek[k].length >= need)
+    .map(k => ({ key: k, at: byWeek[k].sort((a, b) => a - b)[need - 1] }));
+}
+// The week key seven calendar days after `key`.
+function _weekKeyAfter(key){
+  const p = String(key).split('-').map(Number);
+  return _weekKey(new Date(p[0], p[1] - 1, p[2] + 7));
+}
+// Runs of consecutive weeks with at least `min` sessions, oldest first:
+// [{ start, end, len, at }], at = when the run's last week reached `min`.
+// Weeks follow by calendar date: the weeks of the clock changes are 167 and
+// 169 hours long, and a fixed 7×24 h step used to end the run there.
+function _weekRuns(sessions, min){
+  const runs = [];
+  let cur = null;
+  _qualifyingWeeks(sessions, min).forEach(w => {
+    if(cur && _weekKeyAfter(cur.end) === w.key){ cur.end = w.key; cur.len++; cur.at = w.at; }
+    else { cur = { start: w.key, end: w.key, len: 1, at: w.at }; runs.push(cur); }
+  });
+  return runs;
+}
+// Longest-ever run of consecutive weeks with 3+ sessions (lifetime stats, and
+// the streak achievements, which stay earned once a streak ends).
+function getLongestWeekStreak(sessions){
+  return _weekRuns(sessions, 3).reduce((best, r) => Math.max(best, r.len), 0);
+}
+// Longest-ever run of consecutive weeks with any session (activity streaks).
+function getLongestActivityStreak(sessions){
+  return _weekRuns(sessions, 1).reduce((best, r) => Math.max(best, r.len), 0);
 }
 
 // ═══ Progression: weight steps, rep targets, adaptive coaching engine ═══
@@ -14282,6 +14305,10 @@ function logAmrapRound(){
 let _amrapInterval = null;
 function startAmrapTimer(totalSecs){
   clearInterval(_amrapInterval);
+  // Time left comes from the wall clock: a locked phone pauses the interval,
+  // not the workout (counting ticks ran the clock late by every minute the
+  // screen was off).
+  const t0 = Date.now();
   let remaining = totalSecs;
   const banner = document.getElementById('amrapEmomBanner');
   if(!banner) return;
@@ -14305,7 +14332,9 @@ function startAmrapTimer(totalSecs){
   renderAmrap();
   // startTimer auto-clears any prior 'amrap' timer in the registry
   _amrapInterval = startTimer('amrap', ()=>{
-    remaining--;
+    const left = Math.max(0, totalSecs - Math.floor((Date.now() - t0) / 1000));
+    if(left === remaining) return;   // ticks run twice a second; draw each second once
+    remaining = left;
     if(remaining <= 0){
       stopTimer('amrap');
       playCompletionDing();
@@ -14321,7 +14350,7 @@ function startAmrapTimer(totalSecs){
       speakCountdown({3:'Three', 2:'Two', 1:'One'}[remaining]);
     }
     renderAmrap();
-  }, 1000);
+  }, 500);
 }
 
 // ── EMOM FULL AUTO-TIMER ──
@@ -14364,7 +14393,10 @@ function startEmomAutoTimer(w){
   clearInterval(_emomInterval);
   const exercises = w.exercises || [];
   const totalMinutes = w.emomMinutes;
-  let elapsed = 0;
+  // From the wall clock, as the AMRAP clock: minutes that pass with the phone
+  // locked still pass, and each still counts as its set.
+  const t0 = Date.now();
+  let elapsed = 0, minutesLogged = 0;
   const display = document.getElementById('hiitDisplay');
   const banner = document.getElementById('amrapEmomBanner');
   if(!display) return;
@@ -14417,9 +14449,12 @@ function startEmomAutoTimer(w){
         ${exListHtml}
       </div>`;
 
-    // Reset spoken set at start of each new minute
+    // A new minute: reset the spoken countdown; ding + "Go" (not on the first
+    // draw). On the minute change itself, so a tick that skips second 0 still
+    // rings it.
     if(currentMinute !== _lastEmomMinute){
       _emomSpoken.clear();
+      if(_lastEmomMinute !== -1){ playCompletionDing(); speakCountdown('Go'); }
       _lastEmomMinute = currentMinute;
     }
     // Voice countdown for final 3 seconds of each minute
@@ -14427,20 +14462,18 @@ function startEmomAutoTimer(w){
       _emomSpoken.add(secsLeft);
       speakCountdown({3:'Three', 2:'Two', 1:'One'}[secsLeft]);
     }
-    // Ding + "Go" at start of each new minute (transition)
-    if(secsIntoMinute === 0 && elapsed > 0){
-      playCompletionDing();
-      speakCountdown('Go');
-    }
   }
 
   renderEmomTick();
   _emomInterval = startTimer('emom', ()=>{
-    elapsed++;
-    // A finished minute counts as one set of that minute's exercise.
-    if(exercises.length && elapsed % 60 === 0 && elapsed / 60 <= totalMinutes) _logClockSet((elapsed / 60 - 1) % exercises.length);
+    const now = Math.floor((Date.now() - t0) / 1000);
+    if(now === elapsed) return;   // ticks run twice a second; draw each second once
+    elapsed = now;
+    // Each finished minute counts as one set of that minute's exercise.
+    const finished = Math.min(totalMinutes, Math.floor(elapsed / 60));
+    while(exercises.length && minutesLogged < finished){ _logClockSet(minutesLogged % exercises.length); minutesLogged++; }
     renderEmomTick();
-  }, 1000);
+  }, 500);
 }
 
 // ── CORE/TIMED FULL AUTO-TIMER ──
@@ -15724,12 +15757,17 @@ function quickLogSet(setIdx){
     openCoreRoundLog(setIdx);
     return;
   }
-  // Same default-rep logic as openRepInput
   const parts=(ex.reps||'').split('–');
   const lo=parseInt(parts[0])||5, hi=parseInt(parts[1])||lo||12;
   const existing=(repsLogged[curIdx]||{})[setIdx];
+  // The next open set logs what the reps stepper and the Log button show, as
+  // one-tap logging does (it used to log the range top or the set before,
+  // whatever the stepper said). Other sets: the set's own value, the set
+  // before, the range top.
+  const shown=(existing===undefined && setIdx===_nextOpenSetIdx(setsDone[curIdx], ex.sets)) ? _nextSetReps(curIdx) : null;
   let defaultReps;
   if(existing!==undefined){ defaultReps=existing; }
+  else if(shown>0){ defaultReps=shown; }
   else if(setIdx>0){ const last=(repsLogged[curIdx]||{})[setIdx-1]; defaultReps=last!==undefined?last:hi; }
   else { defaultReps=hi; }
   // Weight: same default as openRepInput (app/session.js)
@@ -17351,7 +17389,12 @@ function generateSessionInsight(){
     const repsArr = Object.values(repsLogged[i] || {}).map(r => parseInt(r) || 0).filter(r => r > 0);
     const setWtsArr = Object.values(setWeights[i] || {}).map(w => parseFloat(w) || 0).filter(w => w > 0);
     const topReps = repsArr.length ? Math.max(...repsArr) : 0;
-    const topWeight = Math.max(ex.weight || 0, ...setWtsArr);
+    // The heaviest set lifted, as the saved session records it: a weight
+    // changed in the set dialog lives only in setWeights (ex.weight keeps the
+    // plan, so a dropped 90 kg used to read as a 90 kg PR). The plan only
+    // when no set has a weight.
+    const plannedW = (typeof ex.weight === 'number' && isFinite(ex.weight) && ex.weight > 0) ? ex.weight : 0;
+    const topWeight = setWtsArr.length ? Math.max(...setWtsArr) : plannedW;
     let exVolume = 0;
     for(let s = 0; s < done; s++){
       const w = setWtsArr[s] || ex.weight || 0;
@@ -20650,7 +20693,7 @@ function _todayLiftNames(sessions, lookup){
   return [...byKey.values()];
 }
 // Pure. ctx: { nowMs, sessions, isCardio(s), liftHistory(name) → [{date, weight}] ascending,
-//   pin, goal, plan: null | { kind:'path', name, perWeek, startMs } | { kind:'custom', name, days:[...] } }
+//   pin, goal, plan: null | { kind:'path', name, perWeek, startMs, counts(s) } | { kind:'custom', name, days:[...] } }
 // Returns { kind, label, value (string|null), unit, headline (when value is null), sub }.
 // All strings are plain text; the caller escapes.
 function _todayHeadline(ctx){
@@ -20707,7 +20750,7 @@ function _todayHeadline(ctx){
     const days = (now - start) / 864e5;
     if(days < 7) return { kind:'plan-new', label:p.name || 'Your plan', value:null, unit:'', headline:'Week 1', sub:'Adherence shows after your first full week' };
     const planned = Math.max(1, Math.round(p.perWeek * days / 7));
-    const done = gym.filter(x => new Date(x.date).getTime() >= start).length;
+    const done = gym.filter(x => new Date(x.date).getTime() >= start && (typeof p.counts !== 'function' || p.counts(x))).length;   // an Extra session is not the plan's
     const wk = Math.round(days / 7);
     return { kind:'plan', label:'Plan adherence', value:String(Math.min(100, Math.round(done / planned * 100))), unit:'%', headline:'',
       sub: done + ' of ' + planned + ' planned · last ' + wk + ' week' + (wk === 1 ? '' : 's') };
@@ -20741,7 +20784,7 @@ function _todayIsCardio(x){
 function _todayPlanCtx(){
   if(typeof isPathActive === 'function' && isPathActive() && userPath){
     let name = ''; try { name = getPathDisplayName(userPath); } catch(e){}
-    return { kind:'path', name, perWeek:_plannedPerWeek(userPath), startMs:new Date(userPath.startDate + 'T00:00:00').getTime() };
+    return { kind:'path', name, perWeek:_plannedPerWeek(userPath), startMs:new Date(userPath.startDate + 'T00:00:00').getTime(), counts:_pathSessionCounter() };
   }
   const cw = (typeof customWorkouts !== 'undefined' && Array.isArray(customWorkouts)) ? customWorkouts.find(w => w && w.name === todayProg) : null;
   if(cw && Array.isArray(cw.subcategories)) return { kind:'custom', name:cw.name, days:cw.subcategories.map(d => d && d.name).filter(Boolean) };
@@ -22499,17 +22542,32 @@ function _shareOpen(){
   const h = document.getElementById('shareSheetTitle'); if(h){ try { h.focus(); } catch(e){} }
 }
 function closeShareSheet(){ document.getElementById('shareSheetMod').classList.remove('open'); _share = null; const b = document.getElementById('shareSheetBody'); if(b) b.innerHTML = ''; }
+// Body weight for the estimates that weigh bodyweight moves (Muscle Balance,
+// the briefing, the heat map): the latest entry in the body-weight log, which
+// the Progress log, Settings and onboarding all add to; else the profile's
+// weight; else 80 kg. (It read the profile's weight only, so weights logged
+// on Progress never reached the estimates.)
+function _currentBodyWeightKg(){
+  let last = null;
+  (Array.isArray(bodyWeightLog) ? bodyWeightLog : []).forEach(e => {
+    const w = Number(e && e.weight);
+    if(e && typeof e.date === 'string' && w >= 20 && w <= 500 && (!last || e.date > last.date)) last = e;
+  });
+  if(last) return Number(last.weight);
+  const p = Number(userProfile && userProfile.weight);
+  return p > 0 ? p : 80;
+}
 // The briefing's balance verdict, on the Muscle Balance card's default window
-// (6 weeks) and body weight (userProfile.weight, which profile edits update),
-// so the two never disagree about the same history.
+// (6 weeks) and body weight (_currentBodyWeightKg), so the two never disagree
+// about the same history.
 function _briefingBalance(){
   try {
-    const sh = _calcMuscleGroupShare(completedSessions, { windowWeeks:6, bodyweight:(userProfile && Number(userProfile.weight)) || 80 });
+    const sh = _calcMuscleGroupShare(completedSessions, { windowWeeks:6, bodyweight:_currentBodyWeightKg() });
     return _muscleBalanceVerdict(sh.share, sh.hasData);
   } catch(e){ return null; }
 }
 function _shareBriefing(){
-  return _weeklyBriefing(completedSessions, { nowMs: Date.now(), planned: _plannedPerWeek(typeof userPath !== 'undefined' ? userPath : null), balance: _briefingBalance() });
+  return _weeklyBriefing(completedSessions, Object.assign({ nowMs: Date.now(), balance: _briefingBalance() }, _briefingPlan()));
 }
 // The exact payload that would be sent now (also what the preview and the image show).
 function _shareCurrentPayload(){
@@ -23291,7 +23349,11 @@ async function offlineDownload(){
     _loadMedia().then(ok => { if(ok) offlineDownload(); else { _offlineLastMsg = 'The media list could not be loaded. Check your connection and try again.'; _offlineRenderCard(); } });
     return;
   }
-  const tier = _offlineTier === 'full' ? 'full' : 'images';
+  // A programme already saved with video keeps its video: a re-download after
+  // a restart (_offlineTier back to its default) fetched only the images, said
+  // "Available offline" and left the missing video missing.
+  const _saved = _offlineStateGet().progs[key];
+  const tier = (_offlineTier === 'full' || (_saved && _saved.tier === 'full')) ? 'full' : 'images';
   // Claimed synchronously, before the first await: a second tap (or Remove /
   // Add video) during the space check can't start a parallel run.
   const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
@@ -25139,9 +25201,13 @@ function saveBWEntry() {
     bodyWeightLog.push({ date: dateVal, weight: weightKg, unit: 'kg', displayWeight: raw, displayUnit: _bwUnit });
   }
   bodyWeightLog.sort((a,b) => a.date.localeCompare(b.date));
-  // Also update userProfile.bodyWeight so BW exercise calc stays fresh
-  userProfile.bodyWeight = weightKg;
-  userProfile.bodyWeightUnit = 'kg';
+  // The newest entry is the profile's weight too (Settings shows it); an
+  // earlier date only adds history.
+  if(bodyWeightLog[bodyWeightLog.length - 1].date === dateVal){
+    userProfile.weight = weightKg;
+    userProfile.bodyWeight = weightKg;
+    userProfile.bodyWeightUnit = 'kg';
+  }
   saveLocalCache();
   const _cloud = cloudSaveProfile();
   renderBWRecentList();
@@ -25424,9 +25490,20 @@ function _plannedPerWeek(path){
   const add = (path.addOns || []).reduce((a, x) => a + (Number(x && x.frequency) || 0), 0);
   return core + add > 0 ? core + add : null;
 }
-// Pure: local Monday 00:00 of the week containing nowMs.
+// The weekly briefing's plan: sessions a week, and which count toward them.
+// With an active Path, the Path tab's rule: its sessions and add-ons from its
+// start, not an Extra session ("won't affect your Path progress"). Otherwise
+// every gym session, against the default of 3.
+function _briefingPlan(){
+  const p = typeof userPath !== 'undefined' ? userPath : null;
+  const planned = _plannedPerWeek(p);
+  if(!planned) return { planned: null };
+  const start = new Date(p.startDate + 'T00:00:00').getTime(), onPath = _pathSessionCounter();
+  return { planned, counts: s => onPath(s) && !(_sessTime(s) < start) };
+}
+// Pure: local Monday 00:00 of the week containing nowMs (now when omitted).
 function _weekStartMs(nowMs){
-  const d = new Date(nowMs); d.setHours(0, 0, 0, 0);
+  const d = new Date(nowMs == null ? Date.now() : nowMs); d.setHours(0, 0, 0, 0);
   d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
   return d.getTime();
 }
@@ -25458,7 +25535,8 @@ function _weeklyBriefing(sessions, opts){
   const ws = _weekStartMs(now);
   const list = (sessions || []).filter(s => s && isFinite(_sessTime(s)) && _sessTime(s) <= now);
   const gym = list.filter(s => !s.manualActivity);
-  const done = gym.filter(s => _sessTime(s) >= ws).length;
+  const counts = typeof o.counts === 'function' ? o.counts : () => true;   // which sessions count toward the plan
+  const done = gym.filter(s => _sessTime(s) >= ws && counts(s)).length;
   const activities = list.filter(s => s.manualActivity && _sessTime(s) >= ws).length;
   const planned = Number(o.planned) > 0 ? Number(o.planned) : 3;
   const plannedSource = Number(o.planned) > 0 ? 'plan' : 'default';
@@ -25502,7 +25580,7 @@ function renderWeeklyBriefing(){
     el.innerHTML = '<div class="brief-card"><div class="skeleton" style="width:40%;height:14px;margin-bottom:12px;"></div><div class="skeleton" style="width:70%;height:30px;"></div></div>';
     return;
   }
-  const B = _weeklyBriefing(completedSessions, { nowMs:Date.now(), planned:_plannedPerWeek(typeof userPath !== 'undefined' ? userPath : null), balance:_briefingBalance() });
+  const B = _weeklyBriefing(completedSessions, Object.assign({ nowMs:Date.now(), balance:_briefingBalance() }, _briefingPlan()));
   const ws = new Date(B.weekStartMs), we = new Date(B.weekStartMs + 6 * 864e5);
   const fmt = d => d.toLocaleDateString('en-GB', { day:'numeric', month:'short' });
   const pathDone = (typeof _renderPathCompletedThisWeekCard === 'function') ? _renderPathCompletedThisWeekCard() : '';
@@ -25803,17 +25881,17 @@ function renderWeekInsights(){
   const wStart = new Date();
   wStart.setDate(wStart.getDate() - ((wStart.getDay() + 6) % 7));
   wStart.setHours(0, 0, 0, 0);
+  // Against the plan, so counted as the briefing and the Path tab count it
+  // (an Extra session is not the Path's).
+  let weeklyTarget = 3, _counts = () => true;
+  try {
+    const _bp = _briefingPlan();
+    if(_bp.planned){ weeklyTarget = _bp.planned; _counts = _bp.counts; }
+  } catch(e){}
   const thisWeekCount = completedSessions.filter(s => {
     const d = s.date instanceof Date ? s.date : new Date(s.date);
-    return d >= wStart && !s.manualActivity;
+    return d >= wStart && !s.manualActivity && _counts(s);
   }).length;
-  // Determine target: pull from path target if available, else infer from history
-  let weeklyTarget = 3;
-  try {
-    // (used to read a daysPerWeek field that only exists under coreSchedule → always 3)
-    const _pp = _plannedPerWeek(typeof userPath !== 'undefined' ? userPath : null);
-    if(_pp) weeklyTarget = _pp;
-  } catch(e){}
   if(thisWeekCount >= weeklyTarget){
     insights.push({text: `🔥 Hit your weekly target — ${thisWeekCount}/${weeklyTarget} sessions logged. Anything extra is a bonus.`, target:'habits'});
   } else if(thisWeekCount === 0){
@@ -25919,7 +25997,7 @@ function _calcMuscleGroupShare(sessions, opts){
     Object.entries(s.setLog).forEach(([exName,data])=>{
       const splits=getSplits(exName);
       if(!splits) return;
-      const sets=data.sets||0;
+      const sets=_volumeSets(data);
       const repsArr=Array.isArray(data.reps)?data.reps:(data.reps?[data.reps]:[]);
       const repsSum=repsArr.reduce((a,r)=>a+(parseInt(r)||0),0);
       // Defensive: legacy sessions may have data.weight as an object/string
@@ -26126,14 +26204,14 @@ function calcMuscleHeatmap(windowDays){
     Object.entries(s.setLog).forEach(([exName, data]) => {
       const targets = resolveExerciseMuscles(exName);
       if(!targets.length) return;
-      const sets = data.sets || 0;
+      const sets = _volumeSets(data);
       const repsArr = Array.isArray(data.reps) ? data.reps : (data.reps ? [data.reps] : []);
       const repsSum = repsArr.reduce((a, r) => a + (parseInt(r) || 0), 0);
       let weight = data.weight || 0;
       let isBW = false;
       if(!weight){
         const dbEx = EXDB.find(e => e.name === exName);
-        if((dbEx && dbEx.bw) || exName === 'Abdominal Work'){ weight = userProfile.weight || 80; isBW = true; }
+        if((dbEx && dbEx.bw) || exName === 'Abdominal Work'){ weight = _currentBodyWeightKg(); isBW = true; }
       }
       const effectiveReps = repsSum > 0 ? repsSum : (isBW ? sets * 10 : 0);
       const vol = weight * effectiveReps;
@@ -26231,10 +26309,11 @@ function renderWeekKpi(){
   wStart.setDate(now.getDate() - ((now.getDay() + 6) % 7));
   wStart.setHours(0, 0, 0, 0);
 
-  const weekSess = completedSessions.filter(s => {
+  const weekAll = completedSessions.filter(s => {
     const d = s.date instanceof Date ? s.date : new Date(s.date);
-    return d >= wStart && !s.manualActivity;
+    return d >= wStart;
   });
+  const weekSess = weekAll.filter(s => !s.manualActivity);   // volume and TUT
 
   // Volume + TUT
   let volume = 0, tutSec = 0;
@@ -26267,7 +26346,7 @@ function renderWeekKpi(){
   </div>`;
 
   el.innerHTML = ''
-    + tile(weekSess.length, 'Sessions', 'var(--accent)')
+    + tile(weekAll.length,  'Sessions', 'var(--accent)')   // as Today's "Sessions this week": runs and walks count
     + tile(volStr,          'Volume kg', 'var(--accent2)')
     + tile(tutStr,          'TUT',       '#9d7bff')
     + tile(prSet.size,      'PRs',       prSet.size > 0 ? '#4cff91' : 'var(--text2)');
@@ -26581,14 +26660,14 @@ function calcCompoundIsolation(windowDays){
     Object.entries(s.setLog).forEach(([exName, data]) => {
       const splits = getSplits(exName);
       if(!splits) return;
-      const sets = data.sets || 0;
+      const sets = _volumeSets(data);
       if(!sets) return;
       const repsArr = Array.isArray(data.reps) ? data.reps : (data.reps ? [data.reps] : []);
       const repsSum = repsArr.reduce((a, r) => a + (parseInt(r) || 0), 0);
       let weight = data.weight || 0;
       if(!weight){
         const dbEx = EXDB.find(e => e.name === exName);
-        if((dbEx && dbEx.bw) || exName === 'Abdominal Work') weight = userProfile.weight || 80;
+        if((dbEx && dbEx.bw) || exName === 'Abdominal Work') weight = _currentBodyWeightKg();
       }
       const vol = weight * (repsSum || sets * 8); // estimate 8 reps if not logged
       const type = classifyExercise(exName); // 'compound' | 'isolation'
@@ -27204,7 +27283,7 @@ function renderTrainingFrequency(){
 function renderMuscleBalance(){
   const isLong=muscleBalWindow==='long';
   // Volume maths lives in the shared pure helper (also feeds the dashboard summary).
-  const shareRes=_calcMuscleGroupShare(completedSessions,{windowWeeks:muscleBalWindow,bodyweight:userProfile.weight||80});
+  const shareRes=_calcMuscleGroupShare(completedSessions,{windowWeeks:muscleBalWindow,bodyweight:_currentBodyWeightKg()});
   const bv=shareRes.vol,total=shareRes.total;
   const rows=[
     {key:'push',name:'Push (Chest/Shoulders/Tri)',vol:bv.push,color:'#c8ff00',exs:['bench press','shoulder press','dips']},
@@ -27324,8 +27403,37 @@ function hasSessionUnder(sessions, minutes){
 function hasSessionOver(sessions, minutes){
   return sessions.filter(s=>!s.manualActivity).some(s=>s.durationMin>=minutes);
 }
-function hasSessionAtHour(sessions, hMin, hMax){
-  return sessions.some(s=>{const h=new Date(s.date).getHours();return h>=hMin&&h<hMax;});
+// A gym session's clock: when it ended (its date) and when it began. A logged
+// activity's time is when it was logged, not when it was done, so the
+// time-of-day achievements leave activities out.
+function _sessionClock(s){
+  const end = new Date(s && s.date);
+  if(!s || s.manualActivity || isNaN(end)) return null;
+  const mins = Number(s.durationMin);
+  return { end, start: new Date(end.getTime() - (mins > 0 ? mins : 0) * 60000) };
+}
+// Night Owl: a workout finished from 22:00, or in the small hours (before
+// 04:00) as the end of a late one.
+function _trainedLate(sessions){
+  return (sessions || []).some(s => { const c = _sessionClock(s); if(!c) return false; const h = c.end.getHours(); return h >= 22 || h < 4; });
+}
+// Early Bird: a workout finished before 07:00 that began that morning, from
+// 04:00. One that ran past midnight was a late one, not an early one.
+function _trainedEarly(sessions){
+  return (sessions || []).some(s => {
+    const c = _sessionClock(s);
+    return !!c && c.end.getHours() < 7 && c.start.getHours() >= 4 && c.start.toDateString() === c.end.toDateString();
+  });
+}
+// Weekend Warrior: a Saturday and the Sunday straight after it.
+function _trainedWholeWeekend(sessions){
+  const days = new Set();
+  (sessions || []).forEach(s => { const d = new Date(s && s.date); if(!isNaN(d)) days.add(_localYMD(d)); });
+  for(const k of days){
+    const p = k.split('-').map(Number);
+    if(new Date(p[0], p[1] - 1, p[2]).getDay() === 6 && days.has(_localYMD(new Date(p[0], p[1] - 1, p[2] + 1)))) return true;
+  }
+  return false;
 }
 function hadBreakThenReturn(sessions){
   const gym=sessions.filter(s=>!s.manualActivity).sort((a,b)=>new Date(a.date)-new Date(b.date));
@@ -27335,8 +27443,27 @@ function hadBreakThenReturn(sessions){
   }
   return false;
 }
+// Workouts on a Path: gym sessions, add-on extras aside, from the start of the
+// first Path the app knows of: the current one, a finished one, or one that
+// was cancelled or replaced (its start kept as userProfile.pathSince). With no
+// Path ever, none: a session does not record which Path it was for.
+function _pathSinceMs(){
+  const days = [];
+  if(userPath && _pathYMD(userPath.startDate)) days.push(userPath.startDate);
+  (Array.isArray(pathHistory) ? pathHistory : []).forEach(p => { if(p && _pathYMD(p.startDate)) days.push(p.startDate); });
+  if(userProfile && _pathYMD(userProfile.pathSince)) days.push(userProfile.pathSince);
+  return days.length ? new Date(days.sort()[0] + 'T00:00:00').getTime() : null;
+}
 function getPathCoreSessions(sessions){
-  return sessions.filter(s=>!s.manualActivity&&!s.adhoc);
+  const since = _pathSinceMs();
+  if(since === null) return [];
+  return (sessions || []).filter(s => s && !s.manualActivity && !s.adhoc && new Date(s.date).getTime() >= since);
+}
+// Before a Path is cancelled or replaced: keep its start, so its workouts still
+// count toward Path Builder and Path Devotee.
+function _keepPathSince(path){
+  if(!path || !_pathYMD(path.startDate) || !userProfile) return;
+  if(!_pathYMD(userProfile.pathSince) || path.startDate < userProfile.pathSince) userProfile.pathSince = path.startDate;
 }
 function getPathWeeksCompleted(){
   if(!isPathActive()) return 0;
@@ -27429,19 +27556,19 @@ function _achProgress(a){
   return null;
 }
 function getPRsFromSessions(sessions){
-  // Count how many exercises have a setLog entry that beats anything before it
-  const prs=new Set();
-  const byEx={};
-  const sorted=[...sessions].filter(s=>!s.manualActivity).sort((a,b)=>new Date(a.date)-new Date(b.date));
-  sorted.forEach(s=>{
+  // Exercises whose best weight was beaten after it was first logged. The first
+  // lift only sets the baseline, and an exercise counts once however often its
+  // record moves (each new best used to count, first lifts included).
+  const best=new Map(), beaten=new Set();
+  [...sessions].filter(s=>s&&!s.manualActivity).sort((a,b)=>new Date(a.date)-new Date(b.date)).forEach(s=>{
     Object.entries(s.setLog||{}).forEach(([name,data])=>{
-      const w=data.weight||0;
-      if(w>0){
-        if(!byEx[name]||w>byEx[name]){byEx[name]=w;prs.add(name+':'+w);}
-      }
+      const w=Number(data&&data.weight)||0;
+      if(!(w>0)) return;
+      if(!best.has(name)) best.set(name,w);
+      else if(w>best.get(name)){ best.set(name,w); beaten.add(name); }
     });
   });
-  return prs.size;
+  return beaten.size;
 }
 function getFormGuideUseCount(){
   try{return JSON.parse(localStorage.getItem('maxgainz_fg_seen')||'[]').length;}catch(e){return 0;}
@@ -27462,15 +27589,15 @@ const ACHIEVEMENTS=[
   {id:'week_3',cat:'Consistency',name:'3-a-Week',desc:'Train 3+ times in a single week',emoji:'✅',xp:150,check:s=>getMaxWeeklySessions(s)>=3},
   {id:'week_5',cat:'Consistency',name:'5-a-Week',desc:'Train 5+ times in a single week',emoji:'🗓️',xp:300,check:s=>getMaxWeeklySessions(s)>=5},
   {id:'week_6',cat:'Consistency',name:'Active Week',desc:'Train 6+ times in a single week',emoji:'🏋️',xp:450,check:s=>getMaxWeeklySessions(s)>=6},
-  {id:'weekend',cat:'Consistency',name:'Weekend Warrior',desc:'Train on both Saturday and Sunday',emoji:'🌅',xp:60,check:s=>s.some(x=>{const d=new Date(x.date).getDay();return d===6;})&&s.some(x=>{const d=new Date(x.date).getDay();return d===0;})},
+  {id:'weekend',cat:'Consistency',name:'Weekend Warrior',desc:'Train on both Saturday and Sunday',emoji:'🌅',xp:60,check:s=>_trainedWholeWeekend(s)},
 
   // ── STREAK ACHIEVEMENTS ───────────────────────────────────────────────
-  {id:'streak_2',cat:'Streaks',name:'Back to Back',desc:'2-week training streak (3+ sessions/week)',emoji:'🔗',xp:200,check:s=>calcWeekStreak(s)>=2},
-  {id:'streak_4',cat:'Streaks',name:'Monthly Grind',desc:'4-week training streak',emoji:'📈',xp:400,check:s=>calcWeekStreak(s)>=4},
-  {id:'streak_8',cat:'Streaks',name:'Unstoppable',desc:'8-week training streak',emoji:'🌊',xp:800,check:s=>calcWeekStreak(s)>=8},
-  {id:'streak_12',cat:'Streaks',name:'Iron Commitment',desc:'12-week training streak',emoji:'⛓️',xp:1500,check:s=>calcWeekStreak(s)>=12},
-  {id:'activity_streak_4',cat:'Streaks',name:'Always Moving',desc:'4-week activity streak (any workout)',emoji:'🚶',xp:200,check:s=>calcActivityStreak(s)>=4},
-  {id:'activity_streak_8',cat:'Streaks',name:'Lifestyle',desc:'8-week activity streak',emoji:'🌿',xp:400,check:s=>calcActivityStreak(s)>=8},
+  {id:'streak_2',cat:'Streaks',name:'Back to Back',desc:'2-week training streak (3+ sessions/week)',emoji:'🔗',xp:200,check:s=>getLongestWeekStreak(s)>=2},
+  {id:'streak_4',cat:'Streaks',name:'Monthly Grind',desc:'4-week training streak',emoji:'📈',xp:400,check:s=>getLongestWeekStreak(s)>=4},
+  {id:'streak_8',cat:'Streaks',name:'Unstoppable',desc:'8-week training streak',emoji:'🌊',xp:800,check:s=>getLongestWeekStreak(s)>=8},
+  {id:'streak_12',cat:'Streaks',name:'Iron Commitment',desc:'12-week training streak',emoji:'⛓️',xp:1500,check:s=>getLongestWeekStreak(s)>=12},
+  {id:'activity_streak_4',cat:'Streaks',name:'Always Moving',desc:'4-week activity streak (any workout)',emoji:'🚶',xp:200,check:s=>getLongestActivityStreak(s)>=4},
+  {id:'activity_streak_8',cat:'Streaks',name:'Lifestyle',desc:'8-week activity streak',emoji:'🌿',xp:400,check:s=>getLongestActivityStreak(s)>=8},
 
   // ── VOLUME ACHIEVEMENTS ───────────────────────────────────────────────
   {id:'volume_100k',cat:'Volume',name:'100k Club',desc:'Lift 100,000kg total volume',emoji:'💯',xp:500,check:s=>s.reduce((a,x)=>a+(x.volume||0),0)>=100000},
@@ -27523,8 +27650,8 @@ const ACHIEVEMENTS=[
   {id:'endurance',cat:'Special',name:'Endurance Beast',desc:'Complete a 2-hour workout',emoji:'🐢',xp:200,check:s=>hasSessionOver(s,120)},
 
   // ── HIDDEN / SPECIAL ─────────────────────────────────────────────────
-  {id:'night_owl',cat:'Special',name:'Night Owl',desc:'Complete a workout after 10pm',emoji:'🦉',xp:50,check:s=>hasSessionAtHour(s,22,24)},
-  {id:'early_bird',cat:'Special',name:'Early Bird',desc:'Complete a workout before 7am',emoji:'🐦',xp:50,check:s=>hasSessionAtHour(s,0,7)},
+  {id:'night_owl',cat:'Special',name:'Night Owl',desc:'Complete a workout after 10pm',emoji:'🦉',xp:50,check:s=>_trainedLate(s)},
+  {id:'early_bird',cat:'Special',name:'Early Bird',desc:'Complete a workout before 7am',emoji:'🐦',xp:50,check:s=>_trainedEarly(s)},
   {id:'comeback',cat:'Special',name:'Comeback Kid',desc:'Return to training after a 30-day break',emoji:'🔄',xp:150,check:s=>hadBreakThenReturn(s)},
   {id:'one_rep',cat:'Special',name:'One Rep Max',desc:'Log exactly 1 rep on a lift',emoji:'☝️',xp:30,check:s=>s.filter(x=>!x.manualActivity).some(x=>Object.values(x.setLog||{}).some(v=>(v.reps||[]).includes(1)))},
 ];
@@ -27736,7 +27863,7 @@ function _renderDailyFocusCardInner(){
   } else {
     const lift = _focusLiftPick();
     let B = null;
-    try { B = _weeklyBriefing(completedSessions, { nowMs: Date.now(), planned: _plannedPerWeek(typeof userPath !== 'undefined' ? userPath : null), balance: null }); } catch(e){ B = null; }
+    try { B = _weeklyBriefing(completedSessions, Object.assign({ nowMs: Date.now(), balance: null }, _briefingPlan())); } catch(e){ B = null; }
     const facts = _focusFacts(completedSessions, { nowMs: Date.now(), week: B || {}, daysSinceLast: _daysSinceLastSession(), lift });
     const name = facts.pick === 'lift' && lift ? lift.name : '';
     [icon, title] = FOCUS_TITLES[facts.pick] || FOCUS_TITLES.steady;
@@ -27893,10 +28020,8 @@ function _renderActiveRecovery(){
     </div>`;
 }
 
-function getXPEvents(){
+function getXPEvents(opts){
   const events=[];
-  const weekCounts = {};   // weekKey -> count of gym sessions
-  const weekFirstDate = {}; // weekKey -> earliest date in that week (for event timestamp)
   completedSessions.forEach(s=>{
     if(s.manualActivity){
       events.push({date:s.date,desc:`${s.activityEmoji||'🏅'} ${s.day} · ${s.durationMin}min · ${s.intensity}`,pts:s.xpAwarded||50,type:'activity'});
@@ -27904,34 +28029,59 @@ function getXPEvents(){
       const xp = _sessionXP(s);
       const bonus = xp - 100;
       events.push({date:s.date,desc:`${s.day} session completed${bonus>0?` (+${bonus} bonus)`:''}`,pts:xp,type:'session'});
-      // Tally for the weekly challenge.
-      const wk = _weekKey(s.date);
-      weekCounts[wk] = (weekCounts[wk]||0) + 1;
-      const sd = s.date instanceof Date ? s.date : new Date(s.date);
-      if(!weekFirstDate[wk] || sd < weekFirstDate[wk]) weekFirstDate[wk] = sd;
     }
   });
-  // Weekly challenge: +150 for every week the user logged 3+ gym sessions.
-  // (Previously the Gainz tab advertised this reward but getXPEvents never
-  // emitted it — so it was shown and never granted. Now awarded retroactively
-  // and deterministically, surviving recompute/cloud-sync.)
-  Object.keys(weekCounts).forEach(wk=>{
-    if(weekCounts[wk] >= 3){
-      events.push({date:weekFirstDate[wk]||new Date(),desc:'Weekly challenge: 3+ sessions',pts:150,type:'challenge'});
-    }
+  // Weekly challenge: +150 for every week with 3+ sessions, dated when the
+  // week reached three. Runs and walks count, as on the Gainz card, in
+  // "Sessions this week" and in the week streak (the award counted gym
+  // sessions only, so the card could say "+150 XP earned" for XP never given).
+  _qualifyingWeeks(completedSessions, 3).forEach(w => {
+    events.push({date:new Date(w.at),desc:'Weekly challenge: 3+ sessions',pts:150,type:'challenge'});
   });
-  // Week streak bonus (grows with the current streak).
-  const streak=calcWeekStreak(completedSessions);
-  if(streak>=2) events.push({date:new Date(),desc:`${streak}-week streak bonus`,pts:streak*50,type:'streak'});
+  // Week streak bonus: 50 XP a week for each run of 2+ weeks with 3+ sessions,
+  // dated when the run reached its length. It used to follow only the current
+  // streak, so one short week took back the bonus of every week before it.
+  _weekRuns(completedSessions, 3).forEach(r => {
+    if(r.len >= 2) events.push({date:new Date(r.at),desc:`${r.len}-week streak bonus`,pts:r.len*50,type:'streak'});
+  });
   // Comeback bonuses (deterministic from gym-session gaps).
   _comebackEvents(completedSessions).forEach(e => events.push(e));
-  // Achievement XP
+  // Achievement XP. With { dated:true } (the XP history) each one is dated by
+  // the session that earned it; one its sessions cannot date (best lifts,
+  // Path weeks, form guide, custom workouts) has date null.
+  const byDate = (opts && opts.dated) ? _sessionsOldestFirst(completedSessions) : null;
   ACHIEVEMENTS.forEach(a=>{
     if(a.check(completedSessions)){
-      events.push({date:new Date(),desc:`Achievement: ${a.name}`,pts:a.xp,type:'achievement'});
+      events.push({date:byDate ? _achievementDate(a, byDate) : null,desc:`Achievement: ${a.name}`,pts:a.xp,type:'achievement'});
     }
   });
   return events;
+}
+// Sessions with a usable date, oldest first.
+function _sessionsOldestFirst(sessions){
+  return (sessions || []).filter(s => s && isFinite(new Date(s.date).getTime()))
+    .sort((a, b) => new Date(a.date) - new Date(b.date));
+}
+// When an unlocked achievement was earned: the date of the first session after
+// which its check passes on the sessions up to then. Checks only grow as
+// sessions are added, so a binary search finds it. null when the check passes
+// with no sessions at all (it does not read them) or fails on all of them.
+function _achievementDate(a, byDate){
+  try {
+    if(a.check([]) || !byDate.length || !a.check(byDate)) return null;
+    let lo = 1, hi = byDate.length;
+    while(lo < hi){
+      const mid = (lo + hi) >> 1;
+      if(a.check(byDate.slice(0, mid))) hi = mid; else lo = mid + 1;
+    }
+    return new Date(byDate[lo - 1].date);
+  } catch(e){ return null; }
+}
+// The XP history's rows: newest first, undated achievements after the rest.
+function _xpHistoryRows(events, n){
+  const t = e => { const v = e && e.date ? new Date(e.date).getTime() : NaN; return isFinite(v) ? v : -Infinity; };
+  return (events || []).map((e, i) => ({ e, t: t(e), i }))
+    .sort((x, y) => (y.t - x.t) || (y.i - x.i)).slice(0, n).map(x => x.e);
 }
 
 function getTotalXP(){return getXPEvents().reduce((a,e)=>a+e.pts,0);}
@@ -28203,7 +28353,7 @@ function _buildPathSummary(path){
     startDate: path.startDate,
     endDate: path.endDate,
     duration: path.duration,
-    completedDate: new Date().toISOString().slice(0, 10),
+    completedDate: _localYMD(new Date()),
     sessions, adhocSessions: adhoc,
     volume: Math.round(volume), minutes,
     plannedSessions: planned, adherencePct,
@@ -28351,16 +28501,22 @@ function _renderCompletedPathsSection(){
 
 function getPathCurrentWeek() {
   if (!userPath) return 1;
-  const start = new Date(userPath.startDate);
-  const now = new Date();
-  const diffDays = Math.floor((now - start) / (1000 * 60 * 60 * 24));
+  const diffDays = _ymdDaysBetween(userPath.startDate, _localYMD(new Date()));   // the user's days, not UTC's
   return Math.min(Math.floor(diffDays / 7) + 1, userPath.duration);
 }
 
+// startDate + N weeks, as a date. Calendar arithmetic on the date itself: the
+// old parse read it as UTC midnight, added local days and converted back, so a
+// Path crossing the March clock change ended a day early.
 function getPathEndDate(startDateStr, durationWeeks) {
-  const start = new Date(startDateStr);
-  start.setDate(start.getDate() + durationWeeks * 7);
-  return start.toISOString().slice(0, 10);
+  const p = String(startDateStr).split('-').map(Number);
+  return _localYMD(new Date(p[0], p[1] - 1, p[2] + durationWeeks * 7));
+}
+// Whole days from one YYYY-MM-DD date to another (calendar days, so a clock
+// change in between does not make a 23- or 25-hour day count short).
+function _ymdDaysBetween(a, b){
+  const d = v => { const p = String(v).split('-').map(Number); return Date.UTC(p[0], p[1] - 1, p[2]) / 864e5; };
+  return Math.round(d(b) - d(a));
 }
 
 function getTodayPathWorkout() {
@@ -28376,6 +28532,19 @@ function getTodayPathWorkout() {
   };
 }
 
+// The Path tab's Adherence: the finished Path weeks only, their sessions
+// against their plan (this week's sessions used to count against the plan of
+// the finished weeks, up to a week's worth too high). pct null until a week
+// has finished. sessions = every session counted since the start.
+function _pathAdherenceSoFar(startDate, perWeek, sessions, counts, now){
+  const start = new Date(startDate + 'T00:00:00');
+  const weeks = Math.floor(_ymdDaysBetween(startDate, _localYMD(now)) / 7);
+  const onPath = (sessions || []).filter(s => s && new Date(s.date) >= start && counts(s));
+  const weekNow = new Date(start); weekNow.setDate(weekNow.getDate() + weeks * 7);   // calendar days: clock changes move nothing
+  const planned = weeks > 0 ? weeks * perWeek : 0;
+  const done = onPath.filter(s => new Date(s.date) < weekNow).length;
+  return { sessions: onPath, planned, done, pct: planned > 0 ? Math.min(100, Math.round(done / planned * 100)) : null };
+}
 // This week's progress against the Path's weekly target. "This week" is the
 // calendar week (Mon–Sun) everywhere — the week strip, the catch-up cards and
 // Today's focus all use it — clipped to the Path's start date. Counts core and
@@ -28402,7 +28571,7 @@ function checkPathWeekProgression() {
       userPath.currentWeek = newWeek;
       savePathLocal();
     }
-    const today = new Date().toISOString().slice(0, 10);
+    const today = _localYMD(new Date());   // the user's date: UTC's lags an hour behind in summer
     if (today >= userPath.endDate) {
       userPath.status = 'completed';
       savePathLocal();
@@ -28715,6 +28884,24 @@ function _sessionHighlights(sess, sessions){
 }
 // Pure: sets per muscle group logged in [fromMs, toMs). A set is split across
 // groups the way splitsOf splits its exercise (a deadlift: 0.6 pull, 0.4 legs).
+// Sets one setLog entry adds to "sets per muscle group": its logged sets; a
+// core circuit, logged as rounds with no reps, its rounds, as the plan counts
+// it (it used to add none, so core read 0 of 6 all week).
+function _groupSetsOf(name, e){
+  if(!e) return 0;
+  if(e.circuit && Array.isArray(e.circuit.rounds)) return e.circuit.rounds.length;
+  if(isCoreCircuit({ name: name })) return Number(e.sets) || 0;   // saved before rounds were kept: its sets were rounds
+  return Array.isArray(e.reps) ? e.reps.filter(r => Number(r) > 0).length : 0;
+}
+// Sets a setLog entry is worth in the volume estimates (Muscle Balance, the
+// heat map, the imbalance checks): its sets, but a core circuit's rounds. A
+// circuit is saved as one set per move per round, and these estimates credit
+// an unlogged bodyweight set with 10 reps at body weight, so counting moves
+// made three rounds of core outweigh a heavy push day.
+function _volumeSets(e){
+  if(e && e.circuit && Array.isArray(e.circuit.rounds)) return e.circuit.rounds.length;
+  return Number(e && e.sets) || 0;
+}
 function _groupSetsDone(sessions, fromMs, toMs, splitsOf){
   const out = { push:0, pull:0, legs:0, core:0 };
   (sessions || []).forEach(s => {
@@ -28722,8 +28909,7 @@ function _groupSetsDone(sessions, fromMs, toMs, splitsOf){
     const t = new Date(s.date).getTime();
     if(!(t >= fromMs && t < toMs)) return;
     Object.keys(s.setLog).forEach(name => {
-      const e = s.setLog[name];
-      const n = Array.isArray(e && e.reps) ? e.reps.filter(r => Number(r) > 0).length : 0;
+      const n = _groupSetsOf(name, s.setLog[name]);
       const sp = n ? splitsOf(name) : null;
       (sp || []).forEach(x => { if(x && x.cat in out) out[x.cat] += n * (Number(x.f) || 0); });
     });
@@ -29205,10 +29391,8 @@ function _activityKind(s){
   if(def) return def.series ? 'Series' : 'HIIT';
   return 'Strength';
 }
-function _weekStartMs(){
-  const d = new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
-  return d.getTime();
-}
+// _weekStartMs(nowMs) is with the weekly briefing (this second copy, which
+// ignored nowMs, replaced it everywhere: the later declaration wins).
 function _lastMoveEntry(name){
   const past = (completedSessions || []).filter(s => s && !s.manualActivity && s.setLog && s.setLog[name])
     .sort((a, b) => new Date(b.date) - new Date(a.date));
@@ -30764,7 +30948,7 @@ function calcMuscleImbalance(windowWeeks) {
     Object.entries(s.setLog).forEach(([exName, data]) => {
       const splits = getSplits(exName);
       if(!splits) return;
-      const sets = data.sets || 0;
+      const sets = _volumeSets(data);
       const repsArr = Array.isArray(data.reps) ? data.reps : (data.reps ? [data.reps] : []);
       const repsSum = repsArr.reduce((a, r) => a + (parseInt(r) || 0), 0);
       // Defensive: legacy sessions may have data.weight stored as an object
@@ -30774,11 +30958,11 @@ function calcMuscleImbalance(windowWeeks) {
       let isBW = !!data.bw;
       if(!ew){
         if(isBW){
-          ew = userProfile.weight || 80;
+          ew = _currentBodyWeightKg();
         } else {
           // Fallback for pre-fix sessions without data.bw — consult EXDB.
           const dbEx = EXDB.find(e => e.name === exName);
-          if(dbEx && dbEx.bw){ ew = userProfile.weight || 80; isBW = true; }
+          if(dbEx && dbEx.bw){ ew = _currentBodyWeightKg(); isBW = true; }
         }
       }
       // Garry's/HIIT-style timed exercises have no logged reps; estimate
@@ -31116,13 +31300,8 @@ function _renderPathTabActive() {
     userPath.addOns.reduce((s, a) => s + a.frequency, 0);
 
   // Stats: overall adherence + total path sessions
-  const pathStart = new Date(userPath.startDate + 'T00:00:00');
-  const daysSinceStart = Math.floor((Date.now() - pathStart) / (1000 * 60 * 60 * 24));
-  const weeksCompleted = Math.floor(daysSinceStart / 7);
-  const plannedSoFar = weeksCompleted * sessPerWeek;
-  const _countsToPath = _pathSessionCounter();
-  const pathSessions = completedSessions.filter(s => new Date(s.date) >= pathStart && _countsToPath(s));
-  const adherencePct = plannedSoFar > 0 ? Math.min(100, Math.round((pathSessions.length / plannedSoFar) * 100)) : 100;
+  const _soFar = _pathAdherenceSoFar(userPath.startDate, sessPerWeek, completedSessions, _pathSessionCounter(), new Date());
+  const pathSessions = _soFar.sessions, adherencePct = _soFar.pct;
   const adherence = getPathAdherenceThisWeek();
   // Missed add-on from earlier this week (offer + what the week strip shows).
   let _aoCatchUp = null, _aoGaps = [];
@@ -31449,7 +31628,7 @@ function _renderPathTabActive() {
         <div style="font-size:10px;color:var(--text2);margin-top:2px;">This week</div>
       </div>
       <div style="flex:1;background:var(--surface2);border-radius:12px;padding:12px;text-align:center;">
-        <div style="font-size:18px;font-weight:900;color:${adherencePct >= 80 ? 'var(--green)' : adherencePct >= 50 ? 'var(--orange)' : 'var(--red)'};">${adherencePct}%</div>
+        <div style="font-size:18px;font-weight:900;color:${adherencePct === null ? 'var(--text2)' : adherencePct >= 80 ? 'var(--green)' : adherencePct >= 50 ? 'var(--orange)' : 'var(--red)'};">${adherencePct === null ? '–' : adherencePct + '%'}</div>
         <div style="font-size:10px;color:var(--text2);margin-top:2px;">Adherence</div>
       </div>
       <div style="flex:1;background:var(--surface2);border-radius:12px;padding:12px;text-align:center;">
@@ -31514,7 +31693,9 @@ function changePathDuration(weeks) {
 
 function confirmCancelPath() {
   if(!confirm('Cancel your current path? This will clear your schedule. Your completed sessions are kept.')) return;
+  _keepPathSince(userPath);
   clearPath();
+  saveLocalCache();
   cloudSaveProfile();
   renderToday();
   goTab('today', document.getElementById('nav-today'));
@@ -31634,7 +31815,8 @@ function confirmStartPath() {
   // Archive any completed path before it's overwritten by the new one, so a
   // finished path is never silently discarded (idempotent — deduped by id).
   _archiveCompletedPathIfNeeded();
-  const today = new Date().toISOString().slice(0, 10);
+  _keepPathSince(userPath);
+  const today = _localYMD(new Date());   // the user's date: UTC's is still yesterday just after midnight in summer
   userPath = {
     id: crypto.randomUUID(),
     programme: _pathWizard.programme,
@@ -32729,7 +32911,7 @@ function toggleAddOnDay(type, day) {
 
 // ── Step 5: Confirm & Start ──
 function renderPathStep5() {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = _localYMD(new Date());
   const endDate = getPathEndDate(today, _pathWizard.duration);
   const endFormatted = new Date(endDate + 'T12:00:00').toLocaleDateString('en-GB',
     { day:'numeric', month:'long', year:'numeric' });
@@ -32964,13 +33146,14 @@ function renderGame(){
   </div>`+achHTML;
   document.getElementById('achievementsList').innerHTML=achHTML;
 
-  // XP history (most recent first)
-  const events=getXPEvents().slice().reverse().slice(0,12);
+  // XP history: the 12 most recent, by date (achievements dated by the
+  // session that earned them, not today)
+  const events=_xpHistoryRows(getXPEvents({dated:true}),12);
   const typeIcons={session:'💪',volume:'📊',streak:'🔥',achievement:'🏆',activity:'🏅',challenge:'🎯',comeback:'👋'};
   document.getElementById('xpHistory').innerHTML=events.length?events.map(e=>`
     <div class="event-row">
       <div style="font-size:18px;">${typeIcons[e.type]||'⭐'}</div>
-      <div style="flex:1;"><div style="font-size:13px;font-weight:600;">${esc(e.desc)}</div><div style="font-size:11px;color:var(--text2);">${new Date(e.date).toLocaleDateString('en-GB',{day:'numeric',month:'short'})}</div></div>
+      <div style="flex:1;"><div style="font-size:13px;font-weight:600;">${esc(e.desc)}</div>${e.date?`<div style="font-size:11px;color:var(--text2);">${new Date(e.date).toLocaleDateString('en-GB',{day:'numeric',month:'short'})}</div>`:''}</div>
       <div class="event-pts pts-pos">+${e.pts}</div>
     </div>`).join(''):'<div style="padding:20px;text-align:center;color:var(--text2);font-size:13px;">Complete sessions to earn XP</div>';
 }
@@ -34920,7 +35103,7 @@ function generateSessionsCSV(){
   // spreadsheet never evaluates a custom name as a formula.
   const cell = v => { let t = String(v == null ? '' : v); if(/^[=+\-@\t\r]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
   completedSessions.forEach(s => {
-    const date = s.date instanceof Date ? s.date.toISOString().slice(0,10) : s.date;
+    const date = s.date instanceof Date ? _localYMD(s.date) : s.date;   // the day it was done where the user is
     csv += [date, s.day, s.exercises, s.durationMin, s.volume, s.intensity || '', s.xpAwarded].map(cell).join(',') + '\n';
   });
   return csv;
@@ -35483,7 +35666,7 @@ function buildDashboardSummary(){
   });
 
   section('muscleBalance', () => {
-    const r = _calcMuscleGroupShare(all, { windowWeeks: 6, bodyweight: userProfile.weight || 80 });
+    const r = _calcMuscleGroupShare(all, { windowWeeks: 6, bodyweight: _currentBodyWeightKg() });
     const v = _muscleBalanceVerdict(r.share, r.hasData);
     const mb = { windowWeeks: 6, hasData: r.hasData, pct: v.pct, flags: v.flags, status: v.status, level: v.level,
                  headline: v.headline, detail: v.detail,
