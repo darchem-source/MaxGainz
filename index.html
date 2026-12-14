@@ -21661,9 +21661,13 @@ function _shareSessionSnapshot(s, all, opts){
   const exercises = entries.slice(0, 25).map(([n, v]) => {
     const reps = Array.isArray(v && v.reps) ? v.reps : [], sw = Array.isArray(v && v.setWeights) ? v.setWeights : [];
     const count = Math.min(15, Math.max(0, Number(v && v.sets) || reps.length));
-    setCount += count;
+    // A core circuit logs rounds, not reps or weights per set, so it has no set
+    // list to show (it would read "1, 1, 1, –, –, –"); like any row without
+    // sets, it adds nothing to the shared set total.
+    const circuit = !!(v && v.circuit && typeof v.circuit === 'object') || (typeof isCoreCircuit === 'function' && isCoreCircuit({ name: n }));
+    if(!circuit) setCount += count;
     const e = { name: name(n) };
-    if(o.exercises){
+    if(o.exercises && !circuit){
       e.sets = Array.from({ length: count }, (_, i) => ({
         w: (o.weights && !(v && v.bw)) ? (_shareNum(sw[i] != null && sw[i] !== '' ? sw[i] : (v && v.weight), 2) || null) : null,
         r: _shareNum(reps[i], 0)
@@ -21761,14 +21765,17 @@ function _shareOpen(){
   const h = document.getElementById('shareSheetTitle'); if(h){ try { h.focus(); } catch(e){} }
 }
 function closeShareSheet(){ document.getElementById('shareSheetMod').classList.remove('open'); _share = null; const b = document.getElementById('shareSheetBody'); if(b) b.innerHTML = ''; }
-function _shareBriefing(){
-  let balance = null;
+// The briefing's balance verdict, on the Muscle Balance card's default window
+// (6 weeks) and body weight (userProfile.weight, which profile edits update),
+// so the two never disagree about the same history.
+function _briefingBalance(){
   try {
-    const bw = (userProfile && Number(userProfile.bodyWeight)) || 80;
-    const sh = _calcMuscleGroupShare(completedSessions, { windowWeeks:4, bodyweight:bw });
-    balance = _muscleBalanceVerdict(sh.share, sh.hasData);
-  } catch(e){ balance = null; }
-  return _weeklyBriefing(completedSessions, { nowMs: Date.now(), planned: _plannedPerWeek(typeof userPath !== 'undefined' ? userPath : null), balance });
+    const sh = _calcMuscleGroupShare(completedSessions, { windowWeeks:6, bodyweight:(userProfile && Number(userProfile.weight)) || 80 });
+    return _muscleBalanceVerdict(sh.share, sh.hasData);
+  } catch(e){ return null; }
+}
+function _shareBriefing(){
+  return _weeklyBriefing(completedSessions, { nowMs: Date.now(), planned: _plannedPerWeek(typeof userPath !== 'undefined' ? userPath : null), balance: _briefingBalance() });
 }
 // The exact payload that would be sent now (also what the preview and the image show).
 function _shareCurrentPayload(){
@@ -24746,13 +24753,7 @@ function renderWeeklyBriefing(){
     el.innerHTML = '<div class="brief-card"><div class="skeleton" style="width:40%;height:14px;margin-bottom:12px;"></div><div class="skeleton" style="width:70%;height:30px;"></div></div>';
     return;
   }
-  let balance = null;
-  try {
-    const bw = (userProfile && Number(userProfile.bodyWeight)) || 80;
-    const sh = _calcMuscleGroupShare(completedSessions, { windowWeeks:4, bodyweight:bw });
-    balance = _muscleBalanceVerdict(sh.share, sh.hasData);
-  } catch(e){ balance = null; }
-  const B = _weeklyBriefing(completedSessions, { nowMs:Date.now(), planned:_plannedPerWeek(typeof userPath !== 'undefined' ? userPath : null), balance });
+  const B = _weeklyBriefing(completedSessions, { nowMs:Date.now(), planned:_plannedPerWeek(typeof userPath !== 'undefined' ? userPath : null), balance:_briefingBalance() });
   const ws = new Date(B.weekStartMs), we = new Date(B.weekStartMs + 6 * 864e5);
   const fmt = d => d.toLocaleDateString('en-GB', { day:'numeric', month:'short' });
   const pathDone = (typeof _renderPathCompletedThisWeekCard === 'function') ? _renderPathCompletedThisWeekCard() : '';
@@ -24773,7 +24774,7 @@ function renderWeeklyBriefing(){
     ? B.newPBs.map(p => `${esc(p.name)} ${esc(_fmtKg(p.weight))} kg <span style="color:var(--green);">(+${esc(_fmtKg(p.weight - p.prev))})</span>`).join('<br>')
     : 'None yet this week — PBs count when you beat a weight from an earlier week.';
   const watchTxt = B.underTrained
-    ? (B.underTrained.pct > 0 ? `${esc(B.underTrained.label)} is only ${esc(B.underTrained.pct)}% of your recent training.` : `No ${esc(B.underTrained.label.toLowerCase())} work in your last 4 weeks.`)
+    ? (B.underTrained.pct > 0 ? `${esc(B.underTrained.label)} is only ${esc(B.underTrained.pct)}% of your recent training.` : `No ${esc(B.underTrained.label.toLowerCase())} work in your last 6 weeks.`)
     : B.balanced ? 'Training is well spread across push, pull, legs and core.'
     : B.smallSample ? 'Too early to judge balance — a few more sessions needed.'
     : 'Nothing under-trained stands out.';
@@ -32290,7 +32291,7 @@ function exportData(){
 }
 
 async function confirmClear(){
-  if(!confirm('Clear ALL session history and reset XP to 0?\n\nThis cannot be undone. Export first if you want a backup.')) return;
+  if(!confirm('Clear ALL session history?\n\nXP from sessions, streaks and session achievements goes with it. This cannot be undone. Export first if you want a backup.')) return;
   // Signed in: clear the cloud copy FIRST. Cloud is the source of truth, so if the
   // delete fails the sessions would just reappear on the next cloudLoadAll — bail
   // out instead of pretending it worked. Signed out: local clear only.
@@ -32302,8 +32303,8 @@ async function confirmClear(){
   // NOTE: this clears session-derived XP (session events, streaks, comebacks, and
   // every achievement that reads the session list) but NOT all of it — a handful of
   // achievements score off state this button doesn't own: customWorkouts, the
-  // form-guide counter (maxgainz_fg_seen) and the active path. See confirmClear's
-  // dialog text, which overpromises "reset XP to 0".
+  // form-guide counter (maxgainz_fg_seen) and the active path, which is why the
+  // dialog says session XP goes rather than "XP resets to 0".
   const signedIn = isAuthenticated();
   if(signedIn){
     setSyncStatus('syncing');
@@ -34563,26 +34564,16 @@ function buildDashboardSummary(){
       level = { xp, rank: rank.name, emoji: rank.emoji, next: next ? next.name : null,
                 pct: next ? Math.min(100, Math.round(((xp - rank.min) / (next.min - rank.min)) * 100)) : 100 };
     } catch(e) {}
-    // PRs this week: mirrors renderWeekKpi (heaviest logged weight vs all prior weeks)
-    const num = v => (typeof v === 'number' && isFinite(v)) ? v : 0;
-    const priorMax = {};
-    gym.filter(s => D(s) < wStart).forEach(s => Object.entries(s.setLog || {}).forEach(([n, v]) => { const w = num(v && v.weight); if(w > (priorMax[n] || 0)) priorMax[n] = w; }));
-    const prs = new Map(); // one entry per exercise (like the app's PR tile), best weight vs the pre-week max
-    weekGym.slice().sort((a, b) => D(a) - D(b)).forEach(s => Object.entries(s.setLog || {}).forEach(([n, v]) => {
-      const w = num(v && v.weight);
-      if(w > 0 && w > (priorMax[n] || 0)){
-        const e = prs.get(n);
-        if(e) e.weight = w; else prs.set(n, { name: n, weight: w, prev: priorMax[n] || null });
-        priorMax[n] = w;
-      }
-    }));
+    // PRs this week: the app's week tile rule (_prsInWindow) — beat the best from
+    // earlier weeks; a first-ever lift has no baseline, so it isn't a PR.
+    const prs = _prsInWindow(gym, wStart.getTime(), now.getTime() + 1);
     return {
       weekStart: _localYMD(wStart),
       week: { done, target, sessions: weekGym.length, activities: weekActs.length, volume: Math.round(weekGym.reduce((a, s) => a + (s.volume || 0), 0)) },
       streak: { weeks: calcWeekStreak(all), best: getLongestWeekStreak(all) },
       lastSession: last ? { name: last.day, kind: kindOf(last), date: D(last).toISOString(), durationMin: last.durationMin || 0,
                             volume: Math.round(last.volume || 0), exercises: Array.isArray(last.exercises) ? last.exercises.length : (last.exercises || 0) } : null,
-      level, prsThisWeek: [...prs.values()].slice(0, 5), totalSessions: gym.length
+      level, prsThisWeek: prs.slice(0, 5), totalSessions: gym.length
     };
   });
 
