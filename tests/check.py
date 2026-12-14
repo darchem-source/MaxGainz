@@ -476,7 +476,7 @@ def gate_invariants(js):
     pieces.append(smk.group(0))
     for fn in ['getRank', 'getPrestigeStars', '_sessionXP', '_weekKey',
                'getMaxWeeklySessions', 'calcWeekStreak', 'getLongestWeekStreak', '_localYMD',
-               '_sessionKey', '_mergeSessions', '_validateSession',
+               '_sessionKey', '_sessFingerprint', '_cloudSessionGroups', '_mergeSessions', '_validateSession',
                'getLiftState', '_leanFor', 'snapToSteps', 'stepWeight', 'calc1RM', 'parseRepTarget',
                '_comebackEvents', '_measureDelta', '_exVideoEntry', '_exVideoPickSex', '_rotatePick',
                '_buildCooldown', '_rankNextPathDays',
@@ -838,13 +838,15 @@ LOGOUT_EXEMPT = {
 LOGOUT_VIA_STORAGE = {'onboarded': 'maxgainz_onboarded'}
 
 def gate_logout_scrub(js):
-    prof = extract_async_decl(js, 'cloudSaveProfile')
+    prof = extract_async_decl(js, '_profileBlobNow')
     out = extract_async_decl(js, 'authLogout')
     if not prof or not out:
-        print('  ✗ could not extract cloudSaveProfile/authLogout'); return False
-    m = re.search(r'JSON\.stringify\(\s*\{', prof)
+        print('  ✗ could not extract _profileBlobNow/authLogout'); return False
+    if '_profileBlobNow()' not in (extract_async_decl(js, 'cloudSaveProfile') or ''):
+        print('  ✗ cloudSaveProfile() does not upload the blob built by _profileBlobNow()'); return False
+    m = re.search(r'return\s*\{', prof)
     if not m:
-        print('  ✗ could not find the profile blob literal in cloudSaveProfile'); return False
+        print('  ✗ could not find the profile blob literal in _profileBlobNow'); return False
     i = prof.index('{', m.start()); depth = 0
     for j in range(i, len(prof)):
         if prof[j] == '{': depth += 1
@@ -895,7 +897,7 @@ def gate_logout_scrub(js):
             k += 1
             continue
         k += 1
-    # cloudSaveProfile's blob is known to carry ~12 fields; a parse that finds far
+    # _profileBlobNow's blob is known to carry ~12 fields; a parse that finds far
     # fewer means this scanner broke, not that the app shrank. Fail loudly.
     if len(keys) < 10:
         print(f'  ✗ parsed only {len(keys)} blob keys ({", ".join(keys)}) — the parser '
@@ -938,10 +940,16 @@ JSC = '/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Help
 
 SYNC_FUNCS = ['_emptyPending', '_normalisePending', '_P', '_savePending', '_unsyncedSessionCount',
               '_countPending', '_pendingCount', '_isHydrated', '_markSynced', '_lastSyncedAt',
-              '_setProfileSeen', '_profileSeenAt', '_mergeLocalProfileExtras',
+              '_setProfileSeen', '_profileSeenAt', '_clearProfileSeen',
+              '_has', '_isPlainObj', '_isSafeKey', '_stableJson', '_unitHash', '_unitField', '_profileUnits',
+              '_profileFromUnits', '_clockMs', '_profileClockFromBlob', '_mergeProfileUnits', '_profileClockLoad',
+              '_stampProfileChanges', '_profileClockOut', '_profileClockReset', '_profileConfirmed', '_profileBlobNow',
+              '_profileRowPath', '_mergeCloudProfileRow', '_applyProfileBlob', '_takeNewerCloudWeights',
               '_newClientId', '_isClientIdSchemaError', '_sessMeta', '_isMetaSchemaError', '_queueSessionMeta',
               '_fetchAllSessionRows', '_sortSessionRows',
               '_buildStash', '_stashUnsynced', '_restoreStash', '_sessFingerprint',
+              '_cloudSessionGroups', '_sameSession', '_sessDelEntry', '_delEntryMatches', '_delEntryInFlight',
+              '_sessRef', '_sessIndexByRef',
               '_syncLabel', '_recomputeSyncStatus', '_scheduleRetry', '_uploadSession', 'flushPending',
               'cloudSaveSession', 'cloudDeleteSession', 'cloudSaveWeight', 'cloudSaveProfile',
               'cloudLoadAll', '_mergeSessions', '_validateSession', '_sessionKey',
@@ -985,6 +993,24 @@ var todayProg = 'ULF', userPath = { id: 'p1' }, pathHistory = [], bodyWeightLog 
 localStorage.setItem('maxgainz_path', JSON.stringify(userPath));
 function last(){ return __statuses[__statuses.length - 1]; }
 function posts(re){ return __calls.filter(c => c.method === 'POST' && re.test(c.path)).length; }
+// The __profile__ row as PostgREST serves it: a PATCH lands only while the row's
+// updated_at still equals the one it names (compare-and-swap), a POST with
+// ignore-duplicates inserts only when there is no row. null = no row.
+var __prow = null;
+function __profileNet(p, o){
+  const m = o.method || 'GET';
+  if (m === 'GET') return __prow ? [{ exercise_name: '__profile__', updated_at: __prow.updated_at, notes: __prow.notes }] : [];
+  const b = JSON.parse(o.body || '{}');
+  if (m === 'POST' && b.exercise_name !== '__profile__') return [];   // an exercise weight
+  if (m === 'PATCH') {
+    const want = /updated_at=eq\.([^&]+)/.exec(p);
+    if (!__prow || !want || decodeURIComponent(want[1]) !== __prow.updated_at) return [];
+  } else if (__prow) return [];
+  __prow = { updated_at: b.updated_at, notes: b.notes };
+  return [{ updated_at: __prow.updated_at }];
+}
+function __isProfileReq(p, o){ return /^custom_weights/.test(p) && (/__profile__/.test(p) || /__profile__/.test((o && o.body) || '')); }
+function __sentBlob(){ return __prow ? JSON.parse(__prow.notes) : {}; }
 '''
 
 SYNC_SCENARIOS = {
@@ -997,9 +1023,10 @@ SYNC_SCENARIOS = {
     ''',
     'profile save success clears pending and records last-synced': r'''
       localStorage.setItem(HYDRATED_KEY, 'userA');
-      __net = () => [];
+      __net = (p, o) => /^custom_weights/.test(p) ? __profileNet(p, o) : [];
       await cloudSaveProfile();
-      return _P().profile === false && !!_lastSyncedAt() && last() === 'synced';
+      return _P().profile === false && !!_lastSyncedAt() && last() === 'synced' && __sentBlob().userProfile.firstName === 'Local'
+        && _profileSeenAt() === __prow.updated_at && posts(/^custom_weights\?on_conflict=user_id,exercise_name&select=updated_at$/) === 1;
     ''',
     'un-hydrated device never uploads the profile blob (may be defaults)': r'''
       __net = () => [];
@@ -1039,12 +1066,11 @@ SYNC_SCENARIOS = {
       localStorage.setItem(HYDRATED_KEY, 'userA');
       _setProfileSeen('2026-11-20T10:00:00.000Z');              // this device last saw the current cloud blob
       __net = () => null; await cloudSaveProfile();            // fails → pending
-      const blob = JSON.stringify({ userProfile: { firstName: 'Cloud' } });
-      __net = (p, o) => o.method === 'POST' ? [] : (/^sessions/.test(p) ? [] : [{ exercise_name: '__profile__', notes: blob, updated_at: '2026-11-20T10:00:00.000Z' }]);
+      __prow = { updated_at: '2026-11-20T10:00:00.000Z', notes: JSON.stringify({ userProfile: { firstName: 'Cloud' } }) };
+      __net = (p, o) => /^custom_weights/.test(p) ? __profileNet(p, o) : [];
       const ok = await cloudLoadAll();
       if (_syncInFlight) await _syncInFlight;
-      const up = __calls.filter(c => c.method === 'POST' && /custom_weights/.test(c.path)).pop();
-      return ok && userProfile.firstName === 'Local' && up && up.body.indexOf('Local') >= 0 && _P().profile === false && last() === 'synced';
+      return ok && userProfile.firstName === 'Local' && __sentBlob().userProfile.firstName === 'Local' && _P().profile === false && last() === 'synced';
     ''',
     'un-hydrated device takes the cloud blob over pending defaults': r'''
       __net = () => [];
@@ -1060,13 +1086,12 @@ SYNC_SCENARIOS = {
       _setProfileSeen('2026-11-20T10:00:00.000Z');
       bodyWeightLog = [{ date: '2026-11-23', weight: 81 }];
       __net = () => null; await cloudSaveProfile();             // offline edit → pending
-      const blob = JSON.stringify({ userProfile: { firstName: 'Tablet' }, bodyWeightLog: [{ date: '2026-11-22', weight: 82 }],
-        measurementsLog: [], dailyNotes: { '2026-11-22': 'tablet note' } });
-      __net = (p, o) => o.method === 'POST' ? [] : (/^sessions/.test(p) ? [] : [{ exercise_name: '__profile__', notes: blob, updated_at: '2026-11-22T09:00:00.000Z' }]);
+      __prow = { updated_at: '2026-11-22T09:00:00.000Z', notes: JSON.stringify({ userProfile: { firstName: 'Tablet' }, bodyWeightLog: [{ date: '2026-11-22', weight: 82 }],
+        measurementsLog: [], dailyNotes: { '2026-11-22': 'tablet note' } }) };
+      __net = (p, o) => /^custom_weights/.test(p) ? __profileNet(p, o) : [];
       const ok = await cloudLoadAll();
       if (_syncInFlight) await _syncInFlight;
-      const up = __calls.filter(c => c.method === 'POST' && /custom_weights/.test(c.path)).pop();
-      const sent = up ? JSON.parse(JSON.parse(up.body).notes) : {};
+      const sent = __sentBlob();
       const dates = (sent.bodyWeightLog || []).map(e => e.date).join(',');
       return ok && userProfile.firstName === 'Tablet' && dailyNotes['2026-11-22'] === 'tablet note'
         && bodyWeightLog.length === 2 && dates === '2026-11-22,2026-11-23' && _P().profile === false;
@@ -1353,8 +1378,9 @@ SYNC_SCENARIOS = {
         ? [{ id: 'run1', date: '2026-11-09T12:00:00Z', day: 'Run', duration_min: 30, manual_activity: true, activity_type: 'run' },
            { id: 'run2', date: '2026-11-09T12:00:00Z', day: 'Run', duration_min: 45, manual_activity: true, activity_type: 'run' }] : [];
       await cloudLoadAll();
+      const shown = completedSessions.length;
       await cloudDeleteSession(completedSessions[0]);
-      return __calls.filter(c => c.method === 'DELETE').length === 1;
+      return shown === 2 && __calls.filter(c => c.method === 'DELETE').length === 1;
     ''',
     'kept profile changes (body weight logged offline) survive sign-out and re-sign-in': r'''
       localStorage.setItem(HYDRATED_KEY, 'userA');
@@ -1364,14 +1390,15 @@ SYNC_SCENARIOS = {
       const n = _stashUnsynced();
       bodyWeightLog = []; _pending = null; localStorage.removeItem(PENDING_KEY);   // authLogout wipe
       localStorage.removeItem(HYDRATED_KEY); localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(PROFILE_SEEN_KEY); localStorage.removeItem(PROFILE_CLOCK_KEY);
       const r = _restoreStash();
-      const blob = JSON.stringify({ userProfile: { firstName: 'Cloud' }, bodyWeightLog: [{ date: '2026-11-01', weight: 82 }] });
-      __net = (p, o) => o.method === 'POST' ? [] : (/^sessions/.test(p) ? [] : [{ exercise_name: '__profile__', notes: blob, updated_at: '2026-11-20T10:00:00.000Z' }]);
+      __prow = { updated_at: '2026-11-20T10:00:00.000Z', notes: JSON.stringify({ userProfile: { firstName: 'Cloud' }, bodyWeightLog: [{ date: '2026-11-01', weight: 82 }] }) };
+      __net = (p, o) => /^custom_weights/.test(p) ? __profileNet(p, o) : [];
       await cloudLoadAll();
       if (_syncInFlight) await _syncInFlight;
-      const up = __calls.filter(c => c.method === 'POST' && /custom_weights/.test(c.path)).pop();
-      const sent = up ? JSON.parse(JSON.parse(up.body).notes) : {};
-      return n === 1 && r === 1 && (sent.bodyWeightLog || []).some(e => e.date === '2026-11-24') && _P().profile === false;
+      const sent = __sentBlob();
+      return n === 1 && r === 1 && (sent.bodyWeightLog || []).some(e => e.date === '2026-11-24') && (sent.bodyWeightLog || []).some(e => e.date === '2026-11-01')
+        && userProfile.firstName === 'Cloud' && _P().profile === false;
     ''',
     'offline session uploads after load; synced only once confirmed': r'''
       localStorage.setItem(STORAGE_KEY, JSON.stringify({ userId: 'userA' }));
@@ -1419,6 +1446,323 @@ SYNC_SCENARIOS = {
         && /^☁️ Synced to account · \d\d:\d\d$/.test(_syncLabel('synced', 0, new Date().toISOString(), true))
         && /not signed in/.test(_syncLabel('synced', 0, null, false));
     ''',
+    # ── Batch B (14 Dec 2026 sync audit) ──────────────────────────────────────
+    'B1: a stale page cannot overwrite another device: its save is refused, merged, then lands with both changes': r'''
+      localStorage.setItem(HYDRATED_KEY, 'userA');
+      __net = (p, o) => /^custom_weights/.test(p) ? __profileNet(p, o) : [];
+      bodyWeightLog = [{ date: '2026-12-10', weight: 82 }];
+      await cloudSaveProfile();                                   // this device's copy, seen
+      const other = __sentBlob(), later = Date.now() + 1000;     // another device adds a weigh-in and a note
+      other.bodyWeightLog = [{ date: '2026-12-10', weight: 82 }, { date: '2026-12-14', weight: 81.4 }];
+      other.dailyNotes = { '2026-12-14': 'phone note' };
+      other._clock.t['bodyWeightLog#2026-12-14'] = later; other._clock.t['dailyNotes#2026-12-14'] = later;
+      __prow = { updated_at: new Date(later).toISOString(), notes: JSON.stringify(other) };
+      userProfile.firstName = 'Laptop';                          // this page loaded before that
+      __calls.length = 0;
+      await cloudSaveProfile();
+      const sent = __sentBlob(), patches = __calls.filter(c => c.method === 'PATCH');
+      return sent.userProfile.firstName === 'Laptop' && sent.bodyWeightLog.length === 2 && sent.dailyNotes['2026-12-14'] === 'phone note'
+        && bodyWeightLog.length === 2 && dailyNotes['2026-12-14'] === 'phone note' && patches.length === 2
+        && patches.every(c => /exercise_name=eq\.__profile__&updated_at=eq\./.test(c.path)) && _P().profile === false && _profileSeenAt() === __prow.updated_at;
+    ''',
+    'B4: an offline edit survives a reload that brings the older cloud copy, then uploads': r'''
+      localStorage.setItem(HYDRATED_KEY, 'userA');
+      __net = (p, o) => /^custom_weights/.test(p) ? __profileNet(p, o) : [];
+      bodyWeightLog = [{ date: '2026-12-14', weight: 83 }]; dailyNotes = { '2026-12-14': 'legs' };
+      await cloudSaveProfile();
+      __net = () => null;                                         // offline: both edited
+      bodyWeightLog = [{ date: '2026-12-14', weight: 81.6 }]; dailyNotes = { '2026-12-14': 'legs sore' };
+      await cloudSaveProfile();
+      const pending = _P().profile === true;
+      __net = (p, o) => /^custom_weights/.test(p) ? __profileNet(p, o) : [];
+      const ok = await cloudLoadAll();
+      if (_syncInFlight) await _syncInFlight;
+      const sent = __sentBlob();
+      return pending && ok && bodyWeightLog[0].weight === 81.6 && dailyNotes['2026-12-14'] === 'legs sore'
+        && sent.bodyWeightLog[0].weight === 81.6 && sent.dailyNotes['2026-12-14'] === 'legs sore' && _P().profile === false;
+    ''',
+    'B4: an entry deleted here stays deleted when the cloud still has it': r'''
+      localStorage.setItem(HYDRATED_KEY, 'userA');
+      __net = (p, o) => /^custom_weights/.test(p) ? __profileNet(p, o) : [];
+      bodyWeightLog = [{ date: '2026-12-12', weight: 82 }, { date: '2026-12-13', weight: 82.4 }];
+      await cloudSaveProfile();
+      __net = () => null;
+      bodyWeightLog = [{ date: '2026-12-13', weight: 82.4 }];   // deleted offline
+      await cloudSaveProfile();
+      __net = (p, o) => /^custom_weights/.test(p) ? __profileNet(p, o) : [];
+      await cloudLoadAll();
+      if (_syncInFlight) await _syncInFlight;
+      const sent = __sentBlob();
+      return bodyWeightLog.length === 1 && sent.bodyWeightLog.length === 1 && sent.bodyWeightLog[0].date === '2026-12-13'
+        && typeof sent._clock.t['bodyWeightLog#2026-12-12'] === 'number' && _P().profile === false;
+    ''',
+    'B4: an upload whose reply was lost is recognised as this device\'s own; a later correction wins': r'''
+      localStorage.setItem(HYDRATED_KEY, 'userA');
+      __net = (p, o) => /^custom_weights/.test(p) ? __profileNet(p, o) : [];
+      bodyWeightLog = [{ date: '2026-12-14', weight: 83 }];
+      await cloudSaveProfile();
+      bodyWeightLog = [{ date: '2026-12-14', weight: 82.2 }];
+      __net = (p, o) => { if (/^custom_weights/.test(p)) __profileNet(p, o); return null; };   // lands, reply lost
+      await cloudSaveProfile();
+      const lost = _P().profile === true && __sentBlob().bodyWeightLog[0].weight === 82.2;
+      bodyWeightLog = [{ date: '2026-12-14', weight: 81.2 }];
+      __net = (p, o) => /^custom_weights/.test(p) ? __profileNet(p, o) : [];
+      await cloudSaveProfile();
+      return lost && __sentBlob().bodyWeightLog[0].weight === 81.2 && bodyWeightLog[0].weight === 81.2 && _P().profile === false;
+    ''',
+    'B4: an older version\'s blob deletes only entries already confirmed in the cloud; ones not uploaded yet stay': r'''
+      localStorage.setItem(HYDRATED_KEY, 'userA');
+      __net = (p, o) => /^custom_weights/.test(p) ? __profileNet(p, o) : [];
+      bodyWeightLog = [{ date: '2026-12-10', weight: 82 }, { date: '2026-12-11', weight: 81.8 }];
+      await cloudSaveProfile();
+      const other = __sentBlob(), later = Date.now() + 1000;
+      delete other._clock;                                        // written by an older version: no unit times
+      other.bodyWeightLog = [{ date: '2026-12-11', weight: 81.8 }];   // 12-10 deleted there
+      __prow = { updated_at: new Date(later).toISOString(), notes: JSON.stringify(other) };
+      __net = () => null;
+      bodyWeightLog = bodyWeightLog.concat([{ date: '2026-12-14', weight: 81.5 }]);   // logged here, not uploaded yet
+      await cloudSaveProfile();
+      __net = (p, o) => /^custom_weights/.test(p) ? __profileNet(p, o) : [];
+      await cloudLoadAll();
+      if (_syncInFlight) await _syncInFlight;
+      const dates = bodyWeightLog.map(e => e.date).join(',');
+      return dates === '2026-12-11,2026-12-14' && __sentBlob().bodyWeightLog.map(e => e.date).join(',') === dates && _P().profile === false;
+    ''',
+    'B4: a device whose clock is behind still dates its change after the newest one it has seen': r'''
+      localStorage.setItem(HYDRATED_KEY, 'userA');
+      const ahead = Date.now() + 20 * 3600e3;                     // the other device's clock runs 20 h ahead
+      __prow = { updated_at: new Date(ahead).toISOString(), notes: JSON.stringify({ userProfile: { firstName: 'Other' },
+        bodyWeightLog: [{ date: '2026-12-14', weight: 83 }], _clock: { d: ahead, t: {} } }) };
+      __net = (p, o) => /^custom_weights/.test(p) ? __profileNet(p, o) : [];
+      await cloudLoadAll();
+      if (_syncInFlight) await _syncInFlight;
+      const took = bodyWeightLog[0].weight === 83 && userProfile.firstName === 'Other';
+      bodyWeightLog = [{ date: '2026-12-14', weight: 81.9 }];   // corrected here afterwards
+      await cloudSaveProfile();
+      const sent = __sentBlob();
+      return took && sent.bodyWeightLog[0].weight === 81.9 && sent._clock.t['bodyWeightLog#2026-12-14'] > ahead && _P().profile === false;
+    ''',
+    'B1: a theme redrawing the profile icon is not a profile change (no upload, no new time)': r'''
+      localStorage.setItem(HYDRATED_KEY, 'userA');
+      __net = (p, o) => /^custom_weights/.test(p) ? __profileNet(p, o) : [];
+      userProfile.iconId = 'bolt'; userProfile.photoData = 'data:image/svg+xml,%3Csvg%20fill%3D%22red%22%3E%3C%2Fsvg%3E';
+      await cloudSaveProfile();
+      const r1 = JSON.stringify(_profileClockLoad());
+      userProfile.photoData = 'data:image/svg+xml,%3Csvg%20fill%3D%22blue%22%3E%3C%2Fsvg%3E';
+      const r2 = _stampProfileChanges(Date.now() + 5000);
+      userProfile.photoData = 'data:image/jpeg;base64,AAAA';     // a real picture is a change
+      const r3 = _stampProfileChanges(Date.now() + 6000);
+      return JSON.stringify(r2) === r1 && typeof r3.t['userProfile.photoData'] === 'number';
+    ''',
+    'B1: profile units round-trip (ids, repeats, ~ escaping, entries without an id); unsafe keys are dropped': r'''
+      const blob = { userProfile: { firstName: 'A' }, prefs: { audioEnabled: true },
+        customWorkouts: [{ name: 'Leg~day', d: 1 }, { name: 'Leg~day', d: 2 }, { d: 3 }],
+        bodyWeightLog: [{ date: '2026-12-02', weight: 80 }, { date: '2026-12-01', weight: 81 }],
+        dailyNotes: { '2026-12-01': 'x' }, onboarded: true, _clock: { d: 1, t: {} } };
+      const u = _profileUnits(blob);
+      const keys = Object.keys(u).sort().join(',');
+      const back = _profileFromUnits(u);
+      const evil = _profileUnits(JSON.parse('{"userProfile":{"__proto__":{"x":1},"firstName":"B"},"__proto__":{"y":2},"dailyNotes":{"constructor":"z"}}'));
+      const evilBack = _profileFromUnits(evil);
+      return keys === 'bodyWeightLog#2026-12-01,bodyWeightLog#2026-12-02,customWorkouts#Leg~~day,customWorkouts#Leg~~day~1,customWorkouts#~?,dailyNotes#2026-12-01,onboarded,prefs.audioEnabled,userProfile.firstName'
+        && back.customWorkouts.map(w => w.d).join() === '1,2,3' && back.bodyWeightLog.map(e => e.date).join() === '2026-12-01,2026-12-02'
+        && back.userProfile.firstName === 'A' && back.dailyNotes['2026-12-01'] === 'x' && back.onboarded === true && Array.isArray(back.measurementsLog)
+        && Object.keys(evil).join() === 'userProfile.firstName' && evilBack.userProfile.firstName === 'B' && ({}).x === undefined && ({}).y === undefined;
+    ''',
+    'B1: first run dates the profile from the last cloud copy seen; deletions over 180 days old are not uploaded': r'''
+      localStorage.setItem(HYDRATED_KEY, 'userA');
+      _setProfileSeen('2026-12-01T00:00:00.000Z');
+      const S = Date.parse('2026-12-01T00:00:00.000Z'), now = Date.now();
+      const r = _stampProfileChanges(now);
+      const plain = r.d === 0 && r.c === S && r.m === S + 1 && r.a === -Infinity;
+      localStorage.removeItem(PROFILE_CLOCK_KEY); _P().profile = true;
+      const r2 = _stampProfileChanges(now);
+      const pend = r2.d === S + 1 && r2.a === S + 1 && r2.c === S;
+      const out = _profileClockOut({ h: { keep: 'h' }, t: { keep: 5, old: now - 181 * 864e5, recent: now - 10 * 864e5 }, d: 3 }, now);
+      return plain && pend && Object.keys(out.t).sort().join() === 'keep,recent' && out.d === 3;
+    ''',
+    'B3: a photo a full device left out of its saved copy is not deleted: the next upload merges first and keeps it': r'''
+      localStorage.setItem(HYDRATED_KEY, 'userA');
+      __net = (p, o) => /^custom_weights/.test(p) ? __profileNet(p, o) : [];
+      userProfile.photoData = 'data:image/jpeg;base64,' + 'A'.repeat(500);
+      await cloudSaveProfile();                                   // the photo is in the cloud
+      localStorage.setItem(PHOTO_OUT_KEY, 'userA');               // saveLocalCache left it out; the app restarted
+      delete userProfile.photoData;
+      userProfile.firstName = 'Renamed';
+      __calls.length = 0;
+      await cloudSaveProfile();
+      const sent = __sentBlob();
+      return typeof sent.userProfile.photoData === 'string' && sent.userProfile.photoData.length === 523 && sent.userProfile.firstName === 'Renamed'
+        && userProfile.photoData === sent.userProfile.photoData && __calls.some(c => c.method === 'GET') && _P().profile === false;
+    ''',
+    'B2: a queued weight change older than the cloud\'s copy gives way to it (no upload)': r'''
+      __net = () => null;
+      await cloudSaveWeight('Bench Press', 85);                   // offline: queued
+      const t1 = _P().weightsAt['Bench Press'];
+      const row = { exercise_name: 'Bench Press', weight: 87.5, updated_at: new Date(t1 + 60000).toISOString() };   // changed elsewhere since
+      __net = (p, o) => (!o.method && /^custom_weights/.test(p)) ? [row] : [];
+      __calls.length = 0;
+      await flushPending();
+      return typeof t1 === 'number' && customWeights['Bench Press'] === 87.5 && !('Bench Press' in _P().weights) && !('Bench Press' in _P().weightsAt)
+        && !__calls.some(c => c.method === 'POST' && /Bench Press/.test(c.body || ''));
+    ''',
+    'B2: a newer queued weight change still wins and is sent with the time it was made': r'''
+      __net = () => null;
+      await cloudSaveWeight('Back Squat', 107.5);
+      const t = _P().weightsAt['Back Squat'];
+      const t0 = Date.now(); while (Date.now() === t0) {}        // the clock moves on
+      await cloudSaveWeight('Back Squat', 107.5);                 // a retry keeps the original time
+      const kept = _P().weightsAt['Back Squat'] === t;
+      const row = { exercise_name: 'Back Squat', weight: 102.5, updated_at: new Date(t - 60000).toISOString() };
+      __net = (p, o) => (!o.method && /^custom_weights/.test(p)) ? [row] : [];
+      __calls.length = 0;
+      await flushPending();
+      const up = __calls.filter(c => c.method === 'POST').map(c => JSON.parse(c.body)).find(b => b.exercise_name === 'Back Squat');
+      return kept && !!up && up.weight === 107.5 && up.updated_at === new Date(t).toISOString() && !('Back Squat' in _P().weights);
+    ''',
+    'B2: on load, a queued weight change older than the cloud\'s copy gives way; one queued by an older version still wins': r'''
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ userId: 'userA' }));
+      __net = () => null;
+      await cloudSaveWeight('Deadlift', 140);
+      const t = _P().weightsAt['Deadlift'];
+      const p = _P(); p.weights.Row = 70; customWeights.Row = 70; _savePending();   // as an older version queued it: no time
+      const rows = [{ exercise_name: 'Deadlift', weight: 145, updated_at: new Date(t + 1000).toISOString() },
+                    { exercise_name: 'Row', weight: 65, updated_at: new Date(t + 1000).toISOString() }];
+      // the load reads the weights; the flush after it cannot (offline again)
+      __net = (path, o) => (!o.method && /^custom_weights/.test(path)) ? (/select=exercise_name/.test(path) ? null : rows) : [];
+      __calls.length = 0;
+      await cloudLoadAll();
+      if (_syncInFlight) await _syncInFlight;
+      const atLoad = customWeights['Deadlift'] === 145 && _P().weights.Deadlift === undefined && _P().weights.Row === 70 && customWeights['Row'] === 70;
+      __net = (path, o) => (!o.method && /^custom_weights/.test(path)) ? rows : [];
+      await flushPending();
+      const rowUp = __calls.find(c => c.method === 'POST' && /"Row"/.test(c.body || ''));
+      return atLoad && customWeights['Deadlift'] === 145 && !__calls.some(c => c.method === 'POST' && /Deadlift/.test(c.body || ''))
+        && customWeights['Row'] === 70 && !!rowUp && JSON.parse(rowUp.body).weight === 70 && _P().weights.Row === undefined;
+    ''',
+    'B5: two activities an older build saved at one time stay two sessions, through the merge, the upload and a relaunch': r'''
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ userId: 'userA' }));
+      completedSessions.push({ date: new Date('2026-12-13T12:00:00Z'), day: 'Walk', durationMin: 25, manualActivity: true, activityType: 'walk' },
+                             { date: new Date('2026-12-13T12:00:00Z'), day: 'Walk', durationMin: 40, manualActivity: true, activityType: 'walk' });
+      const rows = []; let n = 0;
+      __net = (p, o) => {
+        if (/^sessions/.test(p) && o.method === 'POST') { const b = JSON.parse(o.body); const r = Object.assign({ id: 'w' + (++n) }, b); rows.push(r); return [{ id: r.id }]; }
+        if (/^sessions/.test(p) && !o.method) return __page(rows, p);
+        return [];
+      };
+      await cloudLoadAll();
+      if (_syncInFlight) await _syncInFlight;
+      const uploaded = completedSessions.length === 2 && rows.length === 2 && completedSessions.every(s => s.cloud_id);
+      completedSessions.length = 0;                               // relaunch on another device: the list comes from the cloud
+      await cloudLoadAll();
+      if (_syncInFlight) await _syncInFlight;
+      return uploaded && completedSessions.length === 2 && completedSessions.map(s => s.durationMin).sort().join(',') === '25,40';
+    ''',
+    'B5: deleting an unsynced activity never deletes another one saved at the same time': r'''
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ userId: 'userA' }));
+      const rows = [{ id: 'w45', date: '2026-12-12T12:00:00Z', day: 'Walk', duration_min: 45, manual_activity: true, activity_type: 'walk' },   // plain insert: no client_id
+                    { id: 'w10', client_id: 'cid-other', date: '2026-12-12T12:00:00Z', day: 'Walk', duration_min: 10, manual_activity: true, activity_type: 'walk' }];   // a twin from another device
+      __net = (p, o) => /^sessions/.test(p) && !o.method ? __page(rows, p) : (o.method === 'POST' ? null : []);
+      await cloudLoadAll();
+      if (_syncInFlight) await _syncInFlight;
+      const ten = { date: new Date('2026-12-12T12:00:00Z'), day: 'Walk', durationMin: 10, manualActivity: true, activityType: 'walk' };
+      completedSessions.push(ten);
+      await _uploadSession(ten);                                  // offline: no reply (now has a client_id)
+      completedSessions.splice(completedSessions.indexOf(ten), 1);
+      await cloudDeleteSession(ten);                              // a mistake, deleted before it synced
+      __calls.length = 0;
+      await cloudLoadAll();
+      if (_syncInFlight) await _syncInFlight;
+      return !!ten.client_id && !__calls.some(c => c.method === 'DELETE') && completedSessions.length === 2
+        && completedSessions.map(s => s.cloud_id).sort().join() === 'w10,w45' && _P().deletedKeys.length === 0;
+    ''',
+    'B5: a session deleted before its upload was confirmed goes when its row turns up (by client_id)': r'''
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ userId: 'userA' }));
+      const rows = [];
+      __net = (p, o) => {
+        if (/^sessions/.test(p) && o.method === 'POST') { rows.push(Object.assign({ id: 'r1' }, JSON.parse(o.body))); return null; }   // lands, reply lost
+        if (/^sessions/.test(p) && !o.method) return __page(rows, p);
+        return [];
+      };
+      const s = { date: new Date('2026-12-14T09:00:00Z'), day: 'Push A', durationMin: 50, volume: 8000, exercises: 5 };
+      completedSessions.push(s);
+      await _uploadSession(s);
+      completedSessions.length = 0;
+      await cloudDeleteSession(s);
+      const e = _P().deletedKeys[0] || '';
+      await cloudLoadAll();
+      if (_syncInFlight) await _syncInFlight;
+      return e.slice(0, 2) === 'j:' && JSON.parse(e.slice(2)).c === s.client_id && rows[0].client_id === s.client_id
+        && __calls.some(c => c.method === 'DELETE' && /id=eq\.r1/.test(c.path)) && _P().deletedKeys.length === 0 && completedSessions.length === 0;
+    ''',
+    'B5: a delete queued by an older version (a bare key) still removes its row once': r'''
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ userId: 'userA' }));
+      localStorage.setItem(PENDING_KEY, JSON.stringify({ userId: 'userA', profile: false, weights: {}, deletes: [], deletedKeys: ['2026-12-14T09:00:00|Push A'], metas: [] }));
+      _pending = null;
+      const rows = [{ id: 'r9', date: '2026-12-14T09:00:00Z', day: 'Push A', duration_min: 50 }];
+      __net = (p, o) => /^sessions/.test(p) && !o.method ? __page(rows, p) : [];
+      await cloudLoadAll();
+      if (_syncInFlight) await _syncInFlight;
+      return __calls.some(c => c.method === 'DELETE' && /id=eq\.r9/.test(c.path)) && _P().deletedKeys.length === 0 && completedSessions.length === 0;
+    ''',
+    'B5: restoring kept work keeps a second activity saved at the same time, not the same session twice': r'''
+      completedSessions.push({ client_id: 'a', date: new Date('2026-12-13T12:00:00Z'), day: 'Walk', durationMin: 25, manualActivity: true });
+      localStorage.setItem(STASH_KEY, JSON.stringify({ userA: { at: '', weights: {}, deletes: [], deletedKeys: [], profile: false, sessions: [
+        { client_id: 'b', date: '2026-12-13T12:00:00.000Z', day: 'Walk', durationMin: 40, manualActivity: true },
+        { client_id: 'a', date: '2026-12-13T12:00:00.000Z', day: 'Walk', durationMin: 25, manualActivity: true }] } }));
+      const n = _restoreStash();
+      return n === 1 && completedSessions.length === 2 && completedSessions.some(s => s.client_id === 'b');
+    ''',
+    'B5: while a session uploads, the copy a background load swapped in is not uploaded a second time': r'''
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ userId: 'userA' }));
+      const s = { client_id: 'c1', date: new Date('2026-12-14T07:00:00Z'), day: 'Push A', durationMin: 50 };
+      completedSessions.push(s);
+      let release; const held = new Promise(r => { release = r; });
+      __net = (p, o) => (/^sessions/.test(p) && o.method === 'POST') ? held.then(() => [{ id: 'r1' }]) : [];
+      const first = _uploadSession(s);
+      const copy = Object.assign({}, s); completedSessions[0] = copy;
+      const second = _uploadSession(copy);
+      release();
+      const [r1, r2] = await Promise.all([first, second]);
+      return r1 === true && r2 === false && posts(/^sessions/) === 1 && copy.cloud_id === 'r1';
+    ''',
+    'B5: merge matches by client_id, never folds local-only sessions, and shows duplicate rows of one session once': r'''
+      const D = '2026-12-13T12:00:00Z';
+      const m = _mergeSessions([
+        { client_id: 'x', date: D, day: 'Walk', durationMin: 25, notes: 'kept' },   // the cloud row's own copy
+        { client_id: 'y', date: D, day: 'Walk', durationMin: 25 },                  // another walk, same time and content
+        { date: '2026-12-14T12:00:00Z', day: 'Run', durationMin: 30 },
+        { date: '2026-12-14T12:00:00Z', day: 'Run', durationMin: 30 }
+      ], [{ cloud_id: 1, client_id: 'x', date: D, day: 'Walk', durationMin: 25 }]);
+      const g = _cloudSessionGroups([
+        { cloud_id: 1, date: D, day: 'Upper', volume: 5000 }, { cloud_id: 2, date: D, day: 'Upper', volume: 5000 },
+        { cloud_id: 3, client_id: 'p', date: D, day: 'Walk', durationMin: 30 }, { cloud_id: 4, client_id: 'q', date: D, day: 'Walk', durationMin: 30 },
+        { cloud_id: 5, date: D, day: 'Run', durationMin: 20 }, { cloud_id: 6, date: D, day: 'Run', durationMin: 35 }]);
+      const legacy = _mergeSessions([{ date: D, day: 'Walk', durationMin: 40 }], [{ cloud_id: 7, date: D, day: 'Walk', durationMin: 25 }]);
+      const adopted = _mergeSessions([{ client_id: 'k', date: D, day: 'Walk', durationMin: 25 }], [{ cloud_id: 8, date: D, day: 'Walk', durationMin: 25 }]);
+      const twins = _mergeSessions([{ date: D, day: 'Walk', durationMin: 25 }, { date: D, day: 'Walk', durationMin: 25 }], [{ cloud_id: 9, date: D, day: 'Walk', durationMin: 25 }]);
+      const other = _mergeSessions([{ client_id: 'y', date: D, day: 'Walk', durationMin: 25 }, { date: D, day: 'Walk', durationMin: 25 }],
+                                   [{ cloud_id: 10, client_id: 'x', date: D, day: 'Walk', durationMin: 25 }]);   // another device's walk
+      return legacy.length === 2 && legacy.some(s => s.durationMin === 40 && s._needsUpload) && twins.length === 2
+        && other.length === 3 && other.filter(s => s._needsUpload).length === 2 && adopted.length === 1 && adopted[0].cloud_id === 8 && adopted[0].client_id === 'k'
+        && m.length === 4 && m.filter(s => s.cloud_id === 1).length === 1 && m.find(s => s.cloud_id === 1).notes === 'kept'
+        && m.filter(s => s._needsUpload).length === 3 && m.some(s => s.client_id === 'y' && !s.cloud_id)
+        && g.length === 5 && g[0].ids.join() === '1,2' && g.filter(x => x.c.day === 'Walk').length === 2 && g.filter(x => x.c.day === 'Run').length === 2;
+    ''',
+    'B7: a session reference finds the same session after the list is re-sorted and copied, and never its twin': r'''
+      const list = [{ client_id: 'a', cloud_id: 1, date: new Date('2026-12-10T10:00:00Z'), day: 'Upper', volume: 5 },
+                    { cloud_id: 2, date: new Date('2026-12-12T10:00:00Z'), day: 'Lower' },
+                    { date: new Date('2026-12-13T12:00:00Z'), day: 'Walk', durationMin: 25, manualActivity: true },
+                    { date: new Date('2026-12-13T12:00:00Z'), day: 'Walk', durationMin: 40, manualActivity: true }];
+      const refs = list.map(_sessRef);
+      const later = [Object.assign({}, list[3], { client_id: 'w40', cloud_id: 9 }), { date: new Date('2026-12-11T10:00:00Z'), day: 'Run' }]
+        .concat(list.slice(0, 3).map(s => Object.assign({}, s)));
+      const at = refs.map(r => _sessIndexByRef(later, r));
+      const stranger = _sessRef({ client_id: 'zz', date: new Date('2026-12-10T10:00:00Z'), day: 'Upper', volume: 5 });
+      const edited = [{ cloud_id: 2, date: new Date('2026-12-12T10:00:00Z'), day: 'Lower', durationMin: 61 }];   // the cloud copy, content since changed
+      return at.join() === '2,3,4,0' && _sessIndexByRef(edited, refs[1]) === 0 && _sessIndexByRef(later, 'junk') === -1 && _sessIndexByRef(later, stranger) === -1
+        && _sessIndexByRef(later, 5) === -1 && refs.every(r => !/["<>&']/.test(r));
+    ''',
 }
 
 def _sync_module_vars(js):
@@ -1436,8 +1780,8 @@ def _custom_weights_upserts_ok(js):
     for m in re.finditer(r"sbFetch\('custom_weights([^']*)'\s*,\s*\{", js):
         body = js[m.end():m.end() + 200]
         if "method: 'POST'" in body or "method:'POST'" in body:
-            if m.group(1) != '?on_conflict=user_id,exercise_name': bad.append(m.group(0) + m.group(1))
-    return bad, len(re.findall(r"sbFetch\('custom_weights\?on_conflict=user_id,exercise_name'", js))
+            if not re.fullmatch(r'\?on_conflict=user_id,exercise_name(&select=[\w,]+)?', m.group(1)): bad.append(m.group(0) + m.group(1))
+    return bad, len(re.findall(r"sbFetch\('custom_weights\?on_conflict=user_id,exercise_name(?:&select=[\w,]+)?'", js))
 
 def gate_sync(js):
     cw_bad, cw_n = _custom_weights_upserts_ok(js)
@@ -1463,6 +1807,7 @@ def gate_sync(js):
             print(f'  ✗ const {c} not found'); return False
         srcs.append(line)
     srcs.append(extract_decl(js, '_aiPrefsNormalize') or '')
+    srcs.append(extract_decl(js, '_aiPrefsMerge') or '')
     # Static ordering: cloudLoadAll must not reset local state before its fetch,
     # and must not hard-code a 'synced' status.
     load = extract_async_decl(js, 'cloudLoadAll')
@@ -1480,8 +1825,8 @@ def gate_sync(js):
     ra = extract_async_decl(js, 'refreshAuthToken') or ''
     if not re.search(r"catch\s*\(\s*\w*\s*\)\s*\{[^{}]*return 'transient'", ra) or "status >= 500" not in ra:
         problems.append("refreshAuthToken() reports a network failure as a rejected session (no 'transient') — users get told to sign in again, and signing out discards unsynced data")
-    if 'removeItem(PROFILE_SEEN_KEY)' not in lo:
-        problems.append('authLogout() does not reset sync queue state (removeItem(PROFILE_SEEN_KEY))')
+    for pat in ['removeItem(PROFILE_SEEN_KEY)', 'removeItem(PROFILE_CLOCK_KEY)', 'removeItem(PHOTO_OUT_KEY)']:
+        if pat not in lo: problems.append(f'authLogout() does not reset sync queue state ({pat})')
     if 'keepUnsynced' not in lo or '_stashUnsynced()' not in lo:
         problems.append('authLogout() cannot keep unsynced work (no keepUnsynced → _stashUnsynced path)')
     ucs = extract_async_decl(js, 'updateCloudStatus') or ''
@@ -3306,10 +3651,12 @@ def gate_ai_foundation(html, js, core=None, adapter=None, sql=None):
     if 'userPreferences.ai = _aiPrefsNormalize(null)' not in lo: lint.append("authLogout() keeps this account's AI consent for the next one")
     up = re.search(r'let userPreferences = \{[\s\S]*?\n\};', js)
     if not up or 'ai:           _aiPrefsLoadLocal()' not in up.group(0): lint.append('userPreferences.ai is not loaded through _aiPrefsLoadLocal (default off)')
-    prof = extract_async_decl(js, 'cloudSaveProfile') or ''
+    prof = extract_async_decl(js, '_profileBlobNow') or ''
     if '_aiPrefsNormalize(userPreferences.ai)' not in prof: lint.append('profile blob does not carry the normalised AI consent')
-    load = extract_async_decl(js, 'cloudLoadAll') or ''
-    if not re.search(r'if \(blob\.prefs\.ai !== undefined\) \{\s*userPreferences\.ai = _aiPrefsMerge\(userPreferences\.ai, blob\.prefs\.ai\);', load):
+    load = extract_async_decl(js, '_applyProfileBlob') or ''
+    merge = extract_async_decl(js, '_mergeProfileUnits') or ''
+    if not re.search(r'if \(blob\.prefs\.ai !== undefined\) \{\s*userPreferences\.ai = _aiPrefsMerge\(userPreferences\.ai, blob\.prefs\.ai\);', load) \
+       or "k === 'prefs.ai' && hl && hc) v = _aiPrefsMerge(local[k], cloud[k])" not in merge:
         lint.append('cloud load must MERGE the AI consent (newest change wins, off on ties), not overwrite it')
     ta = extract_async_decl(js, '_aiApplyConsent') or ''
     if not re.search(r'if\(widening\)\{[\s\S]*await _aiSetServerConsent\(p\)[\s\S]*if\(!ok\)\{[\s\S]*?return false; \}[\s\S]*?\} else \{', ta):
@@ -5064,8 +5411,8 @@ def _feedback_src(js):
     return '\n'.join(consts + fns) + '\nvar _fbReqId = null, _fbReqSig = null, _fbBusy = false, _fbImageNote = "";\n'
 
 def _profile_blob_keys(js):
-    prof = extract_async_decl(js, 'cloudSaveProfile') or ''
-    m = re.search(r'JSON\.stringify\(\s*\{', prof)
+    prof = extract_async_decl(js, '_profileBlobNow') or ''
+    m = re.search(r'return\s*\{', prof)
     if not m: return []
     i = prof.index('{', m.start()); depth = 0
     for j in range(i, len(prof)):
@@ -6348,7 +6695,7 @@ JSON.stringify(R);''')
         except Exception: problems.append('fill runner errored: ' + f4[:300])
     if rules:
         dom = [extract_const_line(js, 'PROFILE_LB_PER_KG') or '', extract_decl(js, '_profileWeightUnit') or '', extract_decl(js, '_profileDisplayName') or '',
-               extract_const_object(js, 'PROFILE_FIELD_RULES'), extract_decl(js, '_profileFieldValue'), extract_decl(js, '_profileAutosaveField')]
+               extract_const_object(js, 'PROFILE_FIELD_RULES'), extract_decl(js, '_profileFieldValue'), extract_decl(js, '_profileAutosaveField'), extract_decl(js, '_localYMD')]
         out2, _ = run_jxa('\n'.join(dom) + '\n' + P5_AUTOSAVE)
         try: problems += json.loads(out2)
         except Exception: problems.append('autosave runner errored: ' + out2[:300])
@@ -7294,7 +7641,7 @@ function clearTimeout(){}
 // sbFetch: records every call; __net decides the response (null = failure).
 var __calls = [];
 var __net = function(path, opts){ return []; };
-async function sbFetch(path, opts){ opts = opts || {}; __calls.push({ path: path, method: opts.method || 'GET', body: opts.body || null }); return __net(path, opts); }
+async function sbFetch(path, opts){ opts = opts || {}; __calls.push({ path: path, method: opts.method || 'GET', body: opts.body || null, prefer: (opts.extraHeaders && opts.extraHeaders.Prefer) || null }); return __net(path, opts); }
 // run-time dependencies on index.html (see the header of app/sync.js)
 var __st = { auth: true, uid: 'userA' };
 function isAuthenticated(){ return __st.auth; }
@@ -7362,10 +7709,10 @@ SYNC_MODULE_SCENARIOS = {
       __st.auth = false;
       const signedOut = _P().userId === null && _countPending(_P(), 0) === 0;
       __st.auth = true;
-      const junk = _normalisePending({ userId: 'userA', profile: 'yes', weights: { __profile__: 1, Squat: NaN, Row: 60 }, deletes: [{}, 'x', 3], deletedKeys: [1, 'k'] }, 'userA');
+      const junk = _normalisePending({ userId: 'userA', profile: 'yes', weights: { __profile__: 1, Squat: NaN, Row: 60, Dip: 20 }, weightsAt: { Row: 5, Ghost: 7, Dip: 'x' }, deletes: [{}, 'x', 3], deletedKeys: [1, 'k'] }, 'userA');
       const wrong = _normalisePending(storedA, 'userB');
       return storedA.userId === 'userA' && bEmpty && a.weights['Bench Press'] === 80 && a.deletes[0] === 'c9' && signedOut
-        && junk.profile === false && JSON.stringify(junk.weights) === '{"Row":60}' && JSON.stringify(junk.deletes) === '["x",3]'
+        && junk.profile === false && JSON.stringify(junk.weights) === '{"Row":60,"Dip":20}' && JSON.stringify(junk.weightsAt) === '{"Row":5}' && JSON.stringify(junk.deletes) === '["x",3]'
         && JSON.stringify(junk.deletedKeys) === '["k"]' && wrong.userId === 'userB' && _countPending(wrong, 0) === 0;
     ''',
     'flushPending dequeues only what the cloud confirmed': r'''
@@ -7395,15 +7742,25 @@ SYNC_MODULE_SCENARIOS = {
       release([]); await first;
       return _P().weights.Squat === 105;
     ''',
-    'every custom_weights upsert names on_conflict=user_id,exercise_name': r'''
+    'every custom_weights upsert names on_conflict=user_id,exercise_name; the profile is inserted once, then compare-and-swapped': r'''
       lsSetRaw(HYDRATED_KEY, 'userA');
-      __net = () => [];
+      let row = null;
+      __net = (p, o) => {
+        if (o.method === 'POST') { const b = JSON.parse(o.body); if (b.exercise_name !== '__profile__') return []; if (row) return []; row = { updated_at: b.updated_at }; return [row]; }
+        if (o.method === 'PATCH') { const want = decodeURIComponent((/updated_at=eq\.([^&]+)/.exec(p) || [])[1] || '');
+          if (!row || want !== row.updated_at) return []; row = { updated_at: JSON.parse(o.body).updated_at }; return [row]; }
+        return [];
+      };
       await cloudSaveWeight('Bench Press', 80);
       await cloudSaveProfile();
       _P().weights.Row = 60; _P().profile = true; _savePending();
       await flushPending();
       const ups = posts(/^custom_weights/);
-      return ups.length === 4 && ups.every(c => c.path === 'custom_weights?on_conflict=user_id,exercise_name');
+      const prof = ups.filter(c => /__profile__/.test(c.body));
+      const patches = __calls.filter(c => c.method === 'PATCH' && /^custom_weights/.test(c.path));
+      return ups.length === 3 && ups.every(c => /^custom_weights\?on_conflict=user_id,exercise_name(&select=updated_at)?$/.test(c.path))
+        && prof.length === 1 && /resolution=ignore-duplicates/.test(prof[0].prefer)
+        && patches.length === 1 && /exercise_name=eq\.__profile__&updated_at=eq\./.test(patches[0].path) && _pendingCount() === 0;
     ''',
     'keyset paging fetches every page by id and keeps date order': r'''
       const rows = []; for (let i = 0; i < 1203; i++) rows.push({ id: 'r' + String(i).padStart(5, '0'), date: new Date(Date.UTC(2026, 0, 1) + (1203 - i) * 6e4).toISOString() });
@@ -7500,6 +7857,15 @@ def gate_sync_module(html, js, root=None):
 # typeof-guarded run-time dependency, getSplits, is defined by its scenario) —
 # no HTML parsing.
 SESSION_MODULE_SCENARIOS = {
+    'B2: finishing saves only the working weights the session changed (logged sets, a real weight, a new value)': r"""
+      const exs = [{ name: 'Bench Press', weight: 82.5 }, { name: 'Back Squat', weight: 105 }, { name: 'Plank', weight: 0 },
+                   { name: 'Row', weight: 70 }, { name: 'Curl', weight: 'x' }, { name: '__profile__', weight: 9 }, null, { name: 'Dip', weight: 20 }];
+      const done = { 0: [0, 1, 2], 1: [], 2: [0, 1], 3: [0], 4: [0], 5: [0], 7: [0] };
+      const saved = { 'Bench Press': 80, 'Back Squat': 100, 'Row': 70 };
+      const out = _changedWorkingWeights(exs, done, saved);
+      return JSON.stringify(out) === '{"Bench Press":82.5,"Dip":20}' && JSON.stringify(_changedWorkingWeights([], {}, saved)) === '{}'
+        && JSON.stringify(_changedWorkingWeights(null, null, null)) === '{}' && saved['Back Squat'] === 100;
+    """,
     'workout state is declared with its empty shape at load': r"""
       return sessDay === null && Array.isArray(sessExs) && sessExs.length === 0 && curIdx === 0
         && JSON.stringify([setsDone, repsLogged, rpeLogged, supersets, warmupShown, warmupDone, setTimestamps, equipOverride, setWeights]) === '[{},{},{},{},{},{},{},{},{}]'
@@ -8833,8 +9199,8 @@ def gate_today_after(html, js):
     lo = extract_async_decl(js, 'authLogout') or ''
     if 'sessionFeel = {};' not in js or 'sessionFeel = {};' not in (lo + js[js.find('dailyNotes = {};'):js.find('dailyNotes = {};') + 60]):
         problems.append('sign-out must clear sessionFeel like dailyNotes')
-    for need in ['sessionFeel: (sessionFeel && typeof sessionFeel', 'sessionFeel = blob.sessionFeel;', 'sessionFeel = m.sessionFeel;',
-                 'out.sessionFeel[k] = lf[k]', 'sessionFeel:    (sessionFeel && typeof sessionFeel', 'Object.assign(sessionFeel, payload.sessionFeel);']:
+    for need in ['sessionFeel: (sessionFeel && typeof sessionFeel', 'sessionFeel = blob.sessionFeel;', 'var PROFILE_MAPS = { dailyNotes: 1, sessionFeel: 1 };',
+                 'dailyNotes: 1, sessionFeel: 1 };', 'sessionFeel:    (sessionFeel && typeof sessionFeel', 'Object.assign(sessionFeel, payload.sessionFeel);']:
         if need not in js: problems.append(f'sessionFeel must sync, merge and back up like dailyNotes ({need})')
     # the weekly active-minutes target is the user's own: clamped, synced, backed up, editable on the card and in settings
     ct = extract_decl(js, '_clampActiveTarget'); cr = extract_const_line(js, 'ACTIVE_MIN_RANGE'); cd = extract_const_line(js, 'ACTIVE_MIN_TARGET')
@@ -9134,7 +9500,11 @@ def gate_workout_kept(html, js):
                       ("window.addEventListener('pagehide', _saveActiveSnapshot);", 'saved when the page unloads')]:
         if need not in js: problems.append(f'the running workout must be {why} ({need})')
     fin = extract_decl(js, 'finishSession') or ''
-    if 'saveStore(newSess,customWeights);\n  _clearActiveSnapshot();' not in fin: problems.append('Finish must remove the device copy right after the session is saved')
+    if 'saveStore(newSess,_wChanged);\n  _clearActiveSnapshot();' not in fin: problems.append('Finish must remove the device copy right after the session is saved')
+    if '_wChanged=_changedWorkingWeights(sessExs,setsDone,customWeights);' not in fin or 'saveStore(newSess,customWeights)' in fin:
+        problems.append('Finish must save and upload only the working weights the session changed (not every weight this device holds)')
+    if 'Object.assign(customWeights,_wChanged);' not in fin or re.search(r'customWeights\[[^\]]+\]\s*=(?!=)', fin):
+        problems.append('Finish must keep only the changed working weights (_wChanged): an exercise with no logged sets keeps its weight')
     td = extract_decl(js, '_teardownActiveSession') or ''
     k = td.find('if(keepView) return;')
     if not (0 <= td.find('_clearActiveSnapshot();') < k < td.find('_showDeferredUpdate();')):
@@ -9150,102 +9520,266 @@ def gate_workout_kept(html, js):
         print('  ✓ swaps keep logged sets with their exercise and give the new one its own shape; added exercises get a numeric set count')
     return not problems
 
+# ── Gate 45: sync audit batch B, the page side ─────────────────────────────
+# The engine half of the 14 Dec 2026 sync audit is in gate 8. This is the page
+# half: Delete buttons carry a session reference, never an array index (a
+# background load re-sorts the list, so an index named another session); two
+# activities logged for one past day get different times; "today" for weigh-ins
+# and measurements is the local date (UTC's is yesterday just after midnight in
+# summer, and replaced yesterday's entry); a full device keeps the history
+# (leaving the photo out, which the cloud keeps) and says so; photos are
+# stored small (a multi-MB camera image filled the device). The page functions
+# run here in jsc against small stubs; the rest is wiring.
+BATCHB_PAGE_FNS = ['lsGet', 'lsSet', 'lsGetRaw', 'lsSetRaw', 'lsRemove', '_lsWriteJson', '_warnStorageFull', 'saveLocalCache',
+                   'saveCustomWorkoutsStore', 'savePathLocal', '_localYMD', '_sessionKey', '_sessFingerprint', '_sessRef', '_sessIndexByRef',
+                   '_sessConfirmName', 'deleteSession', 'deleteManualActivity', '_backdatedTime', '_freeSessionTime', '_photoFitSize',
+                   'openBWLog', 'saveBWEntry']
+BATCHB_PAGE_STUBS = r"""
+var LS = {}, QUOTA = 1e9;
+function _used(){ let n = 0; for (const k in LS) n += k.length + LS[k].length; return n; }
+var localStorage = { getItem: k => (k in LS ? LS[k] : null), removeItem: k => { delete LS[k]; },
+  setItem: (k, v) => { v = String(v); const before = (k in LS) ? k.length + LS[k].length : 0;
+    if (_used() - before + k.length + v.length > QUOTA) { const e = new Error('The quota has been exceeded.'); e.name = 'QuotaExceededError'; throw e; }
+    LS[k] = v; } };
+var toasts = []; function showToast(m){ toasts.push(String(m)); }
+var UID = 'u1'; function getCurrentUserId(){ return UID; } function isAuthenticated(){ return !!UID; }
+var STORAGE_KEY = 'maxgainz_v1', PHOTO_OUT_KEY = 'maxgainz_photo_out_v1';
+var completedSessions = [], customWeights = {}, todayProg = 'ULF', userProfile = { firstName: 'Max' };
+var bodyWeightLog = [], measurementsLog = [], dailyNotes = {}, sessionFeel = {}, customWorkouts = [], userPath = { id: 'p1' };
+var asked = [], answer = true; function confirm(m){ asked.push(String(m)); return answer; }
+var deleted = []; function cloudDeleteSession(s){ deleted.push(s); }
+var profileSaves = 0; function cloudSaveProfile(){ profileSaves++; return null; }
+function saveStore(){} function saveLocalFallback(){ saveLocalCache(); } function renderProgress(){} function renderToday(){} function renderPathTab(){}
+function renderProfile(){} function updateProfileButton(){} function renderBWRecentList(){} function renderBWChart(){} function _announceSave(){}
+var _bwUnit = 'kg'; function setBWUnit(u){ _bwUnit = u; }
+var EL = {};
+var document = { getElementById: id => EL[id] || (EL[id] = { id, value: '', style: {}, focus(){}, classList: { add(){}, remove(){}, contains(){ return false; } } }) };
+var _storageFullWarned = false, _photoShrinking = false;
+var _shrinkPhoto = async () => null;
+"""
+BATCHB_PAGE_SCENARIOS = {
+    'B7: Delete removes the session it was drawn for after a background load re-sorted the list, and the question names it': r"""
+      completedSessions.push({ cloud_id: 1, client_id: 'a', date: new Date('2026-12-10T18:00:00Z'), day: 'Upper', durationMin: 50 },
+                             { cloud_id: 3, client_id: 'c', date: new Date('2026-12-14T07:00:00Z'), day: 'Push A', durationMin: 50 });
+      const ref = _sessRef(completedSessions[1]);                 // the calendar drew Delete for Push A
+      const copy = completedSessions.map(s => Object.assign({}, s));
+      completedSessions.length = 0;                               // a background load: copies, and another device's run before it
+      completedSessions.push(copy[0], { cloud_id: 4, client_id: 'd', date: new Date('2026-12-13T12:00:00Z'), day: 'Run', durationMin: 30, manualActivity: true }, copy[1]);
+      answer = false; deleteSession(ref);
+      const cancelled = deleted.length === 0 && completedSessions.length === 3;
+      answer = true; deleteSession(ref);
+      return cancelled && deleted.length === 1 && deleted[0].day === 'Push A' && completedSessions.map(s => s.day).join() === 'Upper,Run'
+        && /^Delete "Push A" on \w{3},? 14 Dec\? This cannot be undone\.$/.test(asked[1]) && (deleteSession('nonsense'), deleted.length === 1);
+    """,
+    'B7: an activity deleted from Today goes by reference too, and the question says which one': r"""
+      completedSessions.push({ client_id: 'w1', date: new Date('2026-12-14T08:00:00Z'), day: 'Walk', durationMin: 25, manualActivity: true },
+                             { client_id: 'w2', date: new Date('2026-12-14T09:00:00Z'), day: 'Walk', durationMin: 40, manualActivity: true });
+      const ref = _sessRef(completedSessions[1]);
+      completedSessions.reverse();
+      deleteManualActivity(ref);
+      return deleted.length === 1 && deleted[0].client_id === 'w2' && completedSessions.length === 1 && completedSessions[0].client_id === 'w1'
+        && /^Delete "Walk" \(40 min\) on /.test(asked[0]);
+    """,
+    'B5: a backdated activity is saved at noon plus the current minutes and seconds, moved on a second while that time is taken': r"""
+      const now = new Date(2026, 11, 14, 9, 41, 7);
+      const t = _backdatedTime(2026, 12, 12, now);
+      const at = t.getFullYear() === 2026 && t.getMonth() === 11 && t.getDate() === 12 && t.getHours() === 12 && t.getMinutes() === 41 && t.getSeconds() === 7;
+      const taken = [{ date: new Date(t.getTime()), day: 'Walk' }, { date: new Date(t.getTime() + 1000), day: 'Walk' }, { date: new Date(t.getTime() + 2000), day: 'Run' }];
+      const f = _freeSessionTime(t, 'Walk', taken), g = _freeSessionTime(t, 'Run', taken);
+      return at && f.getTime() === t.getTime() + 2000 && g.getTime() === t.getTime() && t.getSeconds() === 7;
+    """,
+    'B3: a full device keeps the history (saved without the photo, marked) and says so once': r"""
+      completedSessions.push({ date: new Date('2026-12-14T07:00:00Z'), day: 'Push A' });
+      userProfile.photoData = 'data:image/jpeg;base64,' + 'A'.repeat(5000);
+      QUOTA = 3000;                                               // room for the history, not the photo
+      const r1 = saveLocalCache(), saved = JSON.parse(LS[STORAGE_KEY]);
+      const marked = LS[PHOTO_OUT_KEY] === 'u1' && toasts.length === 0;
+      QUOTA = 10;                                                 // nothing fits any more
+      const r2 = saveLocalCache(), r3 = saveLocalCache();
+      QUOTA = 1e9;
+      const r4 = saveLocalCache();
+      return r1 === true && saved.sessions.length === 1 && !('photoData' in saved.userProfile) && userProfile.photoData.length === 5023 && marked
+        && r2 === false && r3 === false && toasts.length === 1 && /storage full/i.test(toasts[0])
+        && r4 === true && !(PHOTO_OUT_KEY in LS) && JSON.parse(LS[STORAGE_KEY]).userProfile.photoData.length === 5023;
+    """,
+    'B3: custom workouts and the path still sync when the device refuses to save them': r"""
+      QUOTA = 0;
+      let threw = false;
+      try { saveCustomWorkoutsStore(); savePathLocal(); } catch(e){ threw = true; }
+      return !threw && profileSaves === 1 && toasts.length === 1;
+    """,
+    'B3: photos are stored at most 256 px on the longer side, never enlarged': r"""
+      const a = _photoFitSize(4032, 3024, 256), b = _photoFitSize(100, 50, 256), c = _photoFitSize(3024, 4032, 256);
+      return a.w === 256 && a.h === 192 && b.w === 100 && b.h === 50 && c.w === 192 && c.h === 256
+        && _photoFitSize(0, 10, 256) === null && _photoFitSize(NaN, 10, 256) === null && PHOTO_MAX_SIDE === 256;
+    """,
+    'B3: a large stored photo is shrunk once, saved and synced; a chosen icon and a small photo are left alone': r"""
+      let calls = 0;
+      _shrinkPhoto = async () => { calls++; return 'data:image/jpeg;base64,small'; };
+      userProfile.photoData = 'data:image/jpeg;base64,' + 'A'.repeat(PHOTO_SHRINK_OVER + 10);
+      const r1 = await _shrinkStoredPhoto();
+      const done = r1 === true && userProfile.photoData === 'data:image/jpeg;base64,small' && profileSaves === 1
+        && JSON.parse(LS[STORAGE_KEY]).userProfile.photoData === 'data:image/jpeg;base64,small';
+      const r2 = await _shrinkStoredPhoto();
+      userProfile.iconId = 'bolt'; userProfile.photoData = 'data:image/png;base64,' + 'B'.repeat(PHOTO_SHRINK_OVER + 10);
+      const r3 = await _shrinkStoredPhoto();
+      return done && r2 === false && r3 === false && calls === 1;
+    """,
+}
+# Run with TZ=Asia/Singapore: 07:30 on 14 Dec there is 23:30 on 13 Dec in UTC.
+BATCHB_TZ_SCENARIOS = {
+    'B6: a weigh-in at 07:30 in Singapore is dated 14 Dec and leaves 13 Dec\'s entry alone': r"""
+      const RD = Date, NOW = RD.parse('2026-12-14T07:30:00+08:00');
+      Date = function(...a){ return a.length ? new RD(...a) : new RD(NOW); };
+      Date.prototype = RD.prototype; Date.now = () => NOW; Date.UTC = RD.UTC; Date.parse = RD.parse;
+      bodyWeightLog = [{ date: '2026-12-13', weight: 82.4, unit: 'kg' }];
+      openBWLog();
+      const field = EL.bwLogDate.value;
+      EL.bwLogInput.value = '81.9'; saveBWEntry();
+      Date = RD;
+      return field === '2026-12-14' && bodyWeightLog.map(e => e.date + '=' + e.weight).join() === '2026-12-13=82.4,2026-12-14=81.9';
+    """,
+}
+
+def gate_batchb_page(html, js):
+    problems = []
+    fns = [extract_async_decl(js, n) for n in BATCHB_PAGE_FNS + ['_shrinkStoredPhoto']]
+    consts = [extract_const_line(js, n) for n in ['PHOTO_MAX_SIDE', 'PHOTO_SHRINK_OVER']]
+    missing = [n for n, f in zip(BATCHB_PAGE_FNS + ['_shrinkStoredPhoto', 'PHOTO_MAX_SIDE', 'PHOTO_SHRINK_OVER'], fns + consts) if not f]
+    if missing: problems.append('could not extract: ' + ', '.join(missing))
+    elif not os.path.exists(JSC): problems.append(f'jsc not found at {JSC}')
+    else:
+        base = JSC_CONSOLE + BATCHB_PAGE_STUBS + '\n'.join(consts) + '\n' + '\n'.join(fns) + '\n'
+        problems += _run_jsc_scenarios(base, BATCHB_PAGE_SCENARIOS)
+        problems += _run_jsc_scenarios(base, BATCHB_TZ_SCENARIOS, env={'TZ': 'Asia/Singapore'})
+    # B7: no button carries an array index; the handlers resolve the reference
+    for fn in ['deleteSession', 'deleteManualActivity', 'openSessDetail']:
+        if re.search(fn + r'\(\$\{', js): problems.append(f'a template passes {fn}() an array index: pass this.dataset.ref (data-ref="${{esc(_sessRef(s))}}")')
+        if fn + '(this.dataset.ref)' not in js: problems.append(f'no button calls {fn}(this.dataset.ref)')
+        if '_sessIndexByRef(completedSessions, ref)' not in (extract_decl(js, fn) or ''): problems.append(f'{fn}() must find the session by its reference')
+    if '_sessIndexByRef(completedSessions, _sessDetailRef)' not in (extract_decl(js, 'shareFromDetail') or ''):
+        problems.append('shareFromDetail() must share the session the detail was opened for (by reference)')
+    # B5: new backdated activities never share a time
+    if '_freeSessionTime(' not in (extract_decl(js, 'saveActivity') or ''): problems.append('saveActivity() must save at a time no session with that name has (_freeSessionTime)')
+    for fn in ['onActDateChange', 'openActivityLog']:
+        body = extract_decl(js, fn) or ''
+        if '_backdatedTime(' not in body or re.search(r'12,\s*0,\s*0\)', body): problems.append(f'{fn}() must date a backdated activity with _backdatedTime (noon plus the current minutes and seconds)')
+    # B6: "today" for weigh-ins and measurements is the local date
+    for fn in ['_obComplete', 'openBWLog', 'openMeasureLog', '_profileAutosaveField', 'saveProfile', 'renderBWChart']:
+        body = extract_async_decl(js, fn) or ''
+        if '_localYMD(' not in body or re.search(r"toISOString\(\)\.(split\('T'\)\[0\]|slice\(0,\s*10\))", body):
+            problems.append(f'{fn}() must use the local date (_localYMD), not the UTC one')
+    # B3: photos stored small, at upload and for one stored before
+    hp = extract_decl(js, 'handlePhotoUpload') or ''
+    if '_shrinkPhoto(' not in hp or re.search(r'photoData\s*=\s*e\.target\.result', hp): problems.append('handlePhotoUpload() must store the shrunk photo (_shrinkPhoto), never the file as read')
+    if "document.addEventListener('DOMContentLoaded', () => { setTimeout(() => { _shrinkStoredPhoto(); }, 0); });" not in js:
+        problems.append('start-up must shrink a large stored photo (_shrinkStoredPhoto)')
+    if '_shrinkStoredPhoto' not in (extract_decl(js, '_applyProfileBlob') or ''): problems.append('a cloud copy bringing a large photo must shrink it (_applyProfileBlob → _shrinkStoredPhoto)')
+    if 'return ok;' not in (extract_decl(js, 'saveLocalCache') or ''): problems.append('saveLocalCache() must report a refused write')
+    for p in problems: print('  ✗ ' + p)
+    if not problems:
+        print(f'  ✓ {len(BATCHB_PAGE_SCENARIOS) + len(BATCHB_TZ_SCENARIOS)} page scenarios (delete by reference, named question, backdated times, local dates under TZ=Asia/Singapore, full device, photo size) + wiring')
+    return not problems
+
+
 def main():
     html = read_index()
     # The page loads app/media.js as a file at startup (step B) and reads its maps through
     # _media(); the running app is the inline script plus that file. Gate 38 checks the loader.
     js = inline_script(html) + '\n' + open(os.path.join(ROOT, 'app', 'media.js'), encoding='utf-8').read()
     print('Max Gainz checks:')
-    print('[1/44] parse')
+    print('[1/45] parse')
     p = gate_parse(js)
-    print('[2/44] invariants')
+    print('[2/45] invariants')
     inv = gate_invariants(js)
-    print('[3/44] video map')
+    print('[3/45] video map')
     vm = gate_videomap(js)
-    print('[4/44] inline handler wiring')
+    print('[4/45] inline handler wiring')
     wi = gate_wiring(html, js)
-    print('[5/44] auth log hygiene')
+    print('[5/45] auth log hygiene')
     au = gate_authlogs(js)
-    print('[6/44] sign-out scrub')
+    print('[6/45] sign-out scrub')
     sc = gate_logout_scrub(js)
-    print('[7/44] safe rendering of user text')
+    print('[7/45] safe rendering of user text')
     sr = gate_safe_render(html, js)
-    print('[8/44] sync honesty')
+    print('[8/45] sync honesty')
     sy = gate_sync(js)
-    print('[9/44] media fallback + reminder copy')
+    print('[9/45] media fallback + reminder copy')
     mf = gate_media_fallback(js, html)
-    print('[10/44] Phase 1 session logic (last time, repeat, feedback)')
+    print('[10/45] Phase 1 session logic (last time, repeat, feedback)')
     ps = gate_phase1_session(js)
-    print('[11/44] core-journey accessibility (session + dialogs)')
+    print('[11/45] core-journey accessibility (session + dialogs)')
     ca = gate_core_a11y(html, js)
-    print('[12/44] Start today (first-use flow) + shortened Path wizard')
+    print('[12/45] Start today (first-use flow) + shortened Path wizard')
     st = gate_start_today(html, js)
-    print('[13/44] simplified navigation (default, reversible, one-time notice)')
+    print('[13/45] simplified navigation (default, reversible, one-time notice)')
     nv = gate_nav_v2(html, js)
-    print('[14/44] Progress weekly briefing')
+    print('[14/45] Progress weekly briefing')
     br = gate_briefing(html, js)
-    print('[15/44] Phase 2 AI foundation (consent, gated calls, validation, limits)')
+    print('[15/45] Phase 2 AI foundation (consent, gated calls, validation, limits)')
     ai = gate_ai_foundation(html, js)
-    print('[16/44] Phase 2 Today coach card (engine-built, undoable)')
+    print('[16/45] Phase 2 Today coach card (engine-built, undoable)')
     cc = gate_coach_card(html, js)
-    print('[17/44] Phase 2 typed sets (preview before save)')
+    print('[17/45] Phase 2 typed sets (preview before save)')
     nl = gate_nl_log(html, js)
-    print('[18/44] Phase 2 weekly AI recap + measurement')
+    print('[18/45] Phase 2 weekly AI recap + measurement')
     rc = gate_recap(html, js)
-    print('[19/44] Phase 3 offline media (download, cache versioning, fallback order)')
+    print('[19/45] Phase 3 offline media (download, cache versioning, fallback order)')
     om = gate_offline_media(html, js)
-    print('[20/44] Phase 3 programme discovery (metadata, finder, why, switch preview)')
+    print('[20/45] Phase 3 programme discovery (metadata, finder, why, switch preview)')
     dc = gate_discovery(html, js)
-    print('[21/44] Phase 3 private sharing (whitelist, viewer isolation, links, revocation)')
+    print('[21/45] Phase 3 private sharing (whitelist, viewer isolation, links, revocation)')
     sh = gate_sharing(html, js)
-    print('[22/44] Phase 3 leftovers (self-hosted Lottie, anonymous feedback, data download before deletion)')
+    print('[22/45] Phase 3 leftovers (self-hosted Lottie, anonymous feedback, data download before deletion)')
     lf = gate_leftovers(html, js)
-    print('[23/44] Phase 4 training-day reminders (opt-in, payload privacy, capability)')
+    print('[23/45] Phase 4 training-day reminders (opt-in, payload privacy, capability)')
     rm = gate_reminders(html, js)
-    print('[24/44] Phase 4 reminders server (scheduler, payload privacy, cleanup, SQL)')
+    print('[24/45] Phase 4 reminders server (scheduler, payload privacy, cleanup, SQL)')
     rs = gate_reminders_server(html, js)
-    print('[25/44] Profile & settings information model (flagged)')
+    print('[25/45] Profile & settings information model (flagged)')
     pv = gate_profile_v2(html, js)
-    print('[26/44] rollout registry + configuration in Data health')
+    print('[26/45] rollout registry + configuration in Data health')
     ro = gate_rollout(html, js)
-    print('[27/44] Today headline metric (context-sensitive, pinnable)')
+    print('[27/45] Today headline metric (context-sensitive, pinnable)')
     tm = gate_today_metric(html, js)
-    print('[28/44] authentication forms (Enter, password managers, errors, local data kept)')
+    print('[28/45] authentication forms (Enter, password managers, errors, local data kept)')
     af = gate_auth_forms(html, js)
-    print('[29/44] product-wide accessibility (click targets, state, dialog names)')
+    print('[29/45] product-wide accessibility (click targets, state, dialog names)')
     ax = gate_a11y_product(html, js)
-    print('[30/44] offline coverage explained (what works in the gym, what removal deletes)')
+    print('[30/45] offline coverage explained (what works in the gym, what removal deletes)')
     oc = gate_offline_coverage(html, js)
-    print('[31/44] feedback operational controls (bounded payloads, safe retries, rate limits, receipt)')
+    print('[31/45] feedback operational controls (bounded payloads, safe retries, rate limits, receipt)')
     fo = gate_feedback_ops(html, js)
-    print('[32/44] controlled AI beta (cohort, explanations, outcomes, failure review)')
+    print('[32/45] controlled AI beta (cohort, explanations, outcomes, failure review)')
     ab = gate_ai_beta(html, js)
-    print('[33/44] extracted modules (app/rollout.js: verbatim bundle, works standalone, one source of truth)')
+    print('[33/45] extracted modules (app/rollout.js: verbatim bundle, works standalone, one source of truth)')
     md = gate_modules(html, js)
-    print('[34/44] sync module (app/sync.js: verbatim bundle, no duplicate declarations, works standalone)')
+    print('[34/45] sync module (app/sync.js: verbatim bundle, no duplicate declarations, works standalone)')
     sm = gate_sync_module(html, js)
-    print('[35/44] session module (app/session.js: state, pure session logic and transitions, works standalone)')
+    print('[35/45] session module (app/session.js: state, pure session logic and transitions, works standalone)')
     ss = gate_session_module(html, js)
-    print('[36/44] AI modules (app/ai-validators.js one source for app + server; app/ai.js client works standalone)')
+    print('[36/45] AI modules (app/ai-validators.js one source for app + server; app/ai.js client works standalone)')
     am = gate_ai_module(html, js)
-    print('[37/44] rules module (app/rules.js: data contracts + pure training rules, works standalone)')
+    print('[37/45] rules module (app/rules.js: data contracts + pure training rules, works standalone)')
     ru = gate_rules_module(html, js)
-    print('[38/44] module files (sw.js precaches + serves app modules; lazy candidates data-only; page still inlined)')
+    print('[38/45] module files (sw.js precaches + serves app modules; lazy candidates data-only; page still inlined)')
     mf2 = gate_module_files(html, js)
-    print('[39/44] build-credit saver (Netlify ignore: skip non-site changes and non-release previews)')
+    print('[39/45] build-credit saver (Netlify ignore: skip non-site changes and non-release previews)')
     bi = gate_build_ignore()
-    print('[40/44] calendar icons show the real date (no fixed "July 17" emoji)')
+    print('[40/45] calendar icons show the real date (no fixed "July 17" emoji)')
     ci = gate_calendar_icons(html, js)
-    print('[41/44] add-on catch-up (missed add-on offered on rest days; one weekly count)')
+    print('[41/45] add-on catch-up (missed add-on offered on rest days; one weekly count)')
     ac = gate_addon_catchup(html, js)
-    print('[42/44] themes share one look (palettes only, one tonal ladder, clean switching)')
+    print('[42/45] themes share one look (palettes only, one tonal ladder, clean switching)')
     th = gate_themes(html, js)
-    print('[43/44] Today after the session (one done card, highlights, week sets, next up; without a Path, the list is what was logged)')
+    print('[43/45] Today after the session (one done card, highlights, week sets, next up; without a Path, the list is what was logged)')
     ta = gate_today_after(html, js)
-    print('[44/44] a workout in progress is never lost (kept across restarts, asked before replacing, no mid-workout update, swaps keep logged sets)')
+    print('[44/45] a workout in progress is never lost (kept across restarts, asked before replacing, no mid-workout update, swaps keep logged sets)')
     wk = gate_workout_kept(html, js)
+    print('[45/45] sync audit batch B, page side (delete by reference, backdated times, local dates, full device, photo size)')
+    bb = gate_batchb_page(html, js)
     print()
-    if p and inv and vm and wi and au and sc and sr and sy and mf and ps and ca and st and nv and br and ai and cc and nl and rc and om and dc and sh and lf and rm and rs and pv and ro and tm and af and ax and oc and fo and ab and md and sm and ss and am and ru and mf2 and bi and ci and ac and th and ta and wk:
+    if p and inv and vm and wi and au and sc and sr and sy and mf and ps and ca and st and nv and br and ai and cc and nl and rc and om and dc and sh and lf and rm and rs and pv and ro and tm and af and ax and oc and fo and ab and md and sm and ss and am and ru and mf2 and bi and ci and ac and th and ta and wk and bb:
         print('✅ ALL CHECKS PASSED'); return 0
     print('❌ CHECKS FAILED'); return 1
 
