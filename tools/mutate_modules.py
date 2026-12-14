@@ -15,6 +15,8 @@ HTML = open(os.path.join(ROOT, 'index.html'), encoding='utf-8').read()
 
 # (name, old, new) applied to the module file, then re-bundled
 SYNC_MUTANTS = [
+    ('cloud Path not cleaned', "  if (blob.userPath && typeof _sanitisePath === 'function') blob.userPath = _sanitisePath(blob.userPath);\n", ""),
+    ('cloud Path history not cleaned', "  if (Array.isArray(blob.pathHistory) && typeof _sanitisePathHistory === 'function') blob.pathHistory = _sanitisePathHistory(blob.pathHistory);\n", ""),
     ('queue not scoped to the account', "raw.userId !== userId) return _emptyPending(userId);", ") return _emptyPending(userId);"),
     ('_P() ignores an account switch', "if(!_pending || _pending.userId !== uid){", "if(!_pending){"),
     ('weight dequeued even when the upsert failed', "    if(res !== null){\n      if(p.weights[name] === weight){ delete p.weights[name]; delete p.weightsAt[name]; _savePending(); }",
@@ -146,6 +148,10 @@ AI_CLIENT_MUTANTS = [
 ]
 
 RULES_MUTANTS = [
+    ('activity emoji not checked', "  if(out.activityEmoji != null && !(typeof out.activityEmoji === 'string' && /^[^\\x00-\\x7F]{1,16}$/.test(out.activityEmoji))) delete out.activityEmoji;\n", ""),
+    ('activity emoji may hold markup', "/^[^\\x00-\\x7F]{1,16}$/.test(out.activityEmoji)", "/^.{1,16}$/.test(out.activityEmoji)"),
+    ('activity emoji of any length', "/^[^\\x00-\\x7F]{1,16}$/.test(out.activityEmoji)", "/^[^\\x00-\\x7F]+$/.test(out.activityEmoji)"),
+    ('a null activity emoji dropped', "  if(out.activityEmoji != null && !(typeof", "  if(!(typeof"),
     ('bad dates accepted', "  if(isNaN(d)) return null;\n  const num", "  const num"),
     ('negative numbers kept', "const num = (v) => (typeof v === 'number' && isFinite(v) && v >= 0) ? v : 0;", "const num = (v) => (typeof v === 'number' && isFinite(v)) ? v : 0;"),
     ('validator mutates its input', "  const out = Object.assign({}, s);\n  out.date = d;", "  const out = s;\n  out.date = d;"),

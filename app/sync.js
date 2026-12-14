@@ -1060,8 +1060,8 @@ function _mergeCloudProfileRow(row){
   return m.fromLocal;
 }
 // Applies a profile blob (a merge result) to this device's state. The cloud's
-// data is untrusted input: user-named collections (their names reach HTML) are
-// sanitised when the sanitisers are available.
+// data is untrusted input: user-named collections (their names reach HTML) and
+// Path records are sanitised when the sanitisers are available.
 function _applyProfileBlob(blob){
   if(typeof _shrinkStoredPhoto === 'function') setTimeout(() => { _shrinkStoredPhoto(); }, 0);   // a full-size photo from another device is stored small
   // Fields the blob does not set start from defaults: a new user never inherits
@@ -1070,6 +1070,8 @@ function _applyProfileBlob(blob){
   Object.assign(userProfile, { firstName:'', lastName:'', email:'', gender:'', dob:'', heightCM:180, weight:80 });
   if (Array.isArray(blob.customWorkouts) && typeof _sanitiseCustomWorkouts === 'function') blob.customWorkouts = _sanitiseCustomWorkouts(blob.customWorkouts);
   if (Array.isArray(blob.customHIITs) && typeof _sanitiseCustomHIITs === 'function') blob.customHIITs = _sanitiseCustomHIITs(blob.customHIITs);
+  if (blob.userPath && typeof _sanitisePath === 'function') blob.userPath = _sanitisePath(blob.userPath);
+  if (Array.isArray(blob.pathHistory) && typeof _sanitisePathHistory === 'function') blob.pathHistory = _sanitisePathHistory(blob.pathHistory);
   if (_isPlainObj(blob.userProfile)) Object.assign(userProfile, blob.userProfile);
   if (typeof blob.todayProg === 'string' && blob.todayProg) todayProg = blob.todayProg;
   if (Array.isArray(blob.customWorkouts)) {

@@ -768,7 +768,8 @@ def gate_wiring(html, js):
 # refresh_token — plus the user's email to the browser console. Nothing on an
 # auth path may log a response body, a token, a password, or an email.
 AUTH_FUNCS = ['authLogin', 'authSignup', 'refreshAuthToken', 'sendPasswordReset', '_authFail', '_authPost',
-              'sendConfirmationEmail', 'deleteUserAccount', 'authLogout', 'saveAuthState']
+              'sendConfirmationEmail', 'deleteUserAccount', 'authLogout', 'saveAuthState',
+              '_authEndSession', '_authServerSignOut']
 # Bare identifiers that must never be passed to console.* on an auth path.
 FORBIDDEN_ARGS = ['data', 'token', 'password', 'email', 'authToken', 'authRefreshToken',
                   'refreshToken', 'newToken', 'newRefresh', 'user', 'currentUser',
@@ -6200,7 +6201,8 @@ P4_CLIENT_SCENARIOS = {
  'sign-out removes this device with the token it had, even after the token is cleared': r"""
    LS[PUSH_PREFS_KEY] = JSON.stringify({ enabled:true, hour:7, days:[1], endpoint: SUB.endpoint });
    var p = _pushSignOutCleanup(); authToken = null;   // authLogout clears the token synchronously
-   await p;
+   var ended = await p;
+   if(ended !== false) return 'claims to have ended the session it never touched';
    if(FETCHES.length !== 1) return 'no server call';
    var f = FETCHES[0];
    if(f[0] !== 'https://sb.test/rest/v1/rpc/push_unsubscribe' || f[1].headers.Authorization !== 'Bearer tok-OLD' || JSON.parse(f[1].body).p_endpoint !== SUB.endpoint) return JSON.stringify(f);
@@ -6210,14 +6212,17 @@ P4_CLIENT_SCENARIOS = {
    LS[PUSH_PREFS_KEY] = JSON.stringify({ enabled:true, hour:7, days:[1], endpoint: SUB.endpoint });
    authRefreshToken = 'refresh-OLD';
    FETCH_PLAN = [401, { access_token:'tok-NEW' }, 204];
-   var p = _pushSignOutCleanup(); authToken = null; authRefreshToken = null; await p;
+   var p = _pushSignOutCleanup(); authToken = null; authRefreshToken = null; var ended = await p;
    if(FETCHES.length < 3 || FETCHES[2][1].headers.Authorization !== 'Bearer tok-NEW' || JSON.parse(FETCHES[1][1].body).refresh_token !== 'refresh-OLD') return 'refresh path ' + JSON.stringify(FETCHES.map(function(f){ return f[0]; }));
+   if(ended !== true) return 'ended the refreshed session but did not say so (sign-out would end it again)';
+   if(!FETCHES.some(function(f){ return f[0] === 'https://sb.test/auth/v1/logout?scope=local' && f[1].headers.Authorization === 'Bearer tok-NEW'; })) return 'the refreshed session must end on this device only: ' + JSON.stringify(FETCHES.map(function(f){ return f[0]; }));
    if(LS[PUSH_FORGET_KEY]) return 'remembered an endpoint that was removed';
    if(ORDER[0] !== 'unsub') return 'browser subscription must be killed before the network calls ' + ORDER;
    if(!FETCHES.some(function(f){ return /auth\/v1\/logout/.test(f[0]); })) return 'the session minted by the refresh is not ended';
    FETCHES = []; UNSUB = 0; authToken = 'tok-B'; authRefreshToken = null; FETCH_PLAN = ['throw'];
-   var p2 = _pushSignOutCleanup(); authToken = null; await p2;
+   var p2 = _pushSignOutCleanup(); authToken = null; var ended2 = await p2;
    if(LS[PUSH_FORGET_KEY] !== SUB.endpoint || UNSUB !== 1) return 'offline sign-out must remember the endpoint and kill it locally';
+   if(ended2 !== false) return 'offline cleanup claims to have ended the session';
    // next sign-in (any account) removes it
    authToken = 'tok-C'; RPC = [];
    await _pushFlushForget();
@@ -6318,7 +6323,11 @@ P4_DELETE_STUBS = r"""
 var LS = { a:'1' }; var localStorage = { getItem: function(k){ return LS[k] || null; }, setItem: function(k, v){ LS[k] = v; }, removeItem: function(k){ delete LS[k]; }, clear: function(){ LS = {}; } };
 var TOASTS = []; function showToast(m){ TOASTS.push(m); }
 var PUSHR = null;
-function sbFetch(path, o){ if(path === 'rpc/push_unsubscribe_all'){ if(PUSHR && PUSHR.err){ o.onError && o.onError(PUSHR.err, PUSHR.text || ''); return Promise.resolve(null); } return Promise.resolve({ ok:true }); }
+// delete_account.sql not installed (404 PGRST202) unless a scenario sets ACCR: the
+// scenarios here cover the app-side deletes that run without it.
+var ACCR = { err:404, text:'{"code":"PGRST202","message":"Could not find the function public.delete_my_account"}' }, ACCCALLS = 0;
+function sbFetch(path, o){ if(path === 'rpc/delete_my_account'){ ACCCALLS++; if(ACCR && ACCR.err){ o.onError && o.onError(ACCR.err, ACCR.text || ''); return Promise.resolve(null); } return Promise.resolve(ACCR); }
+  if(path === 'rpc/push_unsubscribe_all'){ if(PUSHR && PUSHR.err){ o.onError && o.onError(PUSHR.err, PUSHR.text || ''); return Promise.resolve(null); } return Promise.resolve({ ok:true }); }
   if(path === 'rpc/share_revoke_all') return Promise.resolve({ ok:true }); return Promise.resolve([]); }
 function getCurrentUserId(){ return 'u1'; } var _dashDisabled = false, _dashTimer = null, _authExpiredToastShown = false;
 function clearTimeout(){} function fetch(){ return Promise.resolve({ ok:true }); } var SB_URL = 'x', SB_KEY = 'y', authToken = 't';
@@ -6431,7 +6440,7 @@ def gate_reminders_server(html, js, sql=None, core_src=None, api=None, sched=Non
     for fn in ['_pushPrefsNormalize', '_pushLoadPrefs', '_pushSavePrefs', '_pushPathDays', '_pushEffectiveDays', '_pushLabelFor', '_pushEndpointOk',
                '_pushDaysMask', '_pushMaskDays', '_pushDayLabels', '_pushServerPrefs', '_pushAdoptServer', '_pushPrefsBody', '_pushPathRotation',
                '_pushB64ToBytes', '_pushSameKey', '_pushCurrentSub', '_pushRpc', '_pushStatus', 'pushDisableReminders',
-               'pushDisableAllDevices', '_pushSignOutCleanup', '_pushFlushForget', '_pushTurnedOffHere', '_pushSyncPrefs', '_pushSubscribe',
+               'pushDisableAllDevices', '_authEndSession', '_pushSignOutCleanup', '_pushFlushForget', '_pushTurnedOffHere', '_pushSyncPrefs', '_pushSubscribe',
                '_pushPostTest', 'pushSendTest', '_pushEndpointOk', '_pushExclusive', '_pushDisableRemindersNow', '_pushDisableAllDevicesNow',
                '_pushSendTestNow', '_pushSyncPrefsNow', '_pushScheduleSync', 'pushUseDeviceTz', '_pushPrefsChanged']:
         src = _decl_keep_async(js, fn)
@@ -7669,6 +7678,20 @@ function posts(re){ return __calls.filter(c => c.method === 'POST' && re.test(c.
 '''
 
 SYNC_MODULE_SCENARIOS = {
+    "cloud profile: Path records go through the page's sanitisers when it has them": r'''
+      // The module alone (no page): applied as they come.
+      _applyProfileBlob({ userPath: { id: 'p0', programme: 'ULF' }, pathHistory: [{ id: 'h0' }] });
+      if (!userPath || userPath.id !== 'p0' || pathHistory.length !== 1) return false;
+      // With the page's sanitisers: what they refuse is never used or stored.
+      globalThis._sanitisePath = function(p){ return p.programme === 'BAD' ? null : Object.assign({}, p, { clean: 1 }); };
+      globalThis._sanitisePathHistory = function(a){ return a.filter(function(r){ return r.id !== 'bad'; }).map(function(r){ return Object.assign({}, r, { clean: 1 }); }); };
+      _applyProfileBlob({ userPath: { id: 'p1', programme: 'BAD' }, pathHistory: [{ id: 'bad' }, { id: 'h1' }] });
+      if (userPath !== null || localStorage.getItem('maxgainz_path') !== null) return false;
+      if (pathHistory.length !== 1 || pathHistory[0].id !== 'h1' || pathHistory[0].clean !== 1) return false;
+      if (JSON.parse(localStorage.getItem('maxgainz_pathHistory'))[0].clean !== 1) return false;
+      _applyProfileBlob({ userPath: { id: 'p2', programme: 'ULF' } });
+      return userPath.id === 'p2' && userPath.clean === 1 && JSON.parse(localStorage.getItem('maxgainz_path')).clean === 1;
+    ''',
     'session extras: uploaded in meta, read back, kept on reload, queued copies counted and persisted': r'''
       __net = (p, o) => o.method === 'POST' && /^sessions/.test(p) ? [{ id: 'x1' }] : [];
       const s = { date: new Date('2026-12-01T10:00:00Z'), day: 'Push', adhoc: true, progKey: 'PPL' };
@@ -8416,6 +8439,15 @@ def gate_ai_module(html, js, root=None):
 # alone with a console (nothing may run at load time), then with app/session.js
 # (its documented earlier-module dependency: calc1RM) — no HTML parsing.
 RULES_SCENARIOS = {
+    'session contract: an activity emoji is kept only with no ASCII in it (it is shown inside HTML); null stays null': r"""
+      const at = '2026-12-01T10:00:00Z';
+      const keep = ['🏃', '🚶‍♂️', '🧘🏽‍♀️', '🏃'.repeat(8)];
+      for (const e of keep) if (_validateSession({ date: at, manualActivity: true, activityEmoji: e }).activityEmoji !== e) return false;
+      const drop = ['<img src=x onerror=alert(1)>', '🏃<b>', 'x', '', 5, {}, ['🏃'], '🏃'.repeat(9)];
+      for (const e of drop) if ('activityEmoji' in _validateSession({ date: at, manualActivity: true, activityEmoji: e })) return false;
+      const n = _validateSession({ date: at, activityEmoji: null });
+      return 'activityEmoji' in n && n.activityEmoji === null && !('activityEmoji' in _validateSession({ date: at }));
+    """,
     'session contract: bad date refused, numbers sanitised, ids kept, input untouched': r"""
       const raw = { date: '2026-11-20T10:00:00Z', day: '', volume: NaN, durationMin: -5, exercises: '3', cloud_id: 'c1', client_id: 'k',
         setLog: { Bench: { sets: 3, weight: 'x', reps: 'bad', rpe: [8, 11, 'x', 7] } } };
@@ -9682,104 +9714,577 @@ def gate_batchb_page(html, js):
     return not problems
 
 
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Gate 46 — privacy (December 2026 audit, batch C)
+#   C1 "Delete My Account" deletes the login too: ONE server call
+#      (supabase/delete_account.sql) that removes everything or nothing. This
+#      device is cleared only after it succeeded; a refusal or no reply clears
+#      nothing and says so. Without the SQL installed the app deletes what it
+#      can reach and says the sign-in (email) remains — never "all your data
+#      has been removed" when it wasn't.
+#   C2 the exercise video is built as an element: the proxy's URL never enters
+#      HTML, and only an absolute https URL is used.
+#   C3 sign-out ends this device's session on the server (scope=local — never
+#      every device), after the reminder cleanup, with a fresh token when the
+#      old one expired; it never waits more than 8 s and never throws.
+#   C4 Path records and activity emoji from storage, the cloud and imported
+#      files are cleaned before they reach the page (well-formed ones unchanged),
+#      and the raw render spots are escaped as well.
+#   C5 sign-out removes the account's custom HIITs from the runtime list, and
+#      deleting a custom HIIT never removes a built-in with the same name.
+# Every scenario runs the real functions from index.html.
+# ─────────────────────────────────────────────────────────────────────────────
+BATCHC_DELETE_STUBS = r"""
+var LS = { a:'1' }; var localStorage = { getItem: function(k){ return k in LS ? LS[k] : null; }, setItem: function(k, v){ LS[k] = String(v); }, removeItem: function(k){ delete LS[k]; }, clear: function(){ LS = {}; } };
+var TOASTS = []; function showToast(m){ TOASTS.push(m); }
+var CALLS = [], FETCHES = [];
+var ACCR = { ok:true }, SHARER = { ok:true }, PUSHR = { ok:true }, SESSR = [], WEIGHTR = [];
+function _reply(x, o){
+  if(x === 'noreply') return Promise.resolve(null);
+  if(x && x.err){ if(o && o.onError) o.onError(x.err, x.text || ''); return Promise.resolve(null); }
+  return Promise.resolve(x);
+}
+function sbFetch(path, o){
+  CALLS.push(((o && o.method) || 'GET') + ' ' + path.split('?')[0]);
+  if(path === 'rpc/delete_my_account') return _reply(ACCR, o);
+  if(path === 'rpc/share_revoke_all') return _reply(SHARER, o);
+  if(path === 'rpc/push_unsubscribe_all') return _reply(PUSHR, o);
+  if(path.indexOf('sessions?') === 0) return _reply(SESSR, o);
+  if(path.indexOf('custom_weights?') === 0) return _reply(WEIGHTR, o);
+  return Promise.resolve([]);
+}
+function fetch(u, o){ FETCHES.push(u); return Promise.resolve({ ok:true, status:204 }); }
+function getCurrentUserId(){ return 'u1'; } var _dashDisabled = false, _dashTimer = null, _authExpiredToastShown = false;
+function clearTimeout(){} var SB_URL = 'https://sb.test', SB_KEY = 'anon', authToken = 'tok';
+var SAVED = []; function saveAuthState(a, b){ SAVED.push([a, b]); }
+var RELOAD = 0; var location = { reload: function(){ RELOAD++; } };
+var caches = { delete: function(){ return Promise.resolve(true); } }; var MEDIA_CACHE_NAME = 'media', PUSH_META_CACHE = 'pushmeta';
+var UNSUB = 0; function _pushCurrentSub(){ return Promise.resolve({ unsubscribe: function(){ UNSUB++; return Promise.resolve(true); } }); }
+function cleared(){ return RELOAD === 1 && !('a' in LS) && UNSUB === 1 && SAVED.length === 1; }
+function untouched(){ return RELOAD === 0 && LS.a === '1' && UNSUB === 0 && SAVED.length === 0; }
+"""
+BATCHC_DELETE_SCENARIOS = {
+ 'C1: one server call deletes the account and its login; this device is cleared only after it succeeded': r"""
+   ACCR = { ok:true }; await deleteUserAccount();
+   if(CALLS.join() !== 'POST rpc/delete_my_account') return 'calls: ' + CALLS.join();
+   if(!cleared()) return 'device not cleared: reload ' + RELOAD + ', unsubscribed ' + UNSUB;
+   var t = TOASTS.join();
+   if(!/login/.test(t) || /NOT|still exists/.test(t)) return 'toast: ' + t;
+   return true;""",
+ 'C1: a refusal deletes nothing, triggers no app-side deletes and clears nothing': r"""
+   var cases = [{ err:500, text:'boom' }, { err:403, text:'denied' }, { err:404, text:'Not Found' }, { ok:false, reason:'auth' }];
+   for(var i = 0; i < cases.length; i++){
+     CALLS = []; TOASTS = []; ACCR = cases[i]; await deleteUserAccount();
+     if(CALLS.join() !== 'POST rpc/delete_my_account') return JSON.stringify(cases[i]) + ' → calls ' + CALLS.join();
+     if(!untouched()) return JSON.stringify(cases[i]) + ' cleared the device';
+     if(!/NOT deleted/.test(TOASTS.join())) return JSON.stringify(cases[i]) + ' → toast ' + TOASTS.join();
+   }
+   return true;""",
+ 'C1: no reply says the account may not be deleted, and clears nothing': r"""
+   ACCR = 'noreply'; await deleteUserAccount();
+   if(CALLS.join() !== 'POST rpc/delete_my_account' || !untouched()) return 'calls ' + CALLS.join() + ', reload ' + RELOAD;
+   if(!/may not be deleted/.test(TOASTS.join())) return 'toast: ' + TOASTS.join();
+   return true;""",
+ 'C1: without delete_account.sql the app deletes what it can reach and says the sign-in remains': r"""
+   ACCR = { err:404, text:'{"code":"PGRST202","message":"Could not find the function public.delete_my_account"}' };
+   await deleteUserAccount();
+   if(CALLS.join() !== 'POST rpc/delete_my_account,POST rpc/share_revoke_all,POST rpc/push_unsubscribe_all,DELETE sessions,DELETE custom_weights') return 'calls: ' + CALLS.join();
+   if(!cleared()) return 'device not cleared';
+   if(FETCHES.indexOf('https://sb.test/auth/v1/logout?scope=global') === -1) return 'the remaining login is not signed out on every device: ' + FETCHES.join();
+   var t = TOASTS.join();
+   if(!/sign-in \(email\) still exists/.test(t) || /all your data/.test(t)) return 'toast: ' + t;
+   return true;""",
+ 'C1: without the SQL, an app-side delete that fails still stops everything': r"""
+   ACCR = { err:404, text:'{"code":"PGRST202"}' }; SESSR = { err:500, text:'x' }; await deleteUserAccount();
+   if(!untouched() || !/NOT deleted/.test(TOASTS.join()) || !/workout history/.test(TOASTS.join())) return 'reload ' + RELOAD + ': ' + TOASTS.join();
+   return true;""",
+}
+
+BATCHC_VIDEO_STUBS = r"""
+var ELEMS = {}, HTML_SET = [];
+function mkEl(tag){
+  var e = { tagName: tag, attrs: {}, style: {}, children: [], played: 0,
+    setAttribute: function(k, v){ this.attrs[k] = String(v); },
+    appendChild: function(c){ this.children.push(c); return c; },
+    querySelector: function(){ return null; },
+    play: function(){ this.played++; return Promise.resolve(); } };
+  Object.defineProperty(e, 'innerHTML', { set: function(v){ HTML_SET.push(String(v)); this.children = []; }, get: function(){ return ''; } });
+  Object.defineProperty(e, 'textContent', { set: function(){ this.children = []; }, get: function(){ return ''; } });
+  return e;
+}
+var document = { getElementById: function(id){ return ELEMS[id] || null; }, createElement: function(t){ return mkEl(t); } };
+var window = {};
+var BAILS = 0; function _v2Bail(){ BAILS++; }
+var REPLY = null; function fetch(){ return Promise.resolve({ ok: true, json: function(){ return Promise.resolve(REPLY); } }); }
+function setTimeout(){ return 1; } function clearTimeout(){}
+// jsc has no URL: a stand-in for the cases below (node checks _httpsUrl against the real one).
+function URL(s){
+  var m = /^([A-Za-z][A-Za-z0-9+.-]*):(\/\/([^\/?#]*))?([\s\S]*)$/.exec(String(s));
+  if(!m) throw new TypeError('Invalid URL');
+  var scheme = m[1].toLowerCase();
+  if(/^(https?|wss?|ftp)$/.test(scheme) && !m[3]) throw new TypeError('Invalid URL');
+  this.protocol = scheme + ':';
+  this.href = this.protocol + (m[2] !== undefined ? '//' + m[3].toLowerCase() : '') + m[4].replace(/"/g, '%22').replace(/ /g, '%20').replace(/</g, '%3C').replace(/>/g, '%3E');
+}
+function tick(){ var p = Promise.resolve(); for(var i = 0; i < 20; i++) p = p.then(function(){}); return p; }
+"""
+BATCHC_VIDEO_SCENARIOS = {
+ 'C2: the video URL never enters HTML; one with a quote in it stays an inert address': r"""
+   ELEMS.fgV2Wrap = mkEl('div'); REPLY = { videoUrl: 'https://cdn.test/a.mp4" onerror="alert(1)' };
+   _loadV2Video('exr_1'); await tick();
+   if(HTML_SET.length) return 'markup written: ' + HTML_SET[0];
+   var v = ELEMS.fgV2Wrap.children[0];
+   if(!v || v.tagName !== 'video' || ELEMS.fgV2Wrap.children.length !== 1) return 'no single video element';
+   if(typeof v.src !== 'string' || v.src.indexOf('https://cdn.test/a.mp4') !== 0 || v.src.indexOf('"') !== -1) return 'src ' + v.src;
+   if('onerror' in v.attrs) return 'an onerror attribute was set';
+   return true;""",
+ 'C2: a normal https video plays muted and inline, and a failing one falls back': r"""
+   ELEMS.fgV2Wrap = mkEl('div'); REPLY = { videoUrl: 'https://cdn.test/b.mp4' };
+   _loadV2Video('exr_2'); await tick();
+   var v = ELEMS.fgV2Wrap.children[0];
+   if(!v || v.src !== 'https://cdn.test/b.mp4' || v.muted !== true || v.played !== 1 || v.preload !== 'metadata') return JSON.stringify(v && { src: v.src, muted: v.muted, played: v.played });
+   var need = ['muted', 'loop', 'autoplay', 'playsinline', 'webkit-playsinline'];
+   for(var i = 0; i < need.length; i++) if(!(need[i] in v.attrs)) return 'attribute missing: ' + need[i];
+   if(typeof v.onerror !== 'function') return 'no error fallback';
+   v.onerror(); if(BAILS !== 1) return 'a failing video does not fall back';
+   return true;""",
+ 'C2: anything but an absolute https URL falls back without a video': r"""
+   var bad = ['javascript:alert(1)', 'http://cdn.test/a.mp4', 'data:video/mp4;base64,AAAA', '//cdn.test/a.mp4', '/a.mp4', '', 42, null];
+   for(var i = 0; i < bad.length; i++){
+     ELEMS.fgV2Wrap = mkEl('div'); BAILS = 0; REPLY = { videoUrl: bad[i] };
+     _loadV2Video('exr_3'); await tick();
+     if(ELEMS.fgV2Wrap.children.length || HTML_SET.length || BAILS !== 1) return JSON.stringify(bad[i]) + ' was used';
+   }
+   return true;""",
+}
+
+BATCHC_NODE_URL_TEST = r"""
+const src = require('fs').readFileSync(process.argv[2], 'utf8');
+const _httpsUrl = new Function(src + '\nreturn _httpsUrl;')();
+const out = [];
+const want = [
+  ['https://cdn.test/b.mp4', 'https://cdn.test/b.mp4'],
+  ['HTTPS://CDN.test/b.mp4?x=1', 'https://cdn.test/b.mp4?x=1'],
+  ['javascript:alert(1)', null], ['http://cdn.test/a.mp4', null], ['data:video/mp4;base64,AAAA', null],
+  ['//cdn.test/a.mp4', null], ['/a.mp4', null], ['', null], [42, null], [null, null], [{}, null],
+  ['https://cdn.test/' + 'a'.repeat(3000), null],
+];
+want.forEach(([v, w]) => { const r = _httpsUrl(v); if(r !== w) out.push(JSON.stringify(v).slice(0, 40) + ' → ' + r); });
+const q = _httpsUrl('https://cdn.test/a.mp4" onerror="alert(1)');
+if(!q || /["<> ]/.test(q)) out.push('a quote survives: ' + q);
+console.log(out.length ? 'FAIL ' + out.join(' | ') : 'PASS');
+"""
+
+BATCHC_SIGNOUT_STUBS = r"""
+var LS = {}; var localStorage = { getItem: function(k){ return k in LS ? LS[k] : null; }, setItem: function(k, v){ LS[k] = String(v); }, removeItem: function(k){ delete LS[k]; } };
+function _mkEl(){ return { style: {}, classList: { add: function(){}, remove: function(){} }, value: '', innerHTML: '', src: '' }; }
+var document = { getElementById: function(){ return _mkEl(); }, querySelector: function(){ return _mkEl(); } };
+var caches = { delete: function(){ return Promise.resolve(true); } };
+var ORDER = [], FETCHES = [], PLAN = [];
+function fetch(u, o){
+  FETCHES.push({ u: u, o: o }); ORDER.push('fetch ' + u);
+  var x = PLAN.length ? PLAN.shift() : 204;
+  if(x === 'throw') return Promise.reject(new TypeError('offline'));
+  if(typeof x === 'number') return Promise.resolve({ ok: x >= 200 && x < 300, status: x, json: function(){ return Promise.resolve({}); } });
+  return Promise.resolve({ ok: true, status: 200, json: function(){ return Promise.resolve(x); } });
+}
+var SB_URL = 'https://sb.test', SB_KEY = 'anon';
+var authToken = 'tok-A', authRefreshToken = 'ref-A';
+function saveAuthState(u, t, r){ ORDER.push('saveAuthState'); authToken = t; authRefreshToken = r || null; }
+var PUSH_RELEASE = null;
+function _pushSignOutCleanup(){ ORDER.push('reminder cleanup with ' + authToken); return new Promise(function(res){ PUSH_RELEASE = function(v){ ORDER.push('reminder cleanup done'); res(v); }; }); }
+var TIMERS = []; function setTimeout(f){ TIMERS.push(f); return TIMERS.length; } function clearTimeout(){}
+function _stashUnsynced(){} function _sessionTabShown(){ return false; } var _activeSessionOwner = null;
+function getCurrentUserId(){ return 'user-A'; } function _clearActiveSnapshot(){}
+var _reauthMode = false, _dashDisabled = false, _dashTimer = null;
+var completedSessions = [], customWeights = {}, userProfile = {}, customWorkouts = [], customHIITs = [];
+var todayProg = 'HIIT', userPath = null, pathHistory = [], bodyWeightLog = [], measurementsLog = [], dailyNotes = {}, sessionFeel = {}, pbLifts = [], _DEFAULT_PB_LIFTS = [];
+var userPreferences = {}; function _aiPrefsNormalize(){ return {}; }
+var AI_COHORT_KEY = 'k1', AI_FLAG_KEYS = {}, AI_PREFS_KEY = 'k2', AI_AUDIT_KEY = 'k3', AI_METRICS_KEY = 'k4', PUSH_PREFS_KEY = 'k5', PUSH_META_CACHE = 'k6', OFFLINE_METRICS_KEY = 'k7', OFFLINE_SESS_KEY = 'k8', SHARE_LINKS_KEY = 'k9';
+var _share = null, _shareList = [], AI_CACHE_KEY = 'k10', AI_CONSENT_SYNC_KEY = 'k11', COACH_ACCEPT_KEY = 'k12', _nlState = null;
+var _pending = null, _syncRetryTimer = null, _syncBackoff = 0, _cloudLoadedThisPage = true, _lastSyncError = null, _sessUploading = new Set(), _profileQueued = null;
+var PENDING_KEY = 'k13', LAST_SYNC_KEY = 'k14', HYDRATED_KEY = 'k15', PROFILE_SEEN_KEY = 'k16', PROFILE_CLOCK_KEY = 'k17', PHOTO_OUT_KEY = 'k18', STORAGE_KEY = 'k19';
+function _authShow(){}
+var CONFIRM = true; function confirm(){ return CONFIRM; } function saveCustomHIITsStore(){} function renderHIITProg(){}
+var HIIT = [{ name:'Tabata Blast' }, { name:'Core Crusher' }];
+function names(){ return HIIT.map(function(h){ return h.name; }).join(); }
+function logouts(){ return FETCHES.filter(function(f){ return /\/auth\/v1\/logout/.test(f.u); }); }
+function tick(){ var p = Promise.resolve(); for(var i = 0; i < 30; i++) p = p.then(function(){}); return p; }
+"""
+BATCHC_SIGNOUT_SCENARIOS = {
+ 'C3+C5: sign-out ends this device\'s session with the token it had, after the reminder cleanup; the account\'s HIITs leave the list': r"""
+   customHIITs.push({ name:'Knee rehab' }); HIIT.push({ name:'Knee rehab' }); HIIT.push({ name:'A template' });
+   authLogout();
+   if(names() !== 'Tabata Blast,Core Crusher') return 'HIIT list after sign-out: ' + names();
+   if(customHIITs.length || authToken !== null) return 'custom HIITs or token kept';
+   await tick();
+   if(FETCHES.length) return 'went to the server before the reminder cleanup finished: ' + FETCHES[0].u;
+   PUSH_RELEASE(undefined); await tick();
+   var l = logouts();
+   if(l.length !== 1 || l[0].u !== 'https://sb.test/auth/v1/logout?scope=local') return 'logout calls: ' + JSON.stringify(FETCHES.map(function(f){ return f.u; }));
+   if(l[0].o.method !== 'POST' || l[0].o.headers.Authorization !== 'Bearer tok-A' || l[0].o.keepalive !== true) return JSON.stringify(l[0].o);
+   if(ORDER[0] !== 'reminder cleanup with tok-A') return 'order: ' + ORDER.join(' > ');
+   return true;""",
+ 'C3: an expired token is traded for a fresh one, then this device\'s session ends': r"""
+   PLAN = [401, { access_token:'tok-NEW', refresh_token:'ref-NEW' }, 204];
+   authLogout(); PUSH_RELEASE(undefined); await tick();
+   var u = FETCHES.map(function(f){ return f.u; });
+   if(u.join() !== 'https://sb.test/auth/v1/logout?scope=local,https://sb.test/auth/v1/token?grant_type=refresh_token,https://sb.test/auth/v1/logout?scope=local') return u.join();
+   if(JSON.parse(FETCHES[1].o.body).refresh_token !== 'ref-A') return 'refreshed with ' + FETCHES[1].o.body;
+   if(FETCHES[2].o.headers.Authorization !== 'Bearer tok-NEW') return 'ended with ' + FETCHES[2].o.headers.Authorization;
+   return true;""",
+ 'C3: when the reminder cleanup already ended the session, sign-out does not repeat it': r"""
+   authLogout(); PUSH_RELEASE(true); await tick();
+   if(FETCHES.length) return FETCHES.map(function(f){ return f.u; }).join();
+   return true;""",
+ 'C3: a reminder cleanup that never finishes holds sign-out up for 8 s at most': r"""
+   authLogout(); await tick();
+   if(FETCHES.length) return 'did not wait';
+   if(TIMERS.length !== 1) return 'timers ' + TIMERS.length;
+   TIMERS[0](); await tick();
+   if(logouts().length !== 1) return 'never ended the session';
+   return true;""",
+ 'C3: not signed in, offline or refused: no server call or no throw, and never every device': r"""
+   authToken = null; authRefreshToken = null; authLogout(); PUSH_RELEASE(undefined); await tick();
+   if(FETCHES.length) return 'called the server without a token';
+   authToken = 'tok-B'; authRefreshToken = 'ref-B'; PLAN = ['throw', 'throw'];
+   var threw = false; try { authLogout(); } catch(e){ threw = true; }
+   PUSH_RELEASE(undefined); await tick();
+   if(threw) return 'sign-out threw';
+   var r = await _authServerSignOut('tok-C', null, null);
+   if(r !== true) return 'a confirmed end reports ' + r;
+   PLAN = [401]; r = await _authServerSignOut('tok-D', null, null);
+   if(r !== false) return 'a refused end reports ' + r;
+   if(FETCHES.some(function(f){ return /scope=global|logout$/.test(f.u); })) return 'a sign-out reached every device';
+   return true;""",
+ 'C5: deleting a custom HIIT never removes a built-in with the same name': r"""
+   customHIITs.push({ name:'Tabata Blast' }); customHIITs.push({ name:'Mine' }); HIIT.push({ name:'Mine' });
+   deleteCustomHIIT(0);
+   if(names() !== 'Tabata Blast,Core Crusher,Mine') return 'after deleting the look-alike: ' + names();
+   deleteCustomHIIT(0);
+   if(names() !== 'Tabata Blast,Core Crusher') return 'after deleting Mine: ' + names();
+   if(customHIITs.length) return 'customHIITs ' + customHIITs.length;
+   return true;""",
+}
+
+BATCHC_PATH_SCENARIOS = {
+ 'C4: well-formed Paths and history come back unchanged (no false "changed here" uploads)': r"""
+   var paths = [
+     { id:'3f1c2a9e-1b2c-4d5e-8f90-123456789abc', programme:'ULF', duration:8, startDate:'2026-11-02', endDate:'2026-12-28', status:'active',
+       coreSchedule:{ daysPerWeek:3, preferredDays:['Monday','Wednesday','Friday'], variant:'standard' },
+       addOns:[{ type:'HIIT', frequency:2, preferredDays:['Tuesday','Thursday'] }], weeklyReports:[], currentWeek:6, lastReportDate:null },
+     { id:'5b0e7c1d-0000-4000-8000-000000000001', programme:'HIIT', duration:8, startDate:'2026-10-01', endDate:'2026-11-26', status:'completed',
+       coreSchedule:{ daysPerWeek:4, preferredDays:['Monday','Tuesday','Thursday','Saturday'], variant:'standard' }, hiitSeries:'summer-series',
+       equipmentDefault:'home', addOns:[], weeklyReports:[], currentWeek:8, lastReportDate:null },
+     { id:'5b0e7c1d-0000-4000-8000-000000000002', programme:'library:531-bbb', duration:12, startDate:'2026-09-07', endDate:'2026-11-30', status:'active',
+       coreSchedule:{ daysPerWeek:4, preferredDays:['Monday','Tuesday','Thursday','Friday'], variant:'6day' }, addOns:[{ type:'ULF', frequency:1, preferredDays:['Saturday'] }],
+       weeklyReports:[], currentWeek:1, lastReportDate:null }
+   ];
+   for(var i = 0; i < paths.length; i++){ var a = JSON.stringify(paths[i]), b = JSON.stringify(_sanitisePath(JSON.parse(a))); if(a !== b) return 'changed:\n' + a + '\n' + b; }
+   var hist = [
+     { id:'3f1c2a9e-1b2c-4d5e-8f90-123456789abc', programme:'ULF', name:'Upper / Lower / Full Body', hiitSeries:null, startDate:'2026-09-01', endDate:'2026-10-27', duration:8,
+       completedDate:'2026-10-28', sessions:22, adhocSessions:3, volume:123456, minutes:1320, plannedSessions:24, adherencePct:92, celebrated:true },
+     { id:'5b0e7c1d-0000-4000-8000-000000000003', programme:'HIIT', name:'Summer Series', hiitSeries:'summer-series', startDate:'2026-06-01', endDate:'2026-07-27', duration:8,
+       completedDate:'2026-07-28', sessions:0, adhocSessions:0, volume:0, minutes:0, plannedSessions:0, adherencePct:null, celebrated:false }
+   ];
+   var h = JSON.stringify(_sanitisePathHistory(JSON.parse(JSON.stringify(hist))));
+   if(h !== JSON.stringify(hist)) return 'history changed: ' + h;
+   return true;""",
+ 'C4: markup or junk in a Path never survives': r"""
+   var X = '<img src=x onerror=alert(1)>';
+   if(_sanitisePath({ programme: X, duration:8, startDate:'2026-11-02' }) !== null) return 'hostile programme kept';
+   if(_sanitisePath({ programme:'ULF', duration:'8"><img src=x onerror=alert(1)>', startDate:'2026-11-02' }) !== null) return 'hostile duration kept';
+   if(_sanitisePath({ programme:'ULF', duration:8, startDate: X }) !== null) return 'hostile start date kept';
+   if(_sanitisePath('ULF') !== null || _sanitisePath([1]) !== null || _sanitisePath(null) !== null) return 'non-object accepted';
+   var durs = [0, -4, 53, 8.5, '', null, '8 weeks', true];
+   for(var d = 0; d < durs.length; d++) if(_sanitisePath({ programme:'ULF', duration: durs[d], startDate:'2026-11-02' }) !== null) return 'duration ' + JSON.stringify(durs[d]) + ' accepted';
+   if(!_sanitisePath({ programme:'ULF', duration:52, startDate:'2026-11-02' }) || !_sanitisePath({ programme:'ULF', duration:1, startDate:'2026-11-02' })) return 'durations 1 and 52 refused';
+   var cw = _sanitisePath({ programme:'ULF', duration:8, startDate:'2026-11-02', currentWeek:61, coreSchedule:{ daysPerWeek:8, preferredDays:['Monday','Friday'] }, addOns:[{ type:'HIIT', frequency:8, preferredDays:[] }] });
+   if(cw.currentWeek !== 1 || cw.coreSchedule.daysPerWeek !== 2 || cw.addOns[0].frequency !== 0) return 'out-of-range numbers kept: ' + JSON.stringify(cw);
+   if(_sanitisePath({ programme:'x'.repeat(81), duration:8, startDate:'2026-11-02' }) !== null || _sanitisePath({ programme:'ULF', duration:8, startDate:'2026-13-45' }) !== null) return 'over-long programme or impossible date accepted';
+   var p = _sanitisePath({ id: X, programme:'PPL', duration:'6', startDate:'2026-11-02', endDate: X, status: X,
+     coreSchedule:{ daysPerWeek: X, preferredDays:['Monday', X, 3], variant: X },
+     addOns:[{ type: X, frequency:2, preferredDays:['Monday'] }, { type:'HIIT', frequency: X, preferredDays:[X, 'Friday'] }, 'junk', null],
+     hiitSeries: X, equipmentDefault: X, currentWeek: X, weeklyReports: X, lastReportDate: X });
+   var j = JSON.stringify(p);
+   if(/<|onerror/.test(j)) return 'markup kept: ' + j;
+   if(p.duration !== 6 || p.endDate !== getPathEndDate('2026-11-02', 6) || p.status !== 'active' || 'id' in p) return j;
+   if(JSON.stringify(p.coreSchedule) !== '{"daysPerWeek":1,"preferredDays":["Monday"]}') return 'coreSchedule ' + JSON.stringify(p.coreSchedule);
+   if(JSON.stringify(p.addOns) !== '[{"type":"HIIT","frequency":0,"preferredDays":["Friday"]}]') return 'addOns ' + JSON.stringify(p.addOns);
+   if('hiitSeries' in p || 'equipmentDefault' in p || p.currentWeek !== 1 || JSON.stringify(p.weeklyReports) !== '[]' || p.lastReportDate !== null) return j;
+   if(JSON.stringify(_sanitisePath(JSON.parse(j))) !== j) return 'cleaning twice changes it (every load would upload again): ' + j;
+   var bare = _sanitisePath({ programme:'ULF', duration:8, startDate:'2026-11-02' });
+   if(!bare || !Array.isArray(bare.addOns) || !Array.isArray(bare.coreSchedule.preferredDays) || bare.coreSchedule.daysPerWeek !== 3) return 'a bare Path is not made usable: ' + JSON.stringify(bare);
+   var h = _sanitisePathHistory([{ id:'h1', programme: X, name:'Pull\u0007 day', hiitSeries: X, startDate: X, duration: X, sessions:'<img>', adhocSessions: -3, volume:'12', adherencePct:'250', celebrated:'yes' },
+                                 { id: X, name:'bad id' }, { name:'no id' }, null, 'junk']);
+   if(h.length !== 1) return 'records kept: ' + h.length;
+   var r = h[0];
+   if('programme' in r || 'startDate' in r || 'duration' in r || r.hiitSeries !== null || r.name !== 'Pull day') return JSON.stringify(r);
+   if(r.sessions !== 0 || r.adhocSessions !== 0 || r.volume !== 12 || r.adherencePct !== null || r.celebrated !== false) return JSON.stringify(r);
+   if(JSON.stringify(_sanitisePathHistory(JSON.parse(JSON.stringify(h)))) !== JSON.stringify(h)) return 'cleaning history twice changes it';
+   if(JSON.stringify(_sanitisePathHistory({ length: 1 })) !== '[]') return 'non-array history accepted';
+   return true;""",
+ 'C4: start-up cleans the Path and history it reads from storage': r"""
+   LS['maxgainz_path'] = JSON.stringify({ programme:'<img src=x onerror=alert(1)>', duration:8, startDate:'2026-11-02' });
+   LS['maxgainz_pathHistory'] = JSON.stringify([{ id:'h1', sessions:'<b>9</b>', adherencePct:'"><svg onload=alert(1)>' }]);
+   (0, eval)(BOOT_SRC);
+   if(userPath !== null) return 'hostile stored Path used: ' + JSON.stringify(userPath);
+   if(pathHistory.length !== 1 || pathHistory[0].sessions !== 0 || pathHistory[0].adherencePct !== null) return JSON.stringify(pathHistory);
+   LS['maxgainz_path'] = JSON.stringify({ id:'a', programme:'ULF', duration:8, startDate:'2026-11-02', endDate:'2026-12-28', status:'active', coreSchedule:{ daysPerWeek:3, preferredDays:['Monday'], variant:'standard' }, addOns:[] });
+   (0, eval)(BOOT_SRC);
+   if(!userPath || userPath.programme !== 'ULF') return 'a good stored Path was lost';
+   return true;""",
+ 'C4: a cloud profile with a hostile Path is cleaned before it is applied and stored': r"""
+   _applyProfileBlob({ userPath:{ programme:'ULF', duration:'8"><img src=x onerror=alert(1)>', startDate:'2026-11-02' },
+                       pathHistory:[{ id:'h1', sessions:'<img src=x onerror=alert(1)>' }, { id:'<b>' }] });
+   if(userPath !== null || 'maxgainz_path' in LS) return 'hostile cloud Path applied: ' + JSON.stringify(userPath);
+   if(pathHistory.length !== 1 || pathHistory[0].sessions !== 0 || /img|<b>/.test(LS['maxgainz_pathHistory'])) return 'history ' + LS['maxgainz_pathHistory'];
+   _applyProfileBlob({ userPath:{ programme:'PPL', duration:8, startDate:'2026-11-02', endDate:'2026-12-28', status:'active', coreSchedule:{ daysPerWeek:3, preferredDays:['Monday'], variant:'standard' }, addOns:[] } });
+   if(!userPath || userPath.programme !== 'PPL' || JSON.parse(LS['maxgainz_path']).programme !== 'PPL') return 'a good cloud Path was lost';
+   return true;""",
+ 'C4: an activity emoji is an emoji or nothing': r"""
+   var keep = ['🏃', '🧘', '🏋️', '🏋️‍♂️', '⛳'];
+   for(var i = 0; i < keep.length; i++){ var s = _validateSession({ date:'2026-12-01T10:00:00Z', manualActivity:true, activityEmoji: keep[i] }); if(s.activityEmoji !== keep[i]) return keep[i] + ' dropped'; }
+   var drop = ['<img src=x onerror=alert(1)>', '🏃"><b>', 'a', '', 12, {}, '🏃'.repeat(9)];
+   for(var j = 0; j < drop.length; j++){ var t = _validateSession({ date:'2026-12-01T10:00:00Z', manualActivity:true, activityEmoji: drop[j] }); if('activityEmoji' in t) return JSON.stringify(drop[j]) + ' kept'; }
+   var n = _validateSession({ date:'2026-12-01T10:00:00Z', activityEmoji: null });
+   if(!('activityEmoji' in n) || n.activityEmoji !== null) return 'null (a workout from the cloud) changed';
+   return true;""",
+}
+BATCHC_PATH_STUBS = r"""
+var LS = {}; var localStorage = { getItem: function(k){ return k in LS ? LS[k] : null; }, setItem: function(k, v){ LS[k] = String(v); }, removeItem: function(k){ delete LS[k]; } };
+var userPath = 'unset', pathHistory = 'unset', userProfile = {};
+"""
+
+def _batchc_sql_problems(sql, all_sql):
+    problems = []
+    fn = re.search(r"create or replace function public\.delete_my_account\(\)\s*returns jsonb\s*language plpgsql\s*security definer\s*"
+                   r"set search_path = ''\s*as \$mg\$([\s\S]*?)\$mg\$;", sql)
+    if not fn:
+        return ["delete_my_account() must be a no-argument SECURITY DEFINER plpgsql function with search_path = ''"]
+    code = re.sub(r'\s+', ' ', re.sub(r'--[^\n]*', '', fn.group(1))).strip()
+    if 'uid uuid := auth.uid();' not in code or not re.search(r"if uid is null then\s*return jsonb_build_object\('ok', false", code):
+        problems.append('delete_my_account() must act only for auth.uid(), and refuse ({ok:false}) without one')
+    steps = ['delete from public.sessions where user_id = uid::text;', 'delete from public.custom_weights where user_id = uid::text;',
+             'delete from public.feedback where user_id::text = uid::text;', "delete from public.feedback_rate where key = 'u:' || uid::text;",
+             'delete from auth.users where id = uid;']
+    at = [code.find(s) for s in steps]
+    if -1 in at: problems.append('delete_my_account() is missing: ' + steps[at.index(-1)])
+    elif at != sorted(at): problems.append('delete_my_account() must delete the login last (after the data that does not cascade)')
+    for st in re.findall(r'delete from [^;]+;', code):
+        if not re.search(r'\buid\b', st): problems.append('a delete that is not limited to the caller: ' + st)
+    if not code.endswith("return jsonb_build_object('ok', true); end"): problems.append("delete_my_account() must end by returning {ok:true}")
+    grants = re.findall(r'grant\s+[^;]*\bon\s+function\s+public\.delete_my_account\(\)\s+to\s+([^;]+);', sql)
+    if 'revoke all on function public.delete_my_account() from public, anon;' not in sql or [g.strip() for g in grants] != ['authenticated']:
+        problems.append('delete_my_account() must be executable by signed-in users only')
+    create_at = sql.find('create or replace function public.delete_my_account')
+    chk = sql.find("has_table_privilege(current_user, 'auth.users', 'DELETE')")
+    if chk < 0 or chk > create_at:
+        problems.append('the script must check, before creating anything, that its role may delete logins')
+    # …and that row security cannot hide rows from it on any table it deletes from.
+    pre = sql[:create_at]
+    rls = re.search(r"\(r\.rolsuper or r\.rolbypassrls\)[\s\S]*?c\.relname in \(([^)]*)\)[\s\S]*?c\.relrowsecurity\s+and \(c\.relforcerowsecurity or pg_get_userbyid\(c\.relowner\) <> current_user\)\) then\s+raise exception", pre)
+    missing = set(re.findall(r'delete from public\.(\w+)', code)) - set(re.findall(r"'(\w+)'", rls.group(1) if rls else ''))
+    if not rls or missing:
+        problems.append('the script must check, before creating anything, that row security cannot hide rows from the function'
+                        + (' (not checked: ' + ', '.join(sorted(missing)) + ')' if rls and missing else ''))
+    # Deleting the login must never fail on one of our tables: each one that
+    # references auth.users cascades, and each with a user_id column either
+    # cascades or is emptied by the function itself.
+    for f, text in sorted(all_sql.items()):
+        text = re.sub(r'--[^\n]*', '', text)
+        for m in re.finditer(r'references auth\.users\s*\(\s*id\s*\)([^,\n]*)', text):
+            if 'on delete cascade' not in m.group(1): problems.append(f'{f}: a reference to auth.users without ON DELETE CASCADE blocks account deletion')
+        for t in re.finditer(r'create table if not exists public\.(\w+)\s*\(([\s\S]*?)\n\);', text):
+            name, cols = t.group(1), t.group(2)
+            if re.search(r'^\s*user_id\b', cols, re.M) and not re.search(r'^\s*user_id\b[^\n]*references auth\.users\s*\(\s*id\s*\)\s*on delete cascade', cols, re.M) \
+               and f'delete from public.{name} ' not in code:
+                problems.append(f'{f}: public.{name} holds user_id rows that account deletion leaves behind')
+    return problems
+
+def gate_privacy_batchc(html, js):
+    problems = []
+    sql_path = os.path.join(ROOT, 'supabase', 'delete_account.sql')
+    sql = open(sql_path, encoding='utf-8').read() if os.path.exists(sql_path) else ''
+    if not sql: problems.append('supabase/delete_account.sql is missing')
+    else:
+        all_sql = {}
+        for f in sorted(os.listdir(os.path.join(ROOT, 'supabase'))):
+            if f.endswith('.sql'): all_sql[f] = open(os.path.join(ROOT, 'supabase', f), encoding='utf-8').read()
+        problems += _batchc_sql_problems(sql, all_sql)
+    # C1 client wiring
+    dua = extract_async_decl(js, 'deleteUserAccount') or ''
+    if not re.search(r"accNone = accRes === null && accErr === 404 && /PGRST202/", dua):
+        problems.append('account deletion may fall back to app-side deletes only when delete_my_account is missing (404 PGRST202)')
+    if 'all your data has been removed' in js: problems.append('a message still promises "all your data has been removed"')
+    if 'Type your email' in (extract_decl(js, 'confirmFinalDelete') or ''): problems.append('the final confirmation asks for typing it cannot take')
+    # C3: no sign-out reaches every device, except deleting an account whose login remains
+    for m in re.finditer(r"/auth/v1/logout(\?scope=\w+)?'", js):
+        fn = _enclosing_fn(js, m.start())
+        if m.group(1) is None: problems.append(f'{fn}(): /auth/v1/logout without a scope signs the account out on every device')
+        elif m.group(1) != '?scope=local' and fn != 'deleteUserAccount': problems.append(f'{fn}(): {m.group(0)} outside account deletion')
+    lo = extract_async_decl(js, 'authLogout') or ''
+    cap, push, clr, end = (lo.find(x) for x in ['const _soTok = authToken, _soRefresh = authRefreshToken;', '_pushSignOutCleanup()', 'saveAuthState(null, null)', '_authServerSignOut(_soTok, _soRefresh, _soPush)'])
+    if not (0 <= cap < push < clr < end):
+        problems.append('authLogout() must capture the tokens, run the reminder cleanup, clear the tokens, then end the server session')
+    # C4: raw render spots stay escaped
+    for raw in ['${userPath.duration}', '${rec.duration}', '${rec.sessions}', '${rec.adherencePct}', '${data.emoji}']:
+        if raw in js: problems.append(f'{raw} is rendered unescaped')
+    if re.search(r'(?<![\w$.])(userPath|pathHistory)\s*=\s*payload\.', js): problems.append('an import assigns a Path without _sanitisePath / _sanitisePathHistory')
+    ap = extract_decl(js, '_applyProfileBlob') or ''
+    for pat, use in [('blob.userPath = _sanitisePath(blob.userPath)', 'userPath = blob.userPath'), ('blob.pathHistory = _sanitisePathHistory(blob.pathHistory)', 'pathHistory = blob.pathHistory')]:
+        if pat not in ap or ap.find(pat) > ap.find(use): problems.append(f'_applyProfileBlob() must run {pat} before {use}')
+    ia = extract_async_decl(js, 'applyImportPayload') or ''
+    if '_sanitisePath(payload.userPath)' not in ia or '_sanitisePathHistory(payload.pathHistory)' not in ia: problems.append('applyImportPayload() must sanitise the imported Path and history')
+    # C5: the built-in count is taken right after the built-in list
+    if not re.search(r'\nconst HIIT=\[[\s\S]*?\n\];\n(?:\s*//[^\n]*\n)*const HIIT_BUILTIN_COUNT = HIIT\.length;\n', js):
+        problems.append('const HIIT_BUILTIN_COUNT = HIIT.length; must follow the built-in HIIT list directly')
+    if not os.path.exists(JSC): problems.append(f'jsc not found at {JSC}')
+    else:
+        def fns(names):
+            out = []
+            for n in names:
+                d = extract_async_decl(js, n)   # keeps `async`
+                if not d: problems.append(f'{n}() not found'); continue
+                out.append(d)
+            return '\n'.join(out) + '\n'
+        problems += _run_jsc_scenarios(JSC_CONSOLE + BATCHC_DELETE_STUBS + fns(['deleteUserAccount']), BATCHC_DELETE_SCENARIOS)
+        problems += _run_jsc_scenarios(JSC_CONSOLE + BATCHC_VIDEO_STUBS + fns(['_httpsUrl', '_loadV2Video']), BATCHC_VIDEO_SCENARIOS)
+        hiit_count = extract_const_line(js, 'HIIT_BUILTIN_COUNT') or ''
+        if not hiit_count: problems.append('const HIIT_BUILTIN_COUNT not found')
+        problems += _run_jsc_scenarios(JSC_CONSOLE + BATCHC_SIGNOUT_STUBS + hiit_count + '\n' + fns(['_authEndSession', '_authServerSignOut', 'authLogout', 'deleteCustomHIIT']), BATCHC_SIGNOUT_SCENARIOS)
+        boot = []
+        m1 = re.search(r"\nlet pathHistory = \[\];\n(try \{ pathHistory = [^\n]*\ncatch\(e\) \{ pathHistory = \[\]; \})", js)
+        m2 = re.search(r"\n(let userPath = \(function\(\)\{[\s\S]*?\n\}\)\(\);)", js)
+        if not m1 or not m2: problems.append('start-up Path / pathHistory load not found')
+        else:
+            boot_src = m1.group(1) + '\n' + m2.group(1).replace('let userPath = ', 'userPath = ', 1)
+            path_base = (JSC_CONSOLE + BATCHC_PATH_STUBS + 'var BOOT_SRC = ' + json.dumps(boot_src) + ';\n'
+                         + (extract_const_line(js, '_PATH_WEEKDAYS') or '') + '\n'
+                         + fns(['_cleanText', 'getPathEndDate', '_pathToken', '_pathYMD', '_pathInt', '_pathNum', '_pathDays', '_isPathObj',
+                                '_sanitisePath', '_sanitisePathHistory', '_isPlainObj', '_applyProfileBlob', '_validateSession']))
+            problems += _run_jsc_scenarios(path_base, BATCHC_PATH_SCENARIOS)
+    # _httpsUrl against the real WHATWG URL parser
+    import shutil
+    node = shutil.which('node')
+    url_src = extract_decl(js, '_httpsUrl')
+    if not node: problems.append('node not found (needed to check _httpsUrl against the real URL parser)')
+    elif url_src:
+        with tempfile.TemporaryDirectory() as d:
+            fsrc, ftest = os.path.join(d, 'src.js'), os.path.join(d, 'test.js')
+            open(fsrc, 'w', encoding='utf-8').write(url_src)
+            open(ftest, 'w', encoding='utf-8').write(BATCHC_NODE_URL_TEST)
+            r = subprocess.run([node, ftest, fsrc], capture_output=True, text=True, timeout=60)
+            res = (r.stdout.strip() or r.stderr.strip()).split('\n')[-1]
+            if res != 'PASS': problems.append('_httpsUrl (node, real URL): ' + res[:300])
+    for p in problems: print('  ✗ ' + p)
+    if not problems:
+        n = len(BATCHC_DELETE_SCENARIOS) + len(BATCHC_VIDEO_SCENARIOS) + len(BATCHC_SIGNOUT_SCENARIOS) + len(BATCHC_PATH_SCENARIOS)
+        print(f'  ✓ {n} scenarios on the real functions (account deletion incl. the login, video as an element, sign-out ends this device\'s session, Path/emoji cleaning, HIIT list) + SQL and wiring checks')
+    return not problems
+
+
 def main():
     html = read_index()
     # The page loads app/media.js as a file at startup (step B) and reads its maps through
     # _media(); the running app is the inline script plus that file. Gate 38 checks the loader.
     js = inline_script(html) + '\n' + open(os.path.join(ROOT, 'app', 'media.js'), encoding='utf-8').read()
     print('Max Gainz checks:')
-    print('[1/45] parse')
+    print('[1/46] parse')
     p = gate_parse(js)
-    print('[2/45] invariants')
+    print('[2/46] invariants')
     inv = gate_invariants(js)
-    print('[3/45] video map')
+    print('[3/46] video map')
     vm = gate_videomap(js)
-    print('[4/45] inline handler wiring')
+    print('[4/46] inline handler wiring')
     wi = gate_wiring(html, js)
-    print('[5/45] auth log hygiene')
+    print('[5/46] auth log hygiene')
     au = gate_authlogs(js)
-    print('[6/45] sign-out scrub')
+    print('[6/46] sign-out scrub')
     sc = gate_logout_scrub(js)
-    print('[7/45] safe rendering of user text')
+    print('[7/46] safe rendering of user text')
     sr = gate_safe_render(html, js)
-    print('[8/45] sync honesty')
+    print('[8/46] sync honesty')
     sy = gate_sync(js)
-    print('[9/45] media fallback + reminder copy')
+    print('[9/46] media fallback + reminder copy')
     mf = gate_media_fallback(js, html)
-    print('[10/45] Phase 1 session logic (last time, repeat, feedback)')
+    print('[10/46] Phase 1 session logic (last time, repeat, feedback)')
     ps = gate_phase1_session(js)
-    print('[11/45] core-journey accessibility (session + dialogs)')
+    print('[11/46] core-journey accessibility (session + dialogs)')
     ca = gate_core_a11y(html, js)
-    print('[12/45] Start today (first-use flow) + shortened Path wizard')
+    print('[12/46] Start today (first-use flow) + shortened Path wizard')
     st = gate_start_today(html, js)
-    print('[13/45] simplified navigation (default, reversible, one-time notice)')
+    print('[13/46] simplified navigation (default, reversible, one-time notice)')
     nv = gate_nav_v2(html, js)
-    print('[14/45] Progress weekly briefing')
+    print('[14/46] Progress weekly briefing')
     br = gate_briefing(html, js)
-    print('[15/45] Phase 2 AI foundation (consent, gated calls, validation, limits)')
+    print('[15/46] Phase 2 AI foundation (consent, gated calls, validation, limits)')
     ai = gate_ai_foundation(html, js)
-    print('[16/45] Phase 2 Today coach card (engine-built, undoable)')
+    print('[16/46] Phase 2 Today coach card (engine-built, undoable)')
     cc = gate_coach_card(html, js)
-    print('[17/45] Phase 2 typed sets (preview before save)')
+    print('[17/46] Phase 2 typed sets (preview before save)')
     nl = gate_nl_log(html, js)
-    print('[18/45] Phase 2 weekly AI recap + measurement')
+    print('[18/46] Phase 2 weekly AI recap + measurement')
     rc = gate_recap(html, js)
-    print('[19/45] Phase 3 offline media (download, cache versioning, fallback order)')
+    print('[19/46] Phase 3 offline media (download, cache versioning, fallback order)')
     om = gate_offline_media(html, js)
-    print('[20/45] Phase 3 programme discovery (metadata, finder, why, switch preview)')
+    print('[20/46] Phase 3 programme discovery (metadata, finder, why, switch preview)')
     dc = gate_discovery(html, js)
-    print('[21/45] Phase 3 private sharing (whitelist, viewer isolation, links, revocation)')
+    print('[21/46] Phase 3 private sharing (whitelist, viewer isolation, links, revocation)')
     sh = gate_sharing(html, js)
-    print('[22/45] Phase 3 leftovers (self-hosted Lottie, anonymous feedback, data download before deletion)')
+    print('[22/46] Phase 3 leftovers (self-hosted Lottie, anonymous feedback, data download before deletion)')
     lf = gate_leftovers(html, js)
-    print('[23/45] Phase 4 training-day reminders (opt-in, payload privacy, capability)')
+    print('[23/46] Phase 4 training-day reminders (opt-in, payload privacy, capability)')
     rm = gate_reminders(html, js)
-    print('[24/45] Phase 4 reminders server (scheduler, payload privacy, cleanup, SQL)')
+    print('[24/46] Phase 4 reminders server (scheduler, payload privacy, cleanup, SQL)')
     rs = gate_reminders_server(html, js)
-    print('[25/45] Profile & settings information model (flagged)')
+    print('[25/46] Profile & settings information model (flagged)')
     pv = gate_profile_v2(html, js)
-    print('[26/45] rollout registry + configuration in Data health')
+    print('[26/46] rollout registry + configuration in Data health')
     ro = gate_rollout(html, js)
-    print('[27/45] Today headline metric (context-sensitive, pinnable)')
+    print('[27/46] Today headline metric (context-sensitive, pinnable)')
     tm = gate_today_metric(html, js)
-    print('[28/45] authentication forms (Enter, password managers, errors, local data kept)')
+    print('[28/46] authentication forms (Enter, password managers, errors, local data kept)')
     af = gate_auth_forms(html, js)
-    print('[29/45] product-wide accessibility (click targets, state, dialog names)')
+    print('[29/46] product-wide accessibility (click targets, state, dialog names)')
     ax = gate_a11y_product(html, js)
-    print('[30/45] offline coverage explained (what works in the gym, what removal deletes)')
+    print('[30/46] offline coverage explained (what works in the gym, what removal deletes)')
     oc = gate_offline_coverage(html, js)
-    print('[31/45] feedback operational controls (bounded payloads, safe retries, rate limits, receipt)')
+    print('[31/46] feedback operational controls (bounded payloads, safe retries, rate limits, receipt)')
     fo = gate_feedback_ops(html, js)
-    print('[32/45] controlled AI beta (cohort, explanations, outcomes, failure review)')
+    print('[32/46] controlled AI beta (cohort, explanations, outcomes, failure review)')
     ab = gate_ai_beta(html, js)
-    print('[33/45] extracted modules (app/rollout.js: verbatim bundle, works standalone, one source of truth)')
+    print('[33/46] extracted modules (app/rollout.js: verbatim bundle, works standalone, one source of truth)')
     md = gate_modules(html, js)
-    print('[34/45] sync module (app/sync.js: verbatim bundle, no duplicate declarations, works standalone)')
+    print('[34/46] sync module (app/sync.js: verbatim bundle, no duplicate declarations, works standalone)')
     sm = gate_sync_module(html, js)
-    print('[35/45] session module (app/session.js: state, pure session logic and transitions, works standalone)')
+    print('[35/46] session module (app/session.js: state, pure session logic and transitions, works standalone)')
     ss = gate_session_module(html, js)
-    print('[36/45] AI modules (app/ai-validators.js one source for app + server; app/ai.js client works standalone)')
+    print('[36/46] AI modules (app/ai-validators.js one source for app + server; app/ai.js client works standalone)')
     am = gate_ai_module(html, js)
-    print('[37/45] rules module (app/rules.js: data contracts + pure training rules, works standalone)')
+    print('[37/46] rules module (app/rules.js: data contracts + pure training rules, works standalone)')
     ru = gate_rules_module(html, js)
-    print('[38/45] module files (sw.js precaches + serves app modules; lazy candidates data-only; page still inlined)')
+    print('[38/46] module files (sw.js precaches + serves app modules; lazy candidates data-only; page still inlined)')
     mf2 = gate_module_files(html, js)
-    print('[39/45] build-credit saver (Netlify ignore: skip non-site changes and non-release previews)')
+    print('[39/46] build-credit saver (Netlify ignore: skip non-site changes and non-release previews)')
     bi = gate_build_ignore()
-    print('[40/45] calendar icons show the real date (no fixed "July 17" emoji)')
+    print('[40/46] calendar icons show the real date (no fixed "July 17" emoji)')
     ci = gate_calendar_icons(html, js)
-    print('[41/45] add-on catch-up (missed add-on offered on rest days; one weekly count)')
+    print('[41/46] add-on catch-up (missed add-on offered on rest days; one weekly count)')
     ac = gate_addon_catchup(html, js)
-    print('[42/45] themes share one look (palettes only, one tonal ladder, clean switching)')
+    print('[42/46] themes share one look (palettes only, one tonal ladder, clean switching)')
     th = gate_themes(html, js)
-    print('[43/45] Today after the session (one done card, highlights, week sets, next up; without a Path, the list is what was logged)')
+    print('[43/46] Today after the session (one done card, highlights, week sets, next up; without a Path, the list is what was logged)')
     ta = gate_today_after(html, js)
-    print('[44/45] a workout in progress is never lost (kept across restarts, asked before replacing, no mid-workout update, swaps keep logged sets)')
+    print('[44/46] a workout in progress is never lost (kept across restarts, asked before replacing, no mid-workout update, swaps keep logged sets)')
     wk = gate_workout_kept(html, js)
-    print('[45/45] sync audit batch B, page side (delete by reference, backdated times, local dates, full device, photo size)')
+    print('[45/46] sync audit batch B, page side (delete by reference, backdated times, local dates, full device, photo size)')
     bb = gate_batchb_page(html, js)
+    print('[46/46] privacy audit batch C (account deletion incl. login, video element, sign-out ends the session, Path/emoji cleaning, HIIT list)')
+    pc = gate_privacy_batchc(html, js)
     print()
-    if p and inv and vm and wi and au and sc and sr and sy and mf and ps and ca and st and nv and br and ai and cc and nl and rc and om and dc and sh and lf and rm and rs and pv and ro and tm and af and ax and oc and fo and ab and md and sm and ss and am and ru and mf2 and bi and ci and ac and th and ta and wk and bb:
+    if p and inv and vm and wi and au and sc and sr and sy and mf and ps and ca and st and nv and br and ai and cc and nl and rc and om and dc and sh and lf and rm and rs and pv and ro and tm and af and ax and oc and fo and ab and md and sm and ss and am and ru and mf2 and bi and ci and ac and th and ta and wk and bb and pc:
         print('✅ ALL CHECKS PASSED'); return 0
     print('❌ CHECKS FAILED'); return 1
 

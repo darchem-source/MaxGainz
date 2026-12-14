@@ -4181,8 +4181,8 @@ function _mergeCloudProfileRow(row){
   return m.fromLocal;
 }
 // Applies a profile blob (a merge result) to this device's state. The cloud's
-// data is untrusted input: user-named collections (their names reach HTML) are
-// sanitised when the sanitisers are available.
+// data is untrusted input: user-named collections (their names reach HTML) and
+// Path records are sanitised when the sanitisers are available.
 function _applyProfileBlob(blob){
   if(typeof _shrinkStoredPhoto === 'function') setTimeout(() => { _shrinkStoredPhoto(); }, 0);   // a full-size photo from another device is stored small
   // Fields the blob does not set start from defaults: a new user never inherits
@@ -4191,6 +4191,8 @@ function _applyProfileBlob(blob){
   Object.assign(userProfile, { firstName:'', lastName:'', email:'', gender:'', dob:'', heightCM:180, weight:80 });
   if (Array.isArray(blob.customWorkouts) && typeof _sanitiseCustomWorkouts === 'function') blob.customWorkouts = _sanitiseCustomWorkouts(blob.customWorkouts);
   if (Array.isArray(blob.customHIITs) && typeof _sanitiseCustomHIITs === 'function') blob.customHIITs = _sanitiseCustomHIITs(blob.customHIITs);
+  if (blob.userPath && typeof _sanitisePath === 'function') blob.userPath = _sanitisePath(blob.userPath);
+  if (Array.isArray(blob.pathHistory) && typeof _sanitisePathHistory === 'function') blob.pathHistory = _sanitisePathHistory(blob.pathHistory);
   if (_isPlainObj(blob.userProfile)) Object.assign(userProfile, blob.userProfile);
   if (typeof blob.todayProg === 'string' && blob.todayProg) todayProg = blob.todayProg;
   if (Array.isArray(blob.customWorkouts)) {
@@ -5845,6 +5847,8 @@ function _validateSession(s){
   out.volume = num(s.volume);
   out.exercises = num(s.exercises);
   out.manualActivity = !!s.manualActivity;
+  // Shown inside HTML in several places: an emoji (nothing ASCII at all) or none.
+  if(out.activityEmoji != null && !(typeof out.activityEmoji === 'string' && /^[^\x00-\x7F]{1,16}$/.test(out.activityEmoji))) delete out.activityEmoji;
   if(!Array.isArray(out.topLifts)) out.topLifts = [];
   if(s.setLog && typeof s.setLog === 'object'){
     const sl = {};
@@ -7591,6 +7595,12 @@ function formatHHMMSS(totalSeconds){
 // make a string safe inside an inline on*="..." handler (the browser decodes
 // entities before running the JS) — pass an index or a data-* attribute there.
 function esc(v){ return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+// A URL from outside (a proxy reply, imported data) as an absolute https URL
+// string, or null. Set it through a DOM property (el.src = …), never in markup.
+function _httpsUrl(v){
+  if(typeof v !== 'string' || !v || v.length > 2048) return null;
+  try { const u = new URL(v); return u.protocol === 'https:' ? u.href : null; } catch(e){ return null; }
+}
 // Coerce to string, strip ASCII control chars, trim, cap length. Normal text is
 // returned byte-identical (names are identity keys across the app).
 function _cleanText(v, max){
@@ -7667,6 +7677,66 @@ function _sanitiseCustomHIITs(arr){
           .map(b => { const nb = Object.assign({}, b, { exercises: _sanitiseExList(b.exercises) }); _cleanTextField(nb, 'type', 200); _cleanTextField(nb, 'notes', 200); return nb; });
       } else delete o.blocks;
     }
+    out.push(o);
+  });
+  return out;
+}
+
+// Path records — the active userPath and each completed-path summary in
+// pathHistory — arrive from storage, the cloud profile and imported files, and
+// their fields reach the page and the date maths. Well-formed records come back
+// unchanged (same keys, same order, same values); a bad field is dropped or
+// reset; a record nothing sensible can be shown for comes back null / is left out.
+const _PATH_WEEKDAYS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+function _pathToken(v){ return typeof v === 'string' && v.length > 0 && v.length <= 80 && /^[A-Za-z0-9:_-]+$/.test(v); }
+function _pathYMD(v){ return typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(new Date(v + 'T12:00:00').getTime()); }
+function _pathInt(v, lo, hi){
+  const n = typeof v === 'number' ? v : (typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN);
+  return (Number.isInteger(n) && n >= lo && n <= hi) ? n : null;
+}
+function _pathNum(v){
+  const n = typeof v === 'number' ? v : (typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN);
+  return (isFinite(n) && n >= 0) ? n : null;
+}
+function _pathDays(a){ return Array.isArray(a) ? a.filter(d => _PATH_WEEKDAYS.indexOf(d) !== -1) : []; }
+function _isPathObj(v){ return !!v && typeof v === 'object' && !Array.isArray(v); }
+// The active Path → a cleaned copy, or null.
+function _sanitisePath(p){
+  if(!_isPathObj(p) || !_pathToken(p.programme) || !_pathYMD(p.startDate)) return null;
+  const duration = _pathInt(p.duration, 1, 52);
+  if(duration === null) return null;
+  const o = Object.assign({}, p, { duration });
+  if('id' in o && !_pathToken(o.id)) delete o.id;
+  if(!_pathYMD(o.endDate)) o.endDate = getPathEndDate(o.startDate, duration);
+  if('status' in o && o.status !== 'active' && o.status !== 'completed') o.status = 'active';
+  const cs = _isPathObj(o.coreSchedule) ? o.coreSchedule : {};
+  const days = _pathDays(cs.preferredDays);
+  o.coreSchedule = Object.assign({}, cs, { daysPerWeek: _pathInt(cs.daysPerWeek, 1, 7) || days.length || 3, preferredDays: days });
+  if('variant' in o.coreSchedule && !_pathToken(o.coreSchedule.variant)) delete o.coreSchedule.variant;
+  o.addOns = (Array.isArray(o.addOns) ? o.addOns : []).filter(a => _isPathObj(a) && _pathToken(a.type))
+    .map(a => Object.assign({}, a, { frequency: _pathInt(a.frequency, 0, 7) || 0, preferredDays: _pathDays(a.preferredDays) }));
+  if('hiitSeries' in o && o.hiitSeries !== null && !_pathToken(o.hiitSeries)) delete o.hiitSeries;
+  if('equipmentDefault' in o && !_pathToken(o.equipmentDefault)) delete o.equipmentDefault;
+  if('currentWeek' in o) o.currentWeek = _pathInt(o.currentWeek, 1, 60) || 1;
+  if('weeklyReports' in o && !Array.isArray(o.weeklyReports)) o.weeklyReports = [];
+  if('lastReportDate' in o && o.lastReportDate !== null && !_pathYMD(o.lastReportDate)) o.lastReportDate = null;
+  return o;
+}
+// pathHistory → a cleaned copy holding only records with a usable id.
+function _sanitisePathHistory(arr){
+  if(!Array.isArray(arr)) return [];
+  const out = [];
+  arr.forEach(r => {
+    if(!_isPathObj(r) || !_pathToken(r.id)) return;
+    const o = Object.assign({}, r);
+    if('programme' in o && !_pathToken(o.programme)) delete o.programme;
+    if('name' in o) o.name = _cleanText(o.name, 120);
+    if('hiitSeries' in o && o.hiitSeries !== null && !_pathToken(o.hiitSeries)) o.hiitSeries = null;
+    ['startDate', 'endDate', 'completedDate'].forEach(k => { if(k in o && !_pathYMD(o[k])) delete o[k]; });
+    if('duration' in o){ const d = _pathInt(o.duration, 1, 52); if(d === null) delete o.duration; else o.duration = d; }
+    ['sessions', 'adhocSessions', 'volume', 'minutes', 'plannedSessions'].forEach(k => { if(k in o) o[k] = _pathNum(o[k]) || 0; });
+    if('adherencePct' in o && o.adherencePct !== null){ const a = _pathNum(o.adherencePct); o.adherencePct = (a !== null && a <= 100) ? a : null; }
+    if('celebrated' in o) o.celebrated = o.celebrated === true;
     out.push(o);
   });
   return out;
@@ -9479,6 +9549,32 @@ async function _pushFlushForget(){
 // be cleared (refreshing once if the access token has expired), and kill the
 // endpoint in the browser either way. If the server still can't be reached, the
 // endpoint is remembered on this device and removed at the next sign-in.
+// Ends THIS device's session on the server (scope=local: the account's other
+// devices stay signed in), so a copy of its refresh token stops working.
+// Resolves true when the server confirmed. Never logs or throws.
+function _authEndSession(tok){
+  return fetch(SB_URL + '/auth/v1/logout?scope=local', { method: 'POST', keepalive: true,
+    headers: { 'apikey': SB_KEY, 'Authorization': 'Bearer ' + tok } })
+    .then(r => r.status >= 200 && r.status < 300, () => false);
+}
+// Sign-out's server half, with the tokens captured before they were cleared. It
+// waits for the reminder cleanup (which may still need them, and may already
+// have ended the session), but never longer than 8 s. An expired access token
+// cannot end a session, so it is traded for a fresh one first.
+async function _authServerSignOut(tok, rtok, before){
+  if(!tok && !rtok) return false;
+  let ended = false;
+  try { ended = await Promise.race([Promise.resolve(before), new Promise(r => setTimeout(() => r(false), 8000))]); } catch(e){}
+  if(ended === true) return true;
+  if(tok && await _authEndSession(tok)) return true;
+  if(!rtok) return false;
+  try {
+    const rr = await fetch(SB_URL + '/auth/v1/token?grant_type=refresh_token', { method: 'POST',
+      headers: { 'apikey': SB_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: rtok }) });
+    const jj = rr.ok ? await rr.json() : null;
+    return !!(jj && jj.access_token) && await _authEndSession(jj.access_token);
+  } catch(e){ return false; }
+}
 function _pushSignOutCleanup(){
   let p = null; try { p = _pushLoadPrefs(); } catch(e){}
   const tok = typeof authToken !== 'undefined' ? authToken : null;
@@ -9499,7 +9595,7 @@ function _pushSignOutCleanup(){
         return r.status;
       } catch(e){ return 0; }
     };
-    let st = tok ? await del(tok) : 401;
+    let st = tok ? await del(tok) : 401, ended = false;
     if(st === 401 && rtok){
       try {
         const rr = await fetch(SB_URL + '/auth/v1/token?grant_type=refresh_token', { method: 'POST',
@@ -9507,13 +9603,16 @@ function _pushSignOutCleanup(){
         const jj = rr.ok ? await rr.json() : null;
         if(jj && jj.access_token){
           st = await del(jj.access_token);
-          // That refresh started a new session: end it again.
-          fetch(SB_URL + '/auth/v1/logout', { method: 'POST', keepalive: true, headers: { 'apikey': SB_KEY, 'Authorization': 'Bearer ' + jj.access_token } }).catch(() => {});
+          // The refresh handed out a new refresh token that nobody keeps: end this
+          // device's session now (scope=local — the account's other devices stay
+          // signed in). Resolving true tells sign-out it is already done.
+          ended = await _authEndSession(jj.access_token);
         }
       } catch(e){}
     }
     const done = (st >= 200 && st < 300) || st === 404;   // 404: the reminder SQL isn't installed, nothing to remove
     if(!done && _pushEndpointOk(ep)){ try { localStorage.setItem(PUSH_FORGET_KEY, ep); } catch(e){} }
+    return ended;
   })();
 }
 
@@ -9717,8 +9816,10 @@ function applyImportPayload(payload){
   Object.keys(userProfile).forEach(k => delete userProfile[k]);
   Object.assign(userProfile, payload.userProfile || {});
 
-  if(payload.userPath){
-    userPath = payload.userPath;
+  // An imported file is untrusted: its Path fields reach the page.
+  const _impPath = _sanitisePath(payload.userPath);
+  if(_impPath){
+    userPath = _impPath;
     localStorage.setItem('maxgainz_path', JSON.stringify(userPath));
   } else {
     userPath = null;
@@ -9726,7 +9827,7 @@ function applyImportPayload(payload){
   }
 
   if(Array.isArray(payload.pathHistory)){
-    pathHistory = payload.pathHistory;
+    pathHistory = _sanitisePathHistory(payload.pathHistory);
     localStorage.setItem('maxgainz_pathHistory', JSON.stringify(pathHistory));
   }
 
@@ -9903,7 +10004,7 @@ Object.keys(customWeights).forEach(k => { if(k.startsWith('__')) delete customWe
 // to its own localStorage key and synced in the cloud profile blob. See
 // _buildPathSummary / _archiveCompletedPathIfNeeded.
 let pathHistory = [];
-try { pathHistory = JSON.parse(localStorage.getItem('maxgainz_pathHistory') || '[]') || []; }
+try { pathHistory = _sanitisePathHistory(JSON.parse(localStorage.getItem('maxgainz_pathHistory') || '[]')); }
 catch(e) { pathHistory = []; }
 
 // Body weight log — array of {date: ISO string, weight: number, unit: 'kg'|'lbs'}
@@ -9940,7 +10041,7 @@ let todayProg = stored ? (stored.todayProg || 'ULF') : 'ULF';
 let userPath = (function(){
   try {
     const raw = localStorage.getItem('maxgainz_path');
-    return raw ? JSON.parse(raw) : null;
+    return raw ? _sanitisePath(JSON.parse(raw)) : null;
   } catch(e) { return null; }
 })();
 let _pathWizard = { step:1, programme:null, duration:8, variant:'standard', daysPerWeek:3, coreDays:[], addOns:[] };
@@ -18816,6 +18917,10 @@ const HIIT=[
     {name:"Wall Sit",sets:3,reps:"45s",weight:0,bw:true}
   ]}
 ];
+// The built-in workouts are HIIT[0 … HIIT_BUILTIN_COUNT-1]. Everything after them
+// belongs to the signed-in account (its custom HIITs, a template started this
+// session) and is cut off again at sign-out.
+const HIIT_BUILTIN_COUNT = HIIT.length;
 
 // ── HIIT WORKOUT MUSCLE-FOCUS MAP ──
 // Maps each HIIT workout name to the muscle groups it primarily targets.
@@ -19296,7 +19401,7 @@ function _renderActivePathSection(){
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:10px;">
         <div style="flex:1;min-width:0;">
           <div style="font-size:17px;font-weight:800;color:var(--text);">${name}</div>
-          <div style="font-size:12px;color:var(--text2);margin-top:2px;">Week ${week} of ${userPath.duration}</div>
+          <div style="font-size:12px;color:var(--text2);margin-top:2px;">Week ${week} of ${esc(userPath.duration)}</div>
         </div>
         <button onclick="goTab('path',document.getElementById('nav-path'))" style="background:rgba(var(--accent-rgb),0.12);border:1px solid rgba(var(--accent-rgb),0.4);border-radius:8px;padding:6px 12px;font-size:11px;font-weight:800;color:var(--accent);cursor:pointer;white-space:nowrap;">Open Path →</button>
       </div>
@@ -22736,12 +22841,20 @@ function _loadV2Video(v2id){
     .then(r => r.ok ? r.json() : Promise.reject(r.status))
     .then(j => {
       clearTimeout(t);
-      if(!j || !j.videoUrl){ bail(); return; }
+      const src = _httpsUrl(j && j.videoUrl);
+      if(!src){ bail(); return; }
       if(!document.getElementById('fgV2Wrap')) return; // sheet closed meanwhile
-      wrap.innerHTML = `<video src="${j.videoUrl}" muted loop autoplay playsinline webkit-playsinline preload="metadata"
-        onerror="_v2Bail()" style="width:100%;display:block;"></video>`;
-      const v = wrap.querySelector('video');
-      if(v){ v.muted = true; try{ v.play().catch(()=>{}); }catch(e){} }
+      // Built as an element, never as HTML: the URL comes from a third party
+      // through the proxy, and in markup a quote in it would end the attribute.
+      const v = document.createElement('video');
+      ['muted', 'loop', 'autoplay', 'playsinline', 'webkit-playsinline'].forEach(a => v.setAttribute(a, ''));
+      v.muted = true; v.preload = 'metadata';
+      v.style.width = '100%'; v.style.display = 'block';
+      v.onerror = bail;
+      v.src = src;
+      wrap.textContent = '';
+      wrap.appendChild(v);
+      try{ v.play().catch(()=>{}); }catch(e){}
     })
     .catch(() => { clearTimeout(t); bail(); });
 }
@@ -24129,8 +24242,8 @@ function deleteCustomHIIT(idx){
   if(!confirm('Delete "'+customHIITs[idx].name+'"?')) return;
   const removed = customHIITs[idx];
   customHIITs.splice(idx, 1);
-  // Remove from main HIIT array too
-  const mainIdx = HIIT.findIndex(h => h.name === removed.name);
+  // Remove from main HIIT array too (never a built-in that shares its name)
+  const mainIdx = HIIT.findIndex((h, i) => i >= HIIT_BUILTIN_COUNT && h.name === removed.name);
   if(mainIdx >= 0) HIIT.splice(mainIdx, 1);
   saveCustomHIITsStore();
   renderHIITProg();
@@ -24802,7 +24915,7 @@ function renderCalendar(){
     if(data){
       // Workout day — colored background with emoji
       cellStyle += `background:${data.color};color:#000;font-weight:800;cursor:pointer;`;
-      cellContent = `<div style="font-size:14px;line-height:1;margin-bottom:1px;">${data.emoji}</div><div style="font-size:10px;">${d}</div>`;
+      cellContent = `<div style="font-size:14px;line-height:1;margin-bottom:1px;">${esc(data.emoji)}</div><div style="font-size:10px;">${d}</div>`;
     } else if(isToday){
       // Empty today — tappable to log an activity for today
       cellStyle += 'background:var(--surface2);border:2px solid var(--accent);color:var(--accent);font-weight:800;cursor:pointer;';
@@ -28137,7 +28250,7 @@ function showPathCompleteModal(rec){
   nameEl.textContent = rec.name;
   const startStr = new Date(rec.startDate + 'T12:00:00').toLocaleDateString('en-GB', {day:'numeric', month:'short'});
   const endStr   = new Date(rec.endDate   + 'T12:00:00').toLocaleDateString('en-GB', {day:'numeric', month:'short', year:'numeric'});
-  subEl.textContent = `${rec.duration}-week path · ${startStr} – ${endStr}`;
+  subEl.textContent = `${esc(rec.duration)}-week path · ${startStr} – ${endStr}`;
   const volStr = rec.volume >= 1000 ? (Math.round(rec.volume/100)/10) + 'k' : rec.volume;
   const stat = (v, l) => `<div style="flex:1;background:var(--surface2);border-radius:12px;padding:13px 8px;"><div style="font-size:20px;font-weight:900;color:var(--accent);">${v}</div><div style="font-size:10px;color:var(--text2);margin-top:2px;">${l}</div></div>`;
   statsEl.innerHTML = [
@@ -28183,10 +28296,10 @@ function _renderPathCompletedThisWeekCard(){
   return recs.map(rec => {
     const volStr = rec.volume >= 1000 ? (Math.round(rec.volume/100)/10) + 'k kg' : rec.volume + ' kg';
     const chips = [
-      `${rec.duration} weeks`,
-      `${rec.sessions} sessions`,
+      `${esc(rec.duration)} weeks`,
+      `${esc(rec.sessions)} sessions`,
       volStr,
-      rec.adherencePct != null ? `${rec.adherencePct}% adherence` : null
+      rec.adherencePct != null ? `${esc(rec.adherencePct)}% adherence` : null
     ].filter(Boolean).map(c =>
       `<span style="background:var(--surface3);border-radius:8px;padding:3px 8px;font-size:11px;font-weight:700;color:var(--text2);">${esc(c)}</span>`
     ).join('');
@@ -28212,9 +28325,9 @@ function _renderCompletedPathsSection(){
     const endStr   = new Date(rec.endDate   + 'T12:00:00').toLocaleDateString('en-GB', {day:'numeric', month:'short', year:'numeric'});
     const volStr = rec.volume >= 1000 ? (Math.round(rec.volume/100)/10) + 'k kg' : rec.volume + ' kg';
     const meta = [
-      `${rec.sessions} sessions`,
+      `${esc(rec.sessions)} sessions`,
       volStr,
-      rec.adherencePct != null ? `${rec.adherencePct}% adherence` : null
+      rec.adherencePct != null ? `${esc(rec.adherencePct)}% adherence` : null
     ].filter(Boolean).join(' · ');
     return `
       <div style="display:flex;align-items:center;gap:12px;padding:12px 14px;background:var(--surface2);border:0.5px solid var(--border);border-radius:12px;margin-bottom:8px;">
@@ -29320,7 +29433,7 @@ function renderTodayWithPath() {
     <div style="padding:16px 16px 0;position:sticky;top:var(--today-hdr-h,58px);z-index:49;background:var(--bg);">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
         <div style="font-size:11px;font-weight:800;color:var(--accent);text-transform:uppercase;letter-spacing:1.5px;">
-          🎯 YOUR PATH · WEEK ${week} OF ${userPath.duration}
+          🎯 YOUR PATH · WEEK ${week} OF ${esc(userPath.duration)}
         </div>
         <div style="font-size:11px;color:var(--text2);">${adherence.completed}/${adherence.planned} this week</div>
       </div>
@@ -31316,7 +31429,7 @@ function _renderPathTabActive() {
   return `
     <!-- Path Header — sticky so the Path's name and week stay visible while scrolling -->
     <div style="padding:16px 16px 0;position:sticky;top:0;z-index:50;background:var(--bg);">
-      <div class="pth-head" style="padding:6px 6px 0;"><div class="pg-kicker">Your Path</div><div class="pth-title">${esc(String(({ ULF:'Upper / Lower / Full Body', PPL:'Push / Pull / Legs' })[userPath.programme] || getPathDisplayName(userPath)))}</div><div class="pth-sub">${sessPerWeek} session${sessPerWeek === 1 ? '' : 's'} a week · week ${week} of ${userPath.duration}</div></div>
+      <div class="pth-head" style="padding:6px 6px 0;"><div class="pg-kicker">Your Path</div><div class="pth-title">${esc(String(({ ULF:'Upper / Lower / Full Body', PPL:'Push / Pull / Legs' })[userPath.programme] || getPathDisplayName(userPath)))}</div><div class="pth-sub">${sessPerWeek} session${sessPerWeek === 1 ? '' : 's'} a week · week ${week} of ${esc(userPath.duration)}</div></div>
       <!-- Progress bar -->
       <div style="background:var(--surface3);border-radius:4px;height:6px;overflow:hidden;margin-bottom:6px;">
         <div style="width:${weekPct}%;height:100%;background:var(--accent);border-radius:4px;transition:width 0.5s;"></div>
@@ -34558,8 +34671,11 @@ async function authLogin(){
 
 // Logout
 function authLogout(opts){
+  // The tokens, for the server half of sign-out once they are cleared here.
+  const _soTok = authToken, _soRefresh = authRefreshToken;
   // This device's reminder subscription goes first, while the token still exists.
-  if(typeof _pushSignOutCleanup === 'function') { try { _pushSignOutCleanup(); } catch(e){} }
+  let _soPush = null;
+  if(typeof _pushSignOutCleanup === 'function') { try { _soPush = _pushSignOutCleanup(); } catch(e){} }
   // Unsynced work the user chose to keep goes to a per-account stash first.
   if(opts && opts.keepUnsynced) _stashUnsynced();
   // An unfinished workout lives only in memory. Keep it so the SAME account can
@@ -34586,6 +34702,8 @@ function authLogout(opts){
   Object.assign(userProfile, { firstName:'', lastName:'', email:'', gender:'', dob:'', heightCM:180, weight:80 });
   if(typeof customWorkouts !== 'undefined'){ customWorkouts.length = 0; }
   if(typeof customHIITs !== 'undefined'){ customHIITs.length = 0; }
+  // …and their copies in the runtime HIIT list, or the next account sees them.
+  if(HIIT.length > HIIT_BUILTIN_COUNT) HIIT.length = HIIT_BUILTIN_COUNT;
   todayProg = 'ULF';
   // Clear path data so next user can't see previous user's path
   userPath = null;
@@ -34647,6 +34765,9 @@ function authLogout(opts){
 
   // ── Clear auth tokens ──
   saveAuthState(null, null);
+  // …and end this device's session on the server, so a copied refresh token is
+  // useless (in the background: sign-out never waits for the network).
+  _authServerSignOut(_soTok, _soRefresh, _soPush).catch(() => {});
 
   // Hide app, show auth
   document.querySelector('.app').classList.add('hidden');
@@ -34806,7 +34927,7 @@ function generateSessionsCSV(){
 }
 
 function confirmFinalDelete(){
-  if(!confirm('⚠️ This will permanently delete your account and all associated data. Type your email to confirm:\n\n' + getCurrentUserEmail())) return;
+  if(!confirm('⚠️ Delete the account ' + getCurrentUserEmail() + ' and everything in it? This cannot be undone.')) return;
   
   // Actually delete the account
   deleteUserAccount();
@@ -34821,61 +34942,86 @@ async function deleteUserAccount(){
       return;
     }
 
-    // Unlike confirmClear this deletes EVERYTHING, __profile__ row included.
+    // One call deletes everything on the server, the login included, in one
+    // transaction (supabase/delete_account.sql): all of it happens or none of it.
     //
     // sbFetch never throws: it returns null on non-2xx, on its 10s timeout, and on
-    // a dead token after a failed refresh. So the catch below cannot see a failed
-    // delete — the result has to be inspected. Without this the function wiped
-    // localStorage and promised "all your data has been removed" while the rows,
-    // including the profile blob with name, email, DOB and body measurements, were
-    // still sitting in Supabase.
-    // Shared links first: they are copies of this account's workouts. If the
-    // sharing functions were never installed there is nothing to delete.
-    let shareErr = 0, shareErrText = '';
-    const shareRes  = await sbFetch('rpc/share_revoke_all', {method: 'POST', silent: true, body: '{}', onError: (st, tx) => { shareErr = st; shareErrText = String(tx || ''); }});
-    const shareNone = shareRes === null && shareErr === 404 && /PGRST202/.test(shareErrText);
-    const shareOk   = shareNone || (shareRes && shareRes.ok === true);
-    // Training-day reminders: every device's subscription and the schedule. If the
-    // reminder functions were never installed there is nothing to delete.
-    let pushErr = 0, pushErrText = '';
-    const pushRes  = await sbFetch('rpc/push_unsubscribe_all', {method: 'POST', silent: true, body: JSON.stringify({ p_forget: true }), onError: (st, tx) => { pushErr = st; pushErrText = String(tx || ''); }});
-    const pushNone = pushRes === null && pushErr === 404 && /PGRST202/.test(pushErrText);
-    const pushOk   = pushNone || (pushRes && pushRes.ok === true);
-    const sessRes   = await sbFetch('sessions?user_id=eq.' + userId, {method: 'DELETE'});
-    const weightRes = await sbFetch('custom_weights?user_id=eq.' + userId, {method: 'DELETE'});
-
-    if(sessRes === null || weightRes === null || !shareOk || !pushOk){
-      const stillThere = [];
-      if(!shareOk)           stillThere.push('shared links');
-      if(!pushOk)            stillThere.push('reminder subscriptions');
-      if(sessRes === null)   stillThere.push('workout history');
-      if(weightRes === null) stillThere.push('profile and saved weights');
-      // Nothing local is touched, so the account stays usable and the user can
-      // retry. Re-running the deletes is safe — removing already-removed rows is
-      // a no-op, so a partial first pass finishes cleanly on the next attempt.
-      showToast('❌ Account NOT deleted — your ' + stillThere.join(' and ') +
-                ' could not be removed. Nothing was cleared on this device. '
-                + (_authExpiredToastShown ? 'Sign out and back in, then retry.' : 'Check your connection and retry.'),
-                { tone:'error', duration:7000 });
+    // a dead token after a failed refresh, so the result has to be inspected.
+    let accErr = 0, accErrText = '';
+    const accRes  = await sbFetch('rpc/delete_my_account', {method: 'POST', silent: true, body: '{}', onError: (st, tx) => { accErr = st; accErrText = String(tx || ''); }});
+    const accNone = accRes === null && accErr === 404 && /PGRST202/.test(accErrText);
+    const loginGone = !!(accRes && accRes.ok === true);
+    if(!loginGone && !accNone){
+      // An error reply (or {ok:false}: no signed-in caller) means the call was
+      // rolled back. No reply at all (offline, timeout) leaves it unknown, so the
+      // message says only what is known. Nothing local is touched either way, and
+      // a retry is safe: deleting an account that is already gone succeeds.
+      const refused = accErr > 0 || !!(accRes && accRes.ok === false);
+      showToast(refused
+        ? '❌ Account NOT deleted — the server refused, so nothing was removed. Nothing was cleared on this device. Try again later.'
+        : '⚠️ No answer from the server — your account may not be deleted. Nothing was cleared on this device. '
+          + (_authExpiredToastShown ? 'Sign out and back in, then retry.' : 'Check your connection and retry.'),
+        { tone:'error', duration:7000 });
       return;
     }
 
-    // Cloud data is gone. Sign out server-side too, but don't let a failure here
-    // strand the user in a deleted account — the deletes above already succeeded.
-    try{
-      await fetch(SB_URL + '/auth/v1/logout', {
-        method: 'POST',
-        headers: {
-          'apikey': SB_KEY,
-          'Authorization': 'Bearer ' + authToken,
-          'Content-Type': 'application/json'
-        }
-      });
-    }catch(e){
-      console.warn('Account deleted, but server-side sign-out failed:', e.name);
-    }
+    if(accNone){
+      // delete_account.sql isn't installed yet: delete what the app can reach.
+      // The login itself stays, and the toast below says so.
+      // Unlike confirmClear this deletes EVERYTHING, __profile__ row included.
+      // Shared links first: they are copies of this account's workouts. If the
+      // sharing functions were never installed there is nothing to delete.
+      let shareErr = 0, shareErrText = '';
+      const shareRes  = await sbFetch('rpc/share_revoke_all', {method: 'POST', silent: true, body: '{}', onError: (st, tx) => { shareErr = st; shareErrText = String(tx || ''); }});
+      const shareNone = shareRes === null && shareErr === 404 && /PGRST202/.test(shareErrText);
+      const shareOk   = shareNone || (shareRes && shareRes.ok === true);
+      // Training-day reminders: every device's subscription and the schedule. If the
+      // reminder functions were never installed there is nothing to delete.
+      let pushErr = 0, pushErrText = '';
+      const pushRes  = await sbFetch('rpc/push_unsubscribe_all', {method: 'POST', silent: true, body: JSON.stringify({ p_forget: true }), onError: (st, tx) => { pushErr = st; pushErrText = String(tx || ''); }});
+      const pushNone = pushRes === null && pushErr === 404 && /PGRST202/.test(pushErrText);
+      const pushOk   = pushNone || (pushRes && pushRes.ok === true);
+      const sessRes   = await sbFetch('sessions?user_id=eq.' + userId, {method: 'DELETE'});
+      const weightRes = await sbFetch('custom_weights?user_id=eq.' + userId, {method: 'DELETE'});
 
-    showToast('✅ Account deleted — all your data has been removed', { duration:4500 });
+      if(sessRes === null || weightRes === null || !shareOk || !pushOk){
+        const stillThere = [];
+        if(!shareOk)           stillThere.push('shared links');
+        if(!pushOk)            stillThere.push('reminder subscriptions');
+        if(sessRes === null)   stillThere.push('workout history');
+        if(weightRes === null) stillThere.push('profile and saved weights');
+        // Nothing local is touched, so the account stays usable and the user can
+        // retry. Re-running the deletes is safe — removing already-removed rows is
+        // a no-op, so a partial first pass finishes cleanly on the next attempt.
+        showToast('❌ Account NOT deleted — your ' + stillThere.join(' and ') +
+                  ' could not be removed. Nothing was cleared on this device. '
+                  + (_authExpiredToastShown ? 'Sign out and back in, then retry.' : 'Check your connection and retry.'),
+                  { tone:'error', duration:7000 });
+        return;
+      }
+
+      // The data is gone but the login stays: sign it out on every device, so no
+      // other device keeps uploading into the emptied account. A failure here must
+      // not strand the user — the deletes above already succeeded.
+      try{
+        await fetch(SB_URL + '/auth/v1/logout?scope=global', {
+          method: 'POST',
+          headers: {
+            'apikey': SB_KEY,
+            'Authorization': 'Bearer ' + authToken,
+            'Content-Type': 'application/json'
+          }
+        });
+      }catch(e){
+        console.warn('Account data deleted, but server-side sign-out failed:', e.name);
+      }
+    }
+    // (With the login deleted, its sessions on every device went with it.)
+
+    showToast(loginGone
+      ? '✅ Account deleted — your login and all your data are gone'
+      : '✅ Your data is deleted, but your sign-in (email) still exists. To remove it, sign in and send Feedback.',
+      { duration: loginGone ? 4500 : 9000 });
     saveAuthState(null, null);
     // The offline demo download goes too (its record is in localStorage).
     try { if(typeof caches !== 'undefined') await caches.delete(MEDIA_CACHE_NAME); } catch(e){}

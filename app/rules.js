@@ -32,6 +32,8 @@ function _validateSession(s){
   out.volume = num(s.volume);
   out.exercises = num(s.exercises);
   out.manualActivity = !!s.manualActivity;
+  // Shown inside HTML in several places: an emoji (nothing ASCII at all) or none.
+  if(out.activityEmoji != null && !(typeof out.activityEmoji === 'string' && /^[^\x00-\x7F]{1,16}$/.test(out.activityEmoji))) delete out.activityEmoji;
   if(!Array.isArray(out.topLifts)) out.topLifts = [];
   if(s.setLog && typeof s.setLog === 'object'){
     const sl = {};
