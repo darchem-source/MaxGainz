@@ -4203,6 +4203,8 @@ function _mergeSessions(localArr, cloudArr){
 //   _sessionSnapshot / _snapshotProblem / _applySessionSnapshot — the running
 //                        workout kept on the device across a restart (Batch A)
 //   _insertSessionExercise — an exercise added mid-list (swap after logged sets)
+//   _lastSessionOfDay / _doneRowText — Today's list once the day is done
+//                        (what was logged, not the rotated plan)
 // The page still owns timers, the DOM, toasts, XP, saving and navigation, and
 // the timed / core-circuit / AMRAP paths that write sets their own way.
 //
@@ -4762,6 +4764,35 @@ function _setsSummaryText(v){
   if(!reps.length) return n + ' set' + (n === 1 ? '' : 's') + load;
   const same = reps.every(r => r === reps[0]);
   return ((same && reps.length > 3) ? reps.length + ' × ' + reps[0] + unit : reps.join('/') + unit) + load;
+}
+
+// Today once the day's workout is done lists what was LOGGED: the plan has
+// already rotated on to the next session's exercises by then. The latest
+// session of that day saved on now's date, or null.
+function _lastSessionOfDay(sessions, day, now){
+  const d = new Date(now).toDateString();
+  let best = null;
+  (Array.isArray(sessions) ? sessions : []).forEach(s => {
+    if(!s || s.day !== day || !s.date || typeof s.date.toDateString !== 'function' || s.date.toDateString() !== d) return;
+    if(!best || s.date >= best.date) best = s;
+  });
+  return best;
+}
+// One row of that list from a setLog entry: what was done ("3 sets · 8/8/6",
+// "2 rounds") and the load ("80kg", "BW", "–"; added weight shows on a
+// bodyweight move), or null when nothing was.
+// A core circuit logs rounds; a clock-run entry's reps are targets, not counts.
+function _doneRowText(v, circuit){
+  const reps = Array.isArray(v && v.reps) ? v.reps : [];
+  const n = Number(v && v.sets) || reps.length;
+  if(circuit){
+    const r = (v && v.circuit && Array.isArray(v.circuit.rounds)) ? v.circuit.rounds.length : n;
+    return r > 0 ? { meta: r + ' round' + (r === 1 ? '' : 's'), right: '' } : null;
+  }
+  if(!(n > 0)) return null;
+  const did = (reps.length && !v.auto) ? ' · ' + reps.join('/') + (v.timed ? 's' : '') : '';
+  const w = Number(v.weight);
+  return { meta: n + ' set' + (n === 1 ? '' : 's') + did, right: w > 0 ? w + 'kg' : (v.bw ? 'BW' : '–') };   // as history and the plan rows
 }
 
 // ── Timer-run sessions (EMOM, Tabata, Core/Timed, block classes) ───────────
@@ -11073,8 +11104,8 @@ function _renderGreeting(){
   else if(hour >= 12 && hour < 18) greeting = 'Good afternoon';
   else if(hour >= 18)          greeting = 'Good evening';
   const displayName = ((typeof _profileV2Applied !== 'undefined' && _profileV2Applied) ? _profileDisplayName(userProfile, currentUser) : userProfile.preferredName)
-    || currentUser?.name || (currentUser?.email ? currentUser.email.split('@')[0] : 'Max');
-  el.innerHTML = greeting + ', <span class="ac">' + esc(displayName) + '</span>';
+    || currentUser?.name || (currentUser?.email ? currentUser.email.split('@')[0] : '');
+  el.innerHTML = displayName ? greeting + ', <span class="ac">' + esc(displayName) + '</span>' : greeting;   // nobody known yet: no name
 }
 
 function renderToday(){
@@ -11183,7 +11214,8 @@ function renderTodayLegacy(){
   }
   const day=selectedDay||getDayName(todayProg);
   const exs=applyExerciseRotation(todayProg==='ULF' ? getULFDay(day) : (PPL[day]||[]), day, todayProg);
-  const todayDone=completedSessions.some(s=>s.date.toDateString()===new Date().toDateString()&&s.day===day);
+  const doneSess=_lastSessionOfDay(completedSessions, day, Date.now());
+  const todayDone=!!doneSess;
   const dayColors={Upper:'var(--accent)',Lower:'var(--accent2)','Full Body':'var(--purple)','Push A':'var(--red)','Push B':'var(--red)','Pull A':'var(--accent2)','Pull B':'var(--accent2)','Legs A':'var(--purple)','Legs B':'var(--purple)',Rest:'var(--text2)'};
   const cycle = calcProgrammeCycle(todayProg);
   const cycleStr = cycle ? ' · Week '+cycle.week+' · Day '+(cycle.day+1)+' of your '+todayProg+' cycle' : '';
@@ -11233,7 +11265,13 @@ function renderTodayLegacy(){
     document.getElementById('todayListLabel').textContent="TODAY'S PLAN";
   }
 
-  document.getElementById('todayList').innerHTML=_planListHtml(exs.map((ex,i)=>_planRowHtml(i, ex.name, `${ex.sets} sets · ${ex.reps}${ex.type?' · '+ex.type:''}`, ex.weight?ex.weight+'kg':ex.bw?'BW':'–')));
+  // Done: what was logged. The plan has rotated on to next time's exercises by now.
+  const doneRows=todayDone ? _orderedSetLogEntries(doneSess.setLog)
+    .map(([n,v])=>[n, _doneRowText(v, !!(v&&v.circuit&&typeof v.circuit==='object') || isCoreCircuit({name:n}))])
+    .filter(([,t])=>t) : [];
+  document.getElementById('todayList').innerHTML=_planListHtml(doneRows.length
+    ? doneRows.map(([n,t],i)=>_planRowHtml(i, esc(n), esc(t.meta), esc(t.right)))
+    : exs.map((ex,i)=>_planRowHtml(i, ex.name, `${ex.sets} sets · ${ex.reps}${ex.type?' · '+ex.type:''}`, ex.weight?ex.weight+'kg':ex.bw?'BW':'–')));
 
   renderStreakBar();
   // Week session count from real data
@@ -18028,10 +18066,14 @@ function _swapInFields(oldEx, name){
   const db = EXDB.find(e => e.name === name);
   const bw = db ? (!!db.bw || _BW_EQUIP.has(db.equip)) : !!oldEx.bw;
   const known = Number(customWeights[name]);
+  // The old weight only means the same on the same equipment: a barbell total
+  // read as kg per dumbbell, or as a cable stack, is wrong. Otherwise it starts
+  // blank and the first-time hint asks for a weight (as an added exercise does).
+  const sameKit = !oldEx.bw && getEquipType({ name, bw }) === getEquipType(oldEx);
   const protocol = /(\+|amrap)/i.test(String(oldEx.reps || ''));
   return {
     name, bw,
-    weight: bw ? 0 : (known > 0 ? known : (oldEx.bw ? 0 : oldEx.weight)),
+    weight: bw ? 0 : (known > 0 ? known : (sameKit ? oldEx.weight : 0)),
     reps: (bw && !protocol && db && db.reps) ? db.reps : oldEx.reps,
     muscles: (db && Array.isArray(db.muscles)) ? db.muscles.slice() : oldEx.muscles
   };
@@ -33737,6 +33779,9 @@ renderProgrammeFeed();
 // ── SPLASH SCREEN ──
 // Load auth state FIRST before splash timer
 loadAuthState();
+// Today was drawn above before the account was read. Online the cloud load
+// redraws it; offline nothing would, so the greeting is redrawn now.
+_renderGreeting();
 // A workout the app was closed in the middle of comes back: once the account
 // above is known and the whole script has run (every declaration exists).
 if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', _restoreActiveSession);

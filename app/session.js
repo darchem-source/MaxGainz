@@ -26,6 +26,8 @@
 //   _sessionSnapshot / _snapshotProblem / _applySessionSnapshot — the running
 //                        workout kept on the device across a restart (Batch A)
 //   _insertSessionExercise — an exercise added mid-list (swap after logged sets)
+//   _lastSessionOfDay / _doneRowText — Today's list once the day is done
+//                        (what was logged, not the rotated plan)
 // The page still owns timers, the DOM, toasts, XP, saving and navigation, and
 // the timed / core-circuit / AMRAP paths that write sets their own way.
 //
@@ -585,6 +587,35 @@ function _setsSummaryText(v){
   if(!reps.length) return n + ' set' + (n === 1 ? '' : 's') + load;
   const same = reps.every(r => r === reps[0]);
   return ((same && reps.length > 3) ? reps.length + ' × ' + reps[0] + unit : reps.join('/') + unit) + load;
+}
+
+// Today once the day's workout is done lists what was LOGGED: the plan has
+// already rotated on to the next session's exercises by then. The latest
+// session of that day saved on now's date, or null.
+function _lastSessionOfDay(sessions, day, now){
+  const d = new Date(now).toDateString();
+  let best = null;
+  (Array.isArray(sessions) ? sessions : []).forEach(s => {
+    if(!s || s.day !== day || !s.date || typeof s.date.toDateString !== 'function' || s.date.toDateString() !== d) return;
+    if(!best || s.date >= best.date) best = s;
+  });
+  return best;
+}
+// One row of that list from a setLog entry: what was done ("3 sets · 8/8/6",
+// "2 rounds") and the load ("80kg", "BW", "–"; added weight shows on a
+// bodyweight move), or null when nothing was.
+// A core circuit logs rounds; a clock-run entry's reps are targets, not counts.
+function _doneRowText(v, circuit){
+  const reps = Array.isArray(v && v.reps) ? v.reps : [];
+  const n = Number(v && v.sets) || reps.length;
+  if(circuit){
+    const r = (v && v.circuit && Array.isArray(v.circuit.rounds)) ? v.circuit.rounds.length : n;
+    return r > 0 ? { meta: r + ' round' + (r === 1 ? '' : 's'), right: '' } : null;
+  }
+  if(!(n > 0)) return null;
+  const did = (reps.length && !v.auto) ? ' · ' + reps.join('/') + (v.timed ? 's' : '') : '';
+  const w = Number(v.weight);
+  return { meta: n + ' set' + (n === 1 ? '' : 's') + did, right: w > 0 ? w + 'kg' : (v.bw ? 'BW' : '–') };   // as history and the plan rows
 }
 
 // ── Timer-run sessions (EMOM, Tabata, Core/Timed, block classes) ───────────

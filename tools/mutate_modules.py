@@ -101,6 +101,16 @@ SESSION_MUTANTS = [
     ('insert leaves superset groups behind', "g.exerciseIndices = g.exerciseIndices.map(n => n >= i ? n + 1 : n);", "g.exerciseIndices = g.exerciseIndices;"),
     ('insert moves off the current exercise', "  if(curIdx >= i) curIdx++;\n", ""),
     ('insert past the end', "  const i = Math.max(0, Math.min(Math.floor(Number(at)) || 0, sessExs.length));", "  const i = Math.max(0, Math.floor(Number(at)) || 0);"),
+    ('done list takes the first session of the day', "    if(!best || s.date >= best.date) best = s;", "    if(!best) best = s;"),
+    ('done list ignores the day', "    if(!s || s.day !== day || !s.date", "    if(!s || !s.date"),
+    ('done list ignores the date', " || s.date.toDateString() !== d) return;", ") return;"),
+    ('done row drops the reps', "  const did = (reps.length && !v.auto) ? ' · ' + reps.join('/') + (v.timed ? 's' : '') : '';", "  const did = '';"),
+    ('done row counts clock targets as reps', "  const did = (reps.length && !v.auto) ?", "  const did = reps.length ?"),
+    ('done row loses seconds', "reps.join('/') + (v.timed ? 's' : '') : '';", "reps.join('/') : '';"),
+    ('done row shows untouched exercises', "  if(!(n > 0)) return null;", ""),
+    ('done row hides added weight', "right: w > 0 ? w + 'kg' : (v.bw ? 'BW' : '–') };", "right: v.bw ? 'BW' : (w > 0 ? w + 'kg' : '–') };"),
+    ('done circuit counts sets not rounds', "    const r = (v && v.circuit && Array.isArray(v.circuit.rounds)) ? v.circuit.rounds.length : n;", "    const r = n;"),
+    ('done circuit shows empty rounds', "    return r > 0 ? { meta:", "    return r >= 0 ? { meta:"),
 ]
 
 AI_VALIDATOR_MUTANTS = [

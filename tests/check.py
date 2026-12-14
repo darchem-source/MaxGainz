@@ -6321,6 +6321,27 @@ def gate_profile_v2(html, js):
         problems.append('_profileV2Fill must run AFTER renderProfile\'s legacy field fills (or they overwrite it: wrong unit, old email, fake defaults)')
     gr = extract_decl(js, '_renderGreeting') or ''
     if '_profileDisplayName(userProfile, currentUser)' not in gr: problems.append('the greeting must use the same display name as the new layout')
+    # Start-up draws Today before the account is read; offline nothing redraws it
+    # after, so the greeting is redrawn right after loadAuthState. No built-in name.
+    boot = js.find('\nloadAuthState();\n')
+    after = [l.strip() for l in js[boot + 1:boot + 600].split('\n')[1:] if l.strip() and not l.strip().startswith('//')] if boot >= 0 else []
+    if not after or after[0] != '_renderGreeting();':
+        problems.append('start-up must redraw the greeting straight after loadAuthState (offline the cloud-load redraw never comes)')
+    pd = extract_decl(js, '_profileDisplayName') or ''
+    if gr and pd:
+        out, _ = run_jxa(pd + '\n' + (extract_decl(js, 'esc') or '') + '\n' + gr + r'''
+var G = { innerHTML: '' }; var document = { getElementById: function(id){ return id === 'todayGreeting' ? G : null; } };
+var _profileV2Applied = true, userProfile = { preferredName: '', firstName: '', lastName: '' }, currentUser = null, R = [];
+_renderGreeting(); R.push(G.innerHTML);
+currentUser = { id: 'u', email: 'sam@example.test' }; _renderGreeting(); R.push(G.innerHTML);
+userProfile.preferredName = '<i>Jo</i>'; _renderGreeting(); R.push(G.innerHTML);
+JSON.stringify(R);''')
+        try:
+            r = json.loads(out)
+            if not (len(r) == 3 and re.fullmatch(r'Good (morning|afternoon|evening)', r[0]) and r[1].endswith(', <span class="ac">sam</span>')
+                    and r[2].endswith(', <span class="ac">&lt;i&gt;Jo&lt;/i&gt;</span>')):
+                problems.append('greeting: no name until one is known (never a built-in one), the account name, escaped: got ' + out[:200])
+        except Exception: problems.append('greeting runner errored: ' + out[:300])
     if fill:
         f4, _ = run_jxa('\n'.join([extract_const_line(js, 'PROFILE_LB_PER_KG') or '', extract_decl(js, '_profileWeightUnit') or '', extract_decl(js, '_profileDisplayName') or '', fill]) + '\n' + P5_FILL)
         try: problems += json.loads(f4)
@@ -7753,6 +7774,33 @@ SESSION_MODULE_SCENARIOS = {
       return ok1 && end === 4 && start === 0 && sessExs.map(e => e.name).join() === 'Y,A,N,B,C,Z' && curIdx === 1
         && JSON.stringify(Object.keys(setsDone)) === '["1","3","4"]' && setsDone[1][0] === 0;
     """,
+    "Today once done: the latest session of that day saved today, whatever the list order": r"""
+      const at = (d, h) => new Date(2026, 11, d, h, 0, 0);
+      const now = at(14, 20).getTime();
+      const early = { day: 'Upper', date: at(14, 9) }, late = { day: 'Upper', date: at(14, 18) };
+      const list = [late, { day: 'Lower', date: at(14, 19) }, { day: 'Upper', date: at(13, 23) }, early, null, { day: 'Upper' }, { day: 'Upper', date: '2026-12-14T19:00:00' }];
+      return _lastSessionOfDay(list, 'Upper', now) === late && _lastSessionOfDay([early, late], 'Upper', now) === late
+        && _lastSessionOfDay(list, 'Lower', now).day === 'Lower' && _lastSessionOfDay(list, 'Push A', now) === null
+        && _lastSessionOfDay(list, 'Upper', at(15, 8).getTime()) === null && _lastSessionOfDay(null, 'Upper', now) === null;
+    """,
+    "Today once done: one row per logged exercise (sets, reps, load); rounds for a circuit; nothing for an untouched one": r"""
+      const rows = [
+        _doneRowText({ sets: 3, reps: [8, 8, 6], weight: 80 }),
+        _doneRowText({ sets: 1, reps: [12], weight: 0, bw: true }),
+        _doneRowText({ sets: 2, reps: [6, 5], weight: 10, bw: true }),
+        _doneRowText({ sets: 3, reps: [30, 30, 45], timed: true, weight: 0 }),
+        _doneRowText({ sets: 2, reps: [40, 40], auto: true }),
+        _doneRowText({ sets: 0, reps: [5], weight: 27.5 }),
+        _doneRowText({ sets: 3, circuit: { exercises: [{ name: 'Crunch' }], rounds: [{}, {}] } }, true),
+        _doneRowText({ sets: 1, reps: [] }, true),
+        _doneRowText({ sets: 0, reps: [] }), _doneRowText({ sets: 0 }, true), _doneRowText(null), _doneRowText(undefined, true)
+      ];
+      const want = [
+        { meta: '3 sets · 8/8/6', right: '80kg' }, { meta: '1 set · 12', right: 'BW' }, { meta: '2 sets · 6/5', right: '10kg' }, { meta: '3 sets · 30/30/45s', right: '–' },
+        { meta: '2 sets', right: '–' }, { meta: '1 set · 5', right: '27.5kg' }, { meta: '2 rounds', right: '' }, { meta: '1 round', right: '' },
+        null, null, null, null ];
+      return JSON.stringify(rows) === JSON.stringify(want);
+    """,
 }
 
 def gate_session_module(html, js, root=None):
@@ -7763,7 +7811,7 @@ def gate_session_module(html, js, root=None):
         problems += ['standalone ' + f for f in _run_jsc_scenarios(JSC_CONSOLE + src + '\n', SESSION_MODULE_SCENARIOS)]
     if not problems:
         print(f'  ✓ {m} bundled verbatim right after app/sync.js; no declaration duplicated in index.html; no DOM; '
-              f'loads on its own and passes {len(SESSION_MODULE_SCENARIOS)} standalone scenarios (state shape, last time, set delta, repeat set, set weight default, weight control, next step, 1RM, cooldown, trained groups; transitions: reset, set values, mark done, phase, saved record; restart snapshot, exercise insert)')
+              f'loads on its own and passes {len(SESSION_MODULE_SCENARIOS)} standalone scenarios (state shape, last time, set delta, repeat set, set weight default, weight control, next step, 1RM, cooldown, trained groups; transitions: reset, set values, mark done, phase, saved record; restart snapshot, exercise insert; the done list on Today)')
     for p in problems: print('  ✗ ' + p)
     return not problems
 
@@ -8621,6 +8669,40 @@ def gate_themes(html, js):
 # one done card with the session's highlights and a check-in, sets per muscle
 # group against the plan, the next session with its targets, and at most one
 # note. The pure parts are run here on fixed inputs; the rest is wiring.
+# Today without a Path, run for real: before the workout it lists the plan;
+# once done it lists what was LOGGED (the plan has rotated on by then).
+TODAY_DONE_LIST_RUN = r"""
+var P = [];
+var EL = {}; function el(id){ return EL[id] || (EL[id] = { id: id, style: {}, innerHTML: '', textContent: '' }); }
+var document = { getElementById: el };
+var todayProg = 'ULF', selectedDay = null, customWorkouts = [], PPL = {}, completedSessions = [];
+function renderDayPicker(){} function renderTodayCustom(){} function renderTodayHIIT(){} function renderStreakBar(){}
+function getDayName(){ return 'Upper'; } function getNextDay(){ return 'Lower'; } function calcProgrammeCycle(){ return null; }
+function getULFDay(d){ return [{ name: d === 'Upper' ? 'Bench Press' : 'Squat', sets: 4, reps: '3–5', weight: 80, muscles: ['chest'], type: 'Primary' }]; }
+function applyExerciseRotation(exs){ return exs.map(function(e){ return Object.assign({}, e, { name: 'Rotated ' + e.name }); }); }
+function draw(){ EL = {}; renderTodayLegacy(); return { label: el('todayListLabel').textContent, list: el('todayList').innerHTML }; }
+var plan = draw();
+if(plan.label !== "TODAY'S PLAN" || plan.list.indexOf('Rotated Bench Press') < 0) P.push('before the workout Today must list the plan: ' + JSON.stringify(plan).slice(0, 200));
+var now = new Date();
+completedSessions = [{ day: 'Upper', date: new Date(now.getTime() - 3600000 * 30), setLog: { 'Old Lift': { ord: 0, sets: 1, reps: [1], weight: 1 } } },
+  { day: 'Upper', date: now, setLog: {
+    'Bench Press': { ord: 0, sets: 2, reps: [5, 5], weight: 80, setWeights: [80, 80] },
+    '<b>Odd</b>': { ord: 2, sets: 1, reps: [10], weight: 0, bw: true },
+    'Abdominal Work': { ord: 1, sets: 3, reps: [], circuit: { exercises: [{ name: 'Crunch' }], rounds: [{}, {}, {}] } },
+    'Skipped Lift': { ord: 3, sets: 0, reps: [] } } }];
+var done = draw();
+var want = ['Bench Press', '2 sets · 5/5', '80kg', 'Abdominal Work', '3 rounds', '&lt;b&gt;Odd&lt;/b&gt;', '1 set · 10', 'BW', '<div class="plan-num">3</div>'];
+want.forEach(function(w){ if(done.list.indexOf(w) < 0) P.push('done list is missing ' + w); });
+['Rotated', 'Skipped Lift', 'Old Lift', '<b>', '<div class="plan-num">4</div>'].forEach(function(w){ if(done.list.indexOf(w) >= 0) P.push('done list must not show ' + w); });
+if(!(done.list.indexOf('Bench Press') < done.list.indexOf('Abdominal Work') && done.list.indexOf('Abdominal Work') < done.list.indexOf('Odd'))) P.push('done list must keep the order the exercises were done in');
+if(done.label !== "TODAY'S COMPLETED SESSION") P.push('done label: ' + done.label);
+completedSessions = [{ day: 'Upper', date: now, setLog: {} }];
+var bare = draw();
+if(bare.label !== "TODAY'S COMPLETED SESSION" || bare.list.indexOf('Rotated Bench Press') < 0) P.push('a done session with nothing logged falls back to the plan');
+completedSessions = [{ day: 'Lower', date: now, setLog: { 'Squat': { ord: 0, sets: 3, reps: [5, 5, 5], weight: 100 } } }];
+if(draw().label !== "TODAY'S PLAN") P.push('another day done today must not mark this one done');
+JSON.stringify(P);
+"""
 TODAY_AFTER_RUN = r"""
 var P = [];
 function eq(l, g, w){ if(JSON.stringify(g) !== JSON.stringify(w)) P.push(l + ' — got ' + JSON.stringify(g) + ', want ' + JSON.stringify(w)); }
@@ -8716,6 +8798,12 @@ def gate_today_after(html, js):
         out, _ = run_jxa('\n'.join(pieces) + '\n' + TODAY_AFTER_RUN)
         try: problems += json.loads(out)
         except Exception: problems.append('today runner errored: ' + out[:300])
+    lp = [extract_decl(js, n) for n in ['renderTodayLegacy', '_lastSessionOfDay', '_doneRowText', '_orderedSetLogEntries', 'isCoreCircuit', 'esc', '_planRowHtml', '_planListHtml']]
+    if not all(lp): problems.append('could not extract the Today (no Path) renderer and its helpers')
+    else:
+        out, _ = run_jxa('\n'.join(lp) + '\n' + TODAY_DONE_LIST_RUN)
+        try: problems += json.loads(out)
+        except Exception: problems.append('Today list runner errored: ' + out[:300])
     tw = extract_decl(js, 'renderTodayWithPath') or ''
     if 'html += _todayDoneCardHtml(completion, getNextPathDay(prog));' not in tw or ' Done!</div>' in tw:
         problems.append('a finished path session must be one done card (_todayDoneCardHtml), not the old badge')
@@ -8773,6 +8861,7 @@ def gate_today_after(html, js):
         print('  ✓ highlights (PRs, best e1RM, vs last time), weekly sets per group vs plan, next core day, next-lift lines and the one note are right on fixed data')
         print('  ✓ HIIT: rounds/holds/reps/load highlights, active minutes by kind, areas, effort strip and hard streak, repeat run, picks, targets, one note — on fixed data')
         print('  ✓ one done card, no repeated "done"; look-ahead on rest/done days; check-ins escaped, toggle buttons, synced/backed up/cleared like notes')
+        print('  ✓ without a Path, Today once done lists what was logged (sets, reps, load; circuits as rounds; escaped, in order), not the rotated plan')
         print('  ✓ weekly active-minutes target: 150 default, 30–600 in 15s, −/+ on the card and in settings, synced and backed up')
     return not problems
 
@@ -8814,7 +8903,10 @@ var EXDB = [
   { name: 'Pull-Up', equip: 'Pull-up bar', sets: '3', reps: '5–10', muscles: ['back', 'biceps'] },
   { name: 'Plank', bw: true, equip: 'None', sets: '3', reps: '30–60s', muscles: ['core'] },
   { name: 'Hack Squat', equip: 'Machine', sets: '4–6', reps: '8–12', muscles: ['legs'] },
-  { name: 'Hammer Curl', equip: 'Dumbbell', sets: '3', reps: '10–12', muscles: ['biceps'] } ];
+  { name: 'Hammer Curl', equip: 'Dumbbell', sets: '3', reps: '10–12', muscles: ['biceps'] },
+  { name: 'Incline Bench Press', equip: 'Barbell', sets: '3–4', reps: '6–10', muscles: ['chest', 'shoulders'] } ];
+var EX_META = { 'Bench Press': { equip: 'barbell' }, 'Incline Bench Press': { equip: 'barbell' }, 'Barbell Curl': { equip: 'barbell' },
+  'Dumbbell Bench Press': { equip: 'dumbbell' }, 'Hammer Curl': { equip: 'dumbbell' }, 'Leg Press': { equip: 'machine' }, 'Hack Squat': { equip: 'machine' } };
 function start(day){
   _resetSessionLog(); sessDay = day; sessProgKey = 'PPL'; sessStartTime = 1000;
   sessExs = [{ name: 'Bench Press', sets: 4, reps: '8–10', weight: 80, muscles: ['chest'] }, { name: 'Barbell Row', sets: 3, reps: '8', weight: 60, muscles: ['back'] }];
@@ -8950,7 +9042,17 @@ WORKOUT_KEPT_SCENARIOS = {
       // every set already done: the new move gets the full plan
       sessExs = [{ name: 'Barbell Curl', sets: 2, reps: '12', weight: 30, muscles: ['biceps'] }]; setsDone = { 0: [0, 1] }; curIdx = 0;
       swapIn(0, 'Hammer Curl');
-      const allDone = sessExs.length === 2 && sessExs[0].sets === 2 && sessExs[1].sets === 2 && sessExs[1].weight === 30;
+      const allDone = sessExs.length === 2 && sessExs[0].sets === 2 && sessExs[1].sets === 2 && sessExs[1].weight === 0;   // barbell kg is not kg per dumbbell
+      // with no weight of its own, the old one carries over only on the same equipment
+      customWeights = {}; sessExs = [{ name: 'Bench Press', sets: 4, reps: '8–10', weight: 80, muscles: ['chest'] }]; setsDone = {}; curIdx = 0;
+      swapIn(0, 'Dumbbell Bench Press');
+      const otherKit = sessExs[0].name === 'Dumbbell Bench Press' && sessExs[0].weight === 0;
+      sessExs = [{ name: 'Bench Press', sets: 4, reps: '8–10', weight: 80, muscles: ['chest'] }]; setsDone = {};
+      swapIn(0, 'Incline Bench Press');
+      const sameKit = sessExs[0].name === 'Incline Bench Press' && sessExs[0].weight === 80;
+      customWeights = { 'Incline Bench Press': 70 }; sessExs = [{ name: 'Bench Press', sets: 4, reps: '8–10', weight: 80, muscles: ['chest'] }]; setsDone = {};
+      swapIn(0, 'Incline Bench Press');
+      const ownFirst = sessExs[0].weight === 70;   // its own last weight beats the carried one
       // a clock-run HIIT slot is only renamed
       sessProgKey = 'hiit'; sessExs = [{ name: 'Burpees', reps: '40s', weight: 0 }]; setsDone = { 0: [0] }; autoLogged = { 0: true };
       swapIn(0, 'Pull-Up');
@@ -8964,7 +9066,7 @@ WORKOUT_KEPT_SCENARIOS = {
       swapIn(0, 'Abdominal Work');
       const into = sessExs[0].name === 'Cable Crunch' && sessExs[0].sets === 1 && sessExs[1].coreCircuit === true && sessExs[1].weight === 0 && sessExs[1].sets === 2 && coreCircuitExs.length === 3;
       swapIn(-1, 'Plank'); swapIn(9, 'Plank');
-      return split && inPlace && noHistory && protocol && allDone && hiit && away && into && sessExs.length === 2;
+      return split && inPlace && noHistory && protocol && allDone && otherKit && sameKit && ownFirst && hiit && away && into && sessExs.length === 2;
     """,
     'add: a library set range becomes a number; the weight last used is the start': r"""
       start('Push A'); customWeights = { 'Dumbbell Bench Press': 30 };
@@ -8976,7 +9078,7 @@ WORKOUT_KEPT_SCENARIOS = {
     """,
 }
 WORKOUT_KEPT_FNS = ['_activeSessionInfo', '_okToStartNewSession', '_saveActiveSnapshot', '_clearActiveSnapshot', '_restoreActiveSession',
-                    '_showUpdateBanner', '_showDeferredUpdate', 'acceptSWUpdate', 'offlineApplyUpdate', '_swapInFields', 'swapIn', 'addExToSession']
+                    '_showUpdateBanner', '_showDeferredUpdate', 'acceptSWUpdate', 'offlineApplyUpdate', '_swapInFields', 'swapIn', 'addExToSession', 'getEquipType']
 WORKOUT_KEPT_LETS = ['_startCleared', '_activeSnapLast', '_swWaitingWorker', '_swReloadingForUpdate', '_swUpdateDeferred']
 # Every start path asks before it changes anything: the four that build a
 # workout (found by their _resetSessionLog call) and the ones in front of them
@@ -9020,8 +9122,9 @@ def gate_workout_kept(html, js):
             if fn not in set(core) | set(START_WRAPPERS) | {'finishSession', '_teardownActiveSession', '_restoreActiveSession'}:
                 problems.append(f'{fn} starts a workout ({pat}) but is not a checked start path (START_WRAPPERS)')
     # kept, restored and removed at the right moments
-    boot = js.find('loadAuthState();\n')
-    if boot < 0 or "\nif(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', _restoreActiveSession);\nelse _restoreActiveSession();\n" not in js[boot:boot + 400]:
+    boot = js.find('\nloadAuthState();\n')
+    rst = js.find("\nif(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', _restoreActiveSession);\nelse _restoreActiveSession();\n")
+    if boot < 0 or rst < boot:
         problems.append('start-up must restore the workout once the account is loaded (after loadAuthState, on DOMContentLoaded)')
     uses = [m.start() for m in re.finditer(r'_restoreActiveSession\b', js) if '//' not in js[js.rfind('\n', 0, m.start()):m.start()]]
     if len(uses) != 3:
@@ -9137,7 +9240,7 @@ def main():
     ac = gate_addon_catchup(html, js)
     print('[42/44] themes share one look (palettes only, one tonal ladder, clean switching)')
     th = gate_themes(html, js)
-    print('[43/44] Today after the session (one done card, highlights, week sets, next up)')
+    print('[43/44] Today after the session (one done card, highlights, week sets, next up; without a Path, the list is what was logged)')
     ta = gate_today_after(html, js)
     print('[44/44] a workout in progress is never lost (kept across restarts, asked before replacing, no mid-workout update, swaps keep logged sets)')
     wk = gate_workout_kept(html, js)
