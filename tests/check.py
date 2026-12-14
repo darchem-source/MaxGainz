@@ -2765,6 +2765,15 @@ def gate_briefing(html, js):
     if "setAttribute('aria-selected'" not in st: lint.append('setProgressSubTab does not update aria-selected')
     wk = extract_decl(js, 'renderWeekKpi') or ''
     if '_prsInWindow(' not in wk or 'priorMax' in wk: lint.append('week KPI still counts first-ever lifts as PRs')
+    ds = extract_decl(js, 'buildDashboardSummary') or ''
+    if '_prsInWindow(gym, wStart.getTime()' not in ds or 'priorMax' in ds: lint.append('dashboard prsThisWeek does not use the week tile rule (_prsInWindow), so first-ever lifts count as PRs')
+    bb = extract_decl(js, '_briefingBalance') or ''
+    if not re.search(r'^let muscleBalWindow=6;', js, re.M) or 'windowWeeks:6' not in bb or 'userProfile.weight' not in bb:
+        lint.append('briefing balance is not on the Muscle Balance card default window (6 weeks) and body weight')
+    for fn in ('renderWeeklyBriefing', '_shareBriefing'):
+        if '_briefingBalance()' not in (extract_decl(js, fn) or '') or '_calcMuscleGroupShare' in (extract_decl(js, fn) or ''):
+            lint.append(f'{fn} does not take its balance from _briefingBalance()')
+    if 'reset XP to 0' in (extract_decl(js, 'confirmClear') or ''): lint.append('Clear history still promises "reset XP to 0" (some achievements do not read sessions)')
     wi = extract_decl(js, 'renderWeekInsights') or ''
     if 'userPath.daysPerWeek' in wi or '_plannedPerWeek(' not in wi: lint.append('insights weekly target still reads the missing userPath.daysPerWeek')
     pb = extract_decl(js, 'renderPBCards') or ''
@@ -4681,7 +4690,7 @@ SHARE_FNS = ['_shareModel', '_shareLocalDate', '_shareCut', '_shareIsKnownDayNam
              '_shareSessionSnapshot', '_shareWeekSnapshot', '_shareClean', '_shareTitle', '_shareFlagOn', '_shareDefaults',
              '_shareCurrentPayload', 'shareSetOpt', '_shareModelHtml', '_shareLinksLoad', '_shareLinksSave', '_shareErrText',
              'shareCreateLink', '_shareRevokeId', 'shareRevokeCurrent', 'openShareSession', 'openShareWeek',
-             '_orderedSetLogEntries', '_sessTime', '_prsInWindow', '_weekStartMs', '_p3FlagOn', 'esc']
+             '_orderedSetLogEntries', '_sessTime', '_prsInWindow', '_weekStartMs', '_p3FlagOn', 'esc', 'isCoreCircuit']
 SHARE_STUBS = r"""
 var LS = {}; var localStorage = { getItem: function(k){ return Object.prototype.hasOwnProperty.call(LS, k) ? LS[k] : null; }, setItem: function(k, v){ LS[k] = String(v); }, removeItem: function(k){ delete LS[k]; } };
 var navigator = { onLine: true }; var location = { origin: 'https://app.test' };
@@ -4753,6 +4762,18 @@ ok('own names shown only when ticked', _shareSessionSnapshot(completedSessions[2
 var emo = _shareClean(_shareSessionSnapshot(completedSessions[2], completedSessions, ALL)).exercises[0].note;
 ok('no lone surrogate at a cut', !/[\uD800-\uDBFF]$/.test(emo) && !/(^|[^\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(emo));
 ok('set total counts only shown sets', _shareSessionSnapshot({ date:new Date(NOW), day:'Upper', setLog:{ 'Abdominal Work':{ sets:3, reps:[] }, 'Squat':{ sets:2, reps:[5,5], weight:100 } } }, [], DEF).totals.sets === 2);
+(function(){
+  // A saved core circuit: 3 rounds of 3 moves = 9 sets, reps [1,1,1] mark the rounds.
+  var circ = { exercises:[{ name:'Plank', reps:'45s', timed:true }, { name:'Dead Bug', reps:'10', timed:false }, { name:'Bird Dog', reps:'10', timed:false }],
+               rounds:[['completed','completed','completed'],['completed','completed','completed'],['completed','completed','failed']] };
+  var cs = { date:new Date(NOW), day:'Upper', setLog:{ 'Abdominal Work':{ ord:0, sets:8, reps:[1,1,1], weight:0, setWeights:[], circuit:circ }, 'Squat':{ ord:1, sets:2, reps:[5,5], weight:100 } } };
+  var snap = _shareSessionSnapshot(cs, [cs], DEF), row = snap.exercises[0];
+  ok('saved circuit has no per-set list (rounds are not reps)', !('sets' in row) && snap.totals.sets === 2);
+  var m = _shareModel(snap);
+  ok('circuit row reads without dashes', m.sections[0].rows[0].detail === '' && m.sections[0].rows[1].detail === '5 × 100 kg, 5 × 100 kg');
+  var renamed = { date:new Date(NOW), day:'Upper', setLog:{ 'Core Finisher':{ sets:6, reps:[1,1], weight:0, circuit:circ } } };
+  ok('circuit detected by its saved circuit, not only its name', !('sets' in _shareSessionSnapshot(renamed, [renamed], DEF).exercises[0]));
+})();
 ok('nothing-logged circuit has no empty sets', !('sets' in _shareSessionSnapshot({ date:new Date(NOW), day:'Upper', setLog:{ 'Abdominal Work':{ sets:3, reps:[] } } }, [], DEF).exercises[0]));
 ok('missing weight is not 0 kg', _shareSessionSnapshot({ date:new Date(NOW), day:'Upper', setLog:{ 'Squat':{ sets:1, reps:[5], weight:0 } } }, [], DEF).exercises[0].sets[0].w === null);
 ok('defaults: notes and own names off', DEF.notes === false && DEF.ownNames === false && _shareDefaults('week').ownNames === false);
