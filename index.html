@@ -4200,6 +4200,9 @@ function _mergeSessions(localArr, cloudArr){
 //   _buildSessionRecord— what finishSession saves (duration, volume, setLog,
 //                        topLifts); pure, inputs passed in
 //   _sessionPhase / _loggedSetCount — what _activeSessionInfo reports
+//   _sessionSnapshot / _snapshotProblem / _applySessionSnapshot — the running
+//                        workout kept on the device across a restart (Batch A)
+//   _insertSessionExercise — an exercise added mid-list (swap after logged sets)
 // The page still owns timers, the DOM, toasts, XP, saving and navigation, and
 // the timed / core-circuit / AMRAP paths that write sets their own way.
 //
@@ -4496,6 +4499,75 @@ function _loggedSetCount(done){
   let sets = 0;
   Object.keys(done || {}).forEach(k => { if(Array.isArray(done[k])) sets += done[k].length; });
   return sets;
+}
+
+// ── Keeping the running workout across a restart ──────────────────────────
+// The workout used to live only in memory: iOS closing the app in the
+// background, a reload or a crash lost every set logged so far. While a
+// set-based workout runs, the page keeps this snapshot on the device
+// (index.html: _saveActiveSnapshot) and puts it back at start-up
+// (_restoreActiveSession). Clock-run HIIT workouts are left out: their timers
+// cannot be resumed part-way.
+const ACTIVE_SNAP_KEY = 'maxgainz_workout_v1';
+const ACTIVE_SNAP_MAX_AGE = 24 * 3600 * 1000;   // unchanged this long: abandoned, not restored
+// The snapshot: this file's state plus `extra`, the page's part —
+// { uid, now, onScreen, notes, circuit, roundLogs, abs, groups, adhoc, warmup, prShown }.
+function _sessionSnapshot(extra){
+  const x = extra || {};
+  return {
+    v: 1, uid: x.uid || null, savedAt: Number(x.now) || 0, onScreen: !!x.onScreen,
+    sessDay, sessProgKey, sessExs, curIdx, setsDone, repsLogged, rpeLogged, setWeights, setTimestamps,
+    autoLogged, equipOverride, supersets, warmupShown, warmupDone, totalSets, sessStartTime,
+    notes: x.notes || {}, circuit: x.circuit || [], roundLogs: x.roundLogs || {}, abs: x.abs || {},
+    groups: x.groups || [], adhoc: !!x.adhoc, warmup: x.warmup || null, prShown: x.prShown || []
+  };
+}
+// Why snapshot `s` cannot be restored for account `uid` at `now`: '' when it can.
+// 'shape' (not a workout), 'account' (someone else's, or nobody signed in),
+// 'clock' (a HIIT workout), 'age' (abandoned, or saved "in the future").
+function _snapshotProblem(s, uid, now){
+  if(!s || typeof s !== 'object' || s.v !== 1) return 'shape';
+  if(!uid || s.uid !== uid) return 'account';
+  if(typeof s.sessDay !== 'string' || typeof s.sessStartTime !== 'number' || !Array.isArray(s.sessExs) || !s.sessExs.length
+    || !s.sessExs.every(e => e && typeof e === 'object' && typeof e.name === 'string')) return 'shape';
+  if(s.sessProgKey === 'hiit') return 'clock';
+  if(!(now - s.savedAt < ACTIVE_SNAP_MAX_AGE) || s.savedAt > now + 60000) return 'age';
+  return '';
+}
+// Put a snapshot's workout back into the state above (check it with
+// _snapshotProblem first). Returns the page's part, every field defaulted.
+function _applySessionSnapshot(s){
+  const obj = v => (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
+  const arr = v => Array.isArray(v) ? v : [];
+  sessDay = s.sessDay; sessProgKey = s.sessProgKey || null; sessExs = s.sessExs;
+  curIdx = Math.min(Math.max(0, Math.floor(Number(s.curIdx)) || 0), sessExs.length - 1);
+  setsDone = obj(s.setsDone); repsLogged = obj(s.repsLogged); rpeLogged = obj(s.rpeLogged); setWeights = obj(s.setWeights);
+  setTimestamps = obj(s.setTimestamps); autoLogged = obj(s.autoLogged); equipOverride = obj(s.equipOverride);
+  supersets = obj(s.supersets); warmupShown = obj(s.warmupShown); warmupDone = obj(s.warmupDone);
+  totalSets = (typeof s.totalSets === 'number' && s.totalSets >= 0) ? s.totalSets : _loggedSetCount(setsDone);
+  sessStartTime = s.sessStartTime; sessTimeSec = 0; _pendingRPE = null; pendingRepSetIdx = -1;
+  return { onScreen: !!s.onScreen, notes: obj(s.notes), circuit: arr(s.circuit), roundLogs: obj(s.roundLogs), abs: obj(s.abs),
+    groups: arr(s.groups), adhoc: !!s.adhoc, warmup: arr(s.warmup), prShown: arr(s.prShown) };
+}
+
+// Put exercise `ex` into the running workout at position `at`. Everything kept
+// by exercise position moves up one for the exercises after it, so their
+// logged sets stay theirs; `groups` (the page's superset groups) get the same
+// shift, and the current exercise stays current. Returns `ex`'s position.
+function _insertSessionExercise(at, ex, groups){
+  const i = Math.max(0, Math.min(Math.floor(Number(at)) || 0, sessExs.length));
+  const up = d => {
+    const out = {};
+    Object.keys(d || {}).forEach(k => { const n = parseInt(k, 10); out[n >= i ? n + 1 : n] = d[k]; });
+    return out;
+  };
+  setsDone = up(setsDone); repsLogged = up(repsLogged); rpeLogged = up(rpeLogged); setWeights = up(setWeights);
+  setTimestamps = up(setTimestamps); autoLogged = up(autoLogged); equipOverride = up(equipOverride);
+  warmupShown = up(warmupShown); warmupDone = up(warmupDone); supersets = up(supersets);
+  (groups || []).forEach(g => { if(g && Array.isArray(g.exerciseIndices)) g.exerciseIndices = g.exerciseIndices.map(n => n >= i ? n + 1 : n); });
+  sessExs.splice(i, 0, ex);
+  if(curIdx >= i) curIdx++;
+  return i;
 }
 // Pure: the record finishSession saves. The body is finishSession's own code,
 // unchanged: its inputs arrive as locals named exactly like the globals.
@@ -11339,6 +11411,7 @@ function beginSession(){
 }
 
 function startSessionULF(day){
+  if(!_okToStartNewSession()) return;   // first: a workout may be in progress
   stopRest(); window._restStoppedManually=false; // clean slate before new session
   window._prShownThisSession = new Map(); clearTimeout(window._pulsePendingTimer); window._pulsePendingTimer = null; const _cnEl=document.getElementById("currName"); if(_cnEl) _cnEl.dataset.exName="";
   window._warmupBannerDismissed = false; window._warmupBannerDone = false; // fresh guided-warmup offer each session
@@ -11367,6 +11440,32 @@ function cancelSession(){
   if(!confirm('Cancel this session? All progress will be lost.')) return;
   // console.log('[CANCEL] User confirmed cancel');
   _teardownActiveSession();
+}
+
+// Starting a workout while another is in progress (minimised, or restored
+// after a restart) used to replace it without a word, losing every set logged.
+// Every start path calls this FIRST, before it changes anything. OK ends the
+// old workout unsaved; Cancel leaves it untouched and goes back to it. Once
+// the outermost start path has passed, the start paths it calls in the same
+// tap pass too (some reset the finished flag before handing over, which would
+// otherwise look like a workout in progress).
+let _startCleared = false;
+function _okToStartNewSession(){
+  if(_startCleared) return true;
+  const cur = _activeSessionInfo();
+  if(cur){
+    const logged = cur.sets ? cur.sets + (cur.sets === 1 ? ' set' : ' sets') + ' logged' : 'nothing logged yet';
+    if(!confirm('You have a workout in progress: ' + cur.name + ', ' + logged + '.\n\nOK discards it and starts the new one. Cancel goes back to it.')){
+      // A start path may have queued its programme or Path flag before asking.
+      window._nextProgKey = null; window._adhocCountsTowardPath = false;
+      resumeSession();
+      return false;
+    }
+    _teardownActiveSession({ keepView: true });
+  }
+  _startCleared = true;
+  setTimeout(() => { _startCleared = false; }, 0);
+  return true;
 }
 
 // _activeSessionOwner — declared in app/session.js
@@ -11402,8 +11501,11 @@ function _activeSessionInfo(){
 
 // End the running workout WITHOUT saving it (no prompt). Used by cancelSession
 // after its confirm, and by sign-out so an unfinished workout can never carry
-// over into the next account signed in on this device.
-function _teardownActiveSession(){
+// over into the next account signed in on this device. keepView: a new
+// workout starts straight after (_okToStartNewSession), so stay put.
+function _teardownActiveSession(opts){
+  const keepView = !!(opts && opts.keepView);
+  _clearActiveSnapshot();   // its copy on the device goes with it
 
   // Nuke every registered timer in one call (registry-aware). Belt-and-
   // suspenders line-by-line clears below cover any timer not yet migrated
@@ -11460,10 +11562,88 @@ function _teardownActiveSession(){
   const hiitDisp = document.getElementById('hiitDisplay');
   if(hiitDisp) hiitDisp.innerHTML='';
   
+  bus.emit('session:cancelled', {});
+  if(keepView) return;
   // console.log('[CANCEL] Navigating to Today');
   renderToday();
   setTimeout(()=>goTab('today',document.getElementById('nav-today')), 100);
-  bus.emit('session:cancelled', {});
+  _showDeferredUpdate();   // an update held back during the workout can be offered now
+}
+
+// ── The running workout, kept on the device ──
+// The snapshot's shape and rules are in app/session.js (_sessionSnapshot).
+// Written while a set-based workout runs, restored at start-up, removed by
+// Finish (once the session is saved), Cancel, discarding it for a new
+// workout, and sign-out.
+let _activeSnapLast = '';   // what was last written (time aside): an unchanged workout is not rewritten
+function _saveActiveSnapshot(){
+  try {
+    // A workout carried across a sign-out stays in memory only: it must never
+    // reach storage, where the next account on this device would find it.
+    if(_activeSessionOwner) return;
+    const uid = getCurrentUserId();
+    if(!uid || sessProgKey === 'hiit' || !_activeSessionInfo()) return;
+    const scr = document.getElementById('s-active');
+    const snap = _sessionSnapshot({ uid, now: 0, onScreen: !!(scr && scr.classList.contains('active')),
+      notes: _exerciseNotes, circuit: coreCircuitExs, roundLogs: coreRoundLogs, abs: window.abdominalStatuses,
+      groups: supersetGroups, adhoc: window._currentSessionIsAdhoc,
+      warmup: [!!window._warmupBannerDismissed, !!window._warmupBannerDone],
+      prShown: window._prShownThisSession instanceof Map ? Array.from(window._prShownThisSession) : [] });
+    const body = JSON.stringify(snap);
+    if(body === _activeSnapLast) return;
+    snap.savedAt = Date.now();
+    localStorage.setItem(ACTIVE_SNAP_KEY, JSON.stringify(snap));
+    _activeSnapLast = body;
+  } catch(e){}
+}
+function _clearActiveSnapshot(){
+  _activeSnapLast = '';
+  try { localStorage.removeItem(ACTIVE_SNAP_KEY); } catch(e){}
+}
+// Every few seconds (nothing is written unless the workout changed), and at
+// once when the app goes to the background or the page unloads: iOS can close
+// a backgrounded app without warning. App-lifetime, so not a registry timer
+// (stopAllTimers must not end it).
+setInterval(_saveActiveSnapshot, 3000);
+document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'hidden') _saveActiveSnapshot(); });
+window.addEventListener('pagehide', _saveActiveSnapshot);
+
+// Start-up: bring back a workout the app was closed or reloaded in the middle
+// of, on the screen it was left on. Runs once the signed-in account is known.
+function _restoreActiveSession(){
+  let s = null;
+  try { s = JSON.parse(localStorage.getItem(ACTIVE_SNAP_KEY) || 'null'); } catch(e){}
+  if(!s) return false;
+  if(_snapshotProblem(s, getCurrentUserId(), Date.now())){ _clearActiveSnapshot(); return false; }
+  try {
+    const p = _applySessionSnapshot(s);
+    _exerciseNotes = p.notes; coreCircuitExs = p.circuit; coreRoundLogs = p.roundLogs; window.abdominalStatuses = p.abs;
+    supersetGroups = p.groups; window._currentSessionIsAdhoc = p.adhoc;
+    window._sessionFinalized = false; window._nextProgKey = null;
+    window._prShownThisSession = new Map(p.prShown.filter(e => Array.isArray(e) && e.length === 2));
+    window._warmupBannerDismissed = !!p.warmup[0]; window._warmupBannerDone = !!p.warmup[1];
+    window._setFb = null; window._sessRestChoice = null; window._restStoppedManually = false;
+    sessTimeSec = Math.max(0, Math.floor((Date.now() - sessStartTime) / 1000));
+    sessInterval = startTimer('session', () => {
+      sessTimeSec = Math.floor((Date.now() - sessStartTime) / 1000);
+      updateSessTimer();
+    }, 1000);
+    document.getElementById('nav-active').style.display = 'flex';
+    updateSessTimer();
+    updateSessUI();
+    if(p.onScreen) goTab('active', document.getElementById('nav-active'));
+    else {   // stays where start-up put it; that screen's nav shows the workout (Today's Resume button), as goTab does
+      const shown = document.querySelector('.screen.active');
+      _syncNavV2(shown && shown.id ? shown.id.slice(2) : 'today');
+    }
+    setTimeout(() => showToast('↩️ Workout restored where you left off', 2600), 3000);   // after the splash
+    return true;
+  } catch(e){
+    // A snapshot this build can't show: drop it rather than half-restore it.
+    console.warn('workout restore failed', e);
+    try { _teardownActiveSession({ keepView: true }); } catch(_){}
+    return false;
+  }
 }
 
 // sessStartTime — declared in app/session.js
@@ -11626,6 +11806,7 @@ function applyExerciseRotation(exs, dayName, progKey, cycleOffset){
 }
 
 function startSession(day,prog){
+  if(!_okToStartNewSession()) return;   // first: a workout may be in progress
   stopRest(); window._restStoppedManually=false; // clean slate before new session
   window._prShownThisSession = new Map(); clearTimeout(window._pulsePendingTimer); window._pulsePendingTimer = null; const _cnEl=document.getElementById("currName"); if(_cnEl) _cnEl.dataset.exName="";
   window._warmupBannerDismissed = false; window._warmupBannerDone = false; // fresh guided-warmup offer each session
@@ -17655,6 +17836,7 @@ function finishSession(){
   const xpAfter = getTotalXP();
   // console.log('finishSession: step 8 - saveStore');
   saveStore(newSess,customWeights);
+  _clearActiveSnapshot();   // saved now: the device copy of the running workout goes
   bus.emit('session:finished', { sessionRecord: newSess, volume, sets: totalSets });
   // console.log('finishSession: step 9 - update UI');
   const mm=Math.floor(sessTimeSec/60),ss=sessTimeSec%60;
@@ -17784,6 +17966,7 @@ function closeFinish(){
   document.getElementById('nav-active').style.display='none';
   renderToday();
   goTab('today',document.getElementById('nav-today'));
+  _showDeferredUpdate();   // an update held back during the workout can be offered now
 }
 
 // Set of exercise names contraindicated by the user's logged injuries
@@ -17834,27 +18017,69 @@ function openSwap(idx){
   document.getElementById('swapMod').classList.add('open');
 }
 
+// What the exercise `name` brings to a slot it takes over from `oldEx` in a
+// set-based workout: its own bodyweight flag and muscles (from the library),
+// and the weight last used for it (else the slot's, as before). Weighted moves
+// keep the slot's rep scheme; a bodyweight move uses its own (holds, max reps)
+// unless the slot's scheme is the protocol (AMRAP, '15+'), as the weekly
+// rotation does. Never the old exercise's working state (_SWAP_DROP).
+const _SWAP_DROP = ['_nextSetW', '_nextReps', '_userApplied', '_rotated', '_recoveryPick'];
+function _swapInFields(oldEx, name){
+  const db = EXDB.find(e => e.name === name);
+  const bw = db ? (!!db.bw || _BW_EQUIP.has(db.equip)) : !!oldEx.bw;
+  const known = Number(customWeights[name]);
+  const protocol = /(\+|amrap)/i.test(String(oldEx.reps || ''));
+  return {
+    name, bw,
+    weight: bw ? 0 : (known > 0 ? known : (oldEx.bw ? 0 : oldEx.weight)),
+    reps: (bw && !protocol && db && db.reps) ? db.reps : oldEx.reps,
+    muscles: (db && Array.isArray(db.muscles)) ? db.muscles.slice() : oldEx.muscles
+  };
+}
+
 function swapIn(idx,name){
   if(idx>=0&&sessExs[idx]){
     const ex = sessExs[idx];
-    ex.name=name;
+    const done = (setsDone[idx]||[]).length;
+    // Clock-run HIIT slots are only renamed (their timers run through the list).
+    const setBased = sessProgKey !== 'hiit' && !autoLogged[idx];
+    let target = ex;
+    if(setBased && done > 0){
+      // Sets already logged were done on the OLD exercise. Renaming the slot
+      // used to hand them (reps, weights, the PR check) to the new one. Now
+      // the old exercise keeps its sets and ends there, and the new one goes
+      // in right after it with the sets still to do (all of them if none were).
+      const planned = Number(ex.sets) || done;
+      target = Object.assign({}, ex, { sets: planned > done ? planned - done : planned });
+      ex.sets = done;
+      const at = _insertSessionExercise(idx + 1, target, supersetGroups);
+      window._setFb = null;   // post-set feedback names an exercise position
+      if(window._coachApplied && window._coachApplied.idx >= at) window._coachApplied.idx++;
+      if(idx === curIdx) curIdx = at;
+      showToast('✓ ' + ex.name + ' keeps its ' + done + (done === 1 ? ' set' : ' sets'));
+    }
+    if(setBased){
+      Object.assign(target, _swapInFields(ex, name));
+      _SWAP_DROP.forEach(k => { delete target[k]; });
+      if(target === ex) delete equipOverride[idx];   // the old exercise's equipment choice
+    } else target.name = name;
     if(name === 'Abdominal Work'){
       // Swapping IN the core-circuit placeholder — normalize the slot to the
       // canonical circuit shape so it expands into the 3-exercise circuit.
-      ex.coreCircuit = true; ex.bw = true; ex.weight = 0;
-      ex.reps = '10–15'; ex.muscles = ['core'];
-      if(typeof ex.sets !== 'number' || !ex.sets) ex.sets = 3;
+      target.coreCircuit = true; target.bw = true; target.weight = 0;
+      target.reps = '10–15'; target.muscles = ['core'];
+      if(typeof target.sets !== 'number' || !target.sets) target.sets = 3;
       if(!coreCircuitExs.length && typeof pickCoreCircuit === 'function'){
         coreCircuitExs = pickCoreCircuit();
       }
-    } else if(ex.coreCircuit){
+    } else if(target.coreCircuit){
       // Swapping AWAY from the placeholder — the slot is a regular exercise
       // now; drop the flag or it would keep rendering as a circuit.
-      delete ex.coreCircuit;
+      delete target.coreCircuit;
     }
     // If swapping the currently active Garry's floor exercise, update just the name
     // in the running timer card without restarting the countdown
-    if(idx === curIdx){
+    if(target === ex && idx === curIdx){
       const nameEl = document.getElementById('barryCurrentName');
       if(nameEl) nameEl.textContent = name;
     }
@@ -18390,6 +18615,7 @@ function _hiitIconFor(w){
 }
 
 function startHIIT(idx){
+  if(!_okToStartNewSession()) return;   // first: a workout may be in progress
   window._sessionFinalized = false; sessProgKey = 'hiit'; window._nextProgKey = null;
   const w=HIIT[idx];
   if(!w) return;
@@ -18979,6 +19205,7 @@ function _renderMyProgrammesSection(){
 // Start a specific day from a curated library programme. Used by the
 // merged "All Programmes" section on the Programme tab.
 function startLibraryDay(progId, day){
+  if(!_okToStartNewSession()) return;   // first: a workout may be in progress
   const lib = (typeof getLibraryProgramme === 'function') ? getLibraryProgramme(progId) : null;
   if(!lib) return;
   window._nextProgKey = 'library:' + lib.id;
@@ -19580,11 +19807,17 @@ function addExToSession(name){
   const found=EXDB.find(e=>e.name===name);
   // bw: explicit flag OR detected from equipment string (covers EXDB entries missing the flag)
   const isBW = found ? (!!found.bw || _BW_EQUIP.has(found.equip)) : false;
+  // The library gives sets as text ('3', '3–5'). A range came through as is,
+  // and an exercise with sets '3–5' shows no set bubbles and can never be
+  // logged: take the low end, as a number. The library has no weights, so
+  // start from the weight last used for this exercise, when there is one.
+  const sets = parseInt(String(found && found.sets != null ? found.sets : ''), 10);
+  const known = Number(customWeights[name]);
   sessExs.push({
     name,
-    sets: found?.sets||3,
+    sets: sets > 0 ? sets : 3,
     reps: found?.reps||'8–12',
-    weight: isBW ? 0 : (found?.weight||0),
+    weight: isBW ? 0 : (known > 0 ? known : 0),
     muscles: found?.muscles||[],
     bw: isBW
   });
@@ -19698,6 +19931,7 @@ function deleteCustomProgramme(idx){
 }
 
 function startCustomSubSession(progIdx,subIdx){
+  if(!_okToStartNewSession()) return;   // first: a workout may be in progress
   window._sessionFinalized = false; sessProgKey = 'custom'; window._nextProgKey = null;
   const prog=customWorkouts[progIdx];
   const sub=prog.subcategories[subIdx];
@@ -22736,7 +22970,12 @@ function _offlineCardInner(){
 }
 // The saved tier only becomes 'full' once the video download has succeeded.
 function offlineAddVideo(){ if(_offlineJob) return; _offlineTier = 'full'; offlineDownload(); }
-function offlineApplyUpdate(){ if(typeof _swWaitingWorker !== 'undefined' && _swWaitingWorker && typeof acceptSWUpdate === 'function') acceptSWUpdate(); else location.reload(); }
+// A reload ends the page: never in the middle of a workout (acceptSWUpdate says when it will install).
+function offlineApplyUpdate(){
+  if(typeof _swWaitingWorker !== 'undefined' && _swWaitingWorker && typeof acceptSWUpdate === 'function') acceptSWUpdate();
+  else if(_activeSessionInfo()) showToast('⏳ Finish your workout first: updating restarts the app');
+  else location.reload();
+}
 function _offlineProgText(j){ return j.done + ' of ' + j.total + ' files · ' + _offlineFmtMB(j.bytesDone) + ' of ' + _offlineFmtMB(j.bytesTotal); }
 // Progress ticks update the bar in place (no re-render, so focus on Cancel stays put).
 function _offlineRenderProgress(){
@@ -23503,6 +23742,7 @@ function deleteCustomHIIT(idx){
 }
 
 function startCustomHIIT(idx){
+  if(!_okToStartNewSession()) return;   // first: a workout may be in progress
   window._sessionFinalized = false; sessProgKey = 'hiit'; window._nextProgKey = null;
   const w = customHIITs[idx];
   if(!w) return;
@@ -23724,6 +23964,7 @@ function renderHIITTemplates(){
 }
 
 function runHIITTemplate(name){
+  if(!_okToStartNewSession()) return;   // first: a workout may be in progress
   window._sessionFinalized = false; sessProgKey = 'hiit'; window._nextProgKey = null;
   const tpl = HIIT_TEMPLATES.find(t => t.name === name);
   if(!tpl){ showToast('⚠️ Template not found'); return; }
@@ -29248,6 +29489,7 @@ function _getPathCatchUpSuggestion(){
 function startCatchUpWorkout(){
   const c = _getPathCatchUpSuggestion();
   if(!c) return;
+  if(!_okToStartNewSession()) return;   // first: a workout may be in progress
   if(c.programme === 'ULF') {
     if(typeof startSessionULF === 'function') startSessionULF(c.suggestedDay);
   } else if(c.programme === 'PPL') {
@@ -29503,10 +29745,15 @@ function openWorkoutSummary(programme, dayName, occOffset){
 }
 
 function startPathSession(programme, dayName) {
+  const series = programme === 'HIIT' && !!dayName && typeof HIIT_SERIES_NAMES !== 'undefined' && HIIT_SERIES_NAMES.has(dayName);
+  // Freestyle HIIT only opens the picker: the workout picked there asks (startAddOnWorkout).
+  if(programme === 'HIIT' && !series){ openAddOnSelector('HIIT'); return; }
+  if(programme !== 'ULF' && programme !== 'PPL' && !series && !isLibraryProgramme(programme)) return;
+  if(!_okToStartNewSession()) return;   // first: a workout may be in progress
   window._currentSessionIsAdhoc = false;
   if(programme === 'ULF') startSessionULF(dayName);
   else if(programme === 'PPL') startSession(dayName, PPL);
-  else if(programme === 'HIIT' && dayName && typeof HIIT_SERIES_NAMES !== 'undefined' && HIIT_SERIES_NAMES.has(dayName)){
+  else if(series){
     // HIIT series Path — bridge name → HIIT array index, then hand off to
     // the HIIT engine directly. If the lookup ever fails (e.g. workout
     // renamed in code but localStorage still references the old name),
@@ -29515,7 +29762,6 @@ function startPathSession(programme, dayName) {
     if(idx >= 0) startHIIT(idx);
     else openAddOnSelector('HIIT');
   }
-  else if(programme === 'HIIT') openAddOnSelector('HIIT'); // freestyle (unchanged)
   else if(isLibraryProgramme(programme)){
     const lib = getLibraryProgramme(programme);
     if(!lib) return;
@@ -29936,6 +30182,7 @@ function startAdhocLibraryIdx(pi, di){
 // in one place so the picker only needs to emit a {type, ...} spec.
 function startAdhocWorkout(spec){
   document.getElementById('adhocMod').classList.remove('open');
+  if(!_okToStartNewSession()) return;   // first: a workout may be in progress
   // "Swap today" mode may request this session count toward the Path week
   // (saved non-adhoc). When the flag isn't set, behaviour is unchanged: the
   // session is an "extra" (adhoc), exactly like the Add-Extra picker.
@@ -29968,6 +30215,9 @@ function startAdhocWorkout(spec){
 // Backwards-compat: old call sites that still invoke the legacy 3-option flow.
 function selectAdhocProg(prog) {
   document.getElementById('adhocMod').classList.remove('open');
+  // HIIT only opens the picker: the workout picked there asks (startAddOnWorkout).
+  if(prog === 'HIIT'){ openAddOnSelector('HIIT'); return; }
+  if(!_okToStartNewSession()) return;   // first: a workout may be in progress
   window._currentSessionIsAdhoc = true;
   if(prog === 'ULF'){
     const day = getNextPathDay('ULF') || getDayName('ULF');
@@ -29975,8 +30225,6 @@ function selectAdhocProg(prog) {
   } else if(prog === 'PPL'){
     const day = getNextPathDay('PPL') || getDayName('PPL');
     startSession(day, PPL);
-  } else if(prog === 'HIIT'){
-    openAddOnSelector('HIIT');
   } else if(isLibraryProgramme(prog)){
     const lib = getLibraryProgramme(prog);
     if(!lib) return;
@@ -30186,6 +30434,7 @@ function getFilteredAddOnList(addOnType) {
 // Starts the chosen add-on workout, closes modal first.
 function startAddOnWorkout(prog, name, day, idx, ci) {
   document.getElementById('adhocMod').classList.remove('open');
+  if(!_okToStartNewSession()) return;   // first: a workout may be in progress
   window._currentSessionIsAdhoc = true;
   if(prog === 'HIIT') {
     const i = (idx != null) ? idx : HIIT.findIndex(w => w.name === name);
@@ -33488,6 +33737,10 @@ renderProgrammeFeed();
 // ── SPLASH SCREEN ──
 // Load auth state FIRST before splash timer
 loadAuthState();
+// A workout the app was closed in the middle of comes back: once the account
+// above is known and the whole script has run (every declaration exists).
+if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', _restoreActiveSession);
+else _restoreActiveSession();
 
 // dismissSplash is already callable — splash element has onclick="dismissSplash()" in HTML
 // Auto dismiss once the opening animation has played (2.4 s)
@@ -33826,6 +34079,8 @@ function authLogout(opts){
   // resume it after signing back in, but remember whose it is: if a different
   // account signs in, _settleActiveSessionOwner() ends it (unsaved).
   if(typeof _sessionTabShown === 'function' && _sessionTabShown()) _activeSessionOwner = getCurrentUserId();
+  // Its copy on this device goes now (memory only from here: _saveActiveSnapshot).
+  _clearActiveSnapshot();
   _reauthMode = false;
   const _rcBtn = document.getElementById('authReauthCancel'); if(_rcBtn) _rcBtn.style.display = 'none';
   _dashDisabled = true; clearTimeout(_dashTimer); _dashTimer = null; // no summary push once sign-out has started
@@ -34382,18 +34637,34 @@ async function submitFeedback(){
 // ── SERVICE WORKER REGISTRATION ──
 // Strategy: register on load, check for updates, and surface a banner when a
 // new SW is installed and waiting. The user accepts via the banner; only then
-// do we send SKIP_WAITING. This avoids reloading the page mid-workout.
+// do we send SKIP_WAITING, which reloads the page. Never during a workout:
+// the banner waits until it ends (closeFinish / _teardownActiveSession), and
+// accepting mid-workout (a banner shown before it started) is refused.
 let _swWaitingWorker = null;   // Holds reference to a SW that's installed but waiting
 let _swReloadingForUpdate = false;
+let _swUpdateDeferred = false; // an update arrived during a workout: offer it when the workout ends
 
 function _showUpdateBanner(newSW){
   _swWaitingWorker = newSW;
+  if(_activeSessionInfo()){ _swUpdateDeferred = true; return; }
   const banner = document.getElementById('updateBanner');
   if(banner) banner.classList.add('show');
+}
+function _showDeferredUpdate(){
+  if(!_swUpdateDeferred) return;
+  _swUpdateDeferred = false;
+  if(_swWaitingWorker) _showUpdateBanner(_swWaitingWorker);
 }
 
 function acceptSWUpdate(){
   if(!_swWaitingWorker) return;
+  if(_activeSessionInfo()){
+    const b = document.getElementById('updateBanner');
+    if(b) b.classList.remove('show');
+    _swUpdateDeferred = true;
+    showToast('⏳ The update installs after your workout');
+    return;
+  }
   _swReloadingForUpdate = true;
   // Tell the waiting SW to take over. controllerchange (below) handles reload.
   _swWaitingWorker.postMessage({ type: 'SKIP_WAITING' });

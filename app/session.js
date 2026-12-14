@@ -23,6 +23,9 @@
 //   _buildSessionRecord— what finishSession saves (duration, volume, setLog,
 //                        topLifts); pure, inputs passed in
 //   _sessionPhase / _loggedSetCount — what _activeSessionInfo reports
+//   _sessionSnapshot / _snapshotProblem / _applySessionSnapshot — the running
+//                        workout kept on the device across a restart (Batch A)
+//   _insertSessionExercise — an exercise added mid-list (swap after logged sets)
 // The page still owns timers, the DOM, toasts, XP, saving and navigation, and
 // the timed / core-circuit / AMRAP paths that write sets their own way.
 //
@@ -319,6 +322,75 @@ function _loggedSetCount(done){
   let sets = 0;
   Object.keys(done || {}).forEach(k => { if(Array.isArray(done[k])) sets += done[k].length; });
   return sets;
+}
+
+// ── Keeping the running workout across a restart ──────────────────────────
+// The workout used to live only in memory: iOS closing the app in the
+// background, a reload or a crash lost every set logged so far. While a
+// set-based workout runs, the page keeps this snapshot on the device
+// (index.html: _saveActiveSnapshot) and puts it back at start-up
+// (_restoreActiveSession). Clock-run HIIT workouts are left out: their timers
+// cannot be resumed part-way.
+const ACTIVE_SNAP_KEY = 'maxgainz_workout_v1';
+const ACTIVE_SNAP_MAX_AGE = 24 * 3600 * 1000;   // unchanged this long: abandoned, not restored
+// The snapshot: this file's state plus `extra`, the page's part —
+// { uid, now, onScreen, notes, circuit, roundLogs, abs, groups, adhoc, warmup, prShown }.
+function _sessionSnapshot(extra){
+  const x = extra || {};
+  return {
+    v: 1, uid: x.uid || null, savedAt: Number(x.now) || 0, onScreen: !!x.onScreen,
+    sessDay, sessProgKey, sessExs, curIdx, setsDone, repsLogged, rpeLogged, setWeights, setTimestamps,
+    autoLogged, equipOverride, supersets, warmupShown, warmupDone, totalSets, sessStartTime,
+    notes: x.notes || {}, circuit: x.circuit || [], roundLogs: x.roundLogs || {}, abs: x.abs || {},
+    groups: x.groups || [], adhoc: !!x.adhoc, warmup: x.warmup || null, prShown: x.prShown || []
+  };
+}
+// Why snapshot `s` cannot be restored for account `uid` at `now`: '' when it can.
+// 'shape' (not a workout), 'account' (someone else's, or nobody signed in),
+// 'clock' (a HIIT workout), 'age' (abandoned, or saved "in the future").
+function _snapshotProblem(s, uid, now){
+  if(!s || typeof s !== 'object' || s.v !== 1) return 'shape';
+  if(!uid || s.uid !== uid) return 'account';
+  if(typeof s.sessDay !== 'string' || typeof s.sessStartTime !== 'number' || !Array.isArray(s.sessExs) || !s.sessExs.length
+    || !s.sessExs.every(e => e && typeof e === 'object' && typeof e.name === 'string')) return 'shape';
+  if(s.sessProgKey === 'hiit') return 'clock';
+  if(!(now - s.savedAt < ACTIVE_SNAP_MAX_AGE) || s.savedAt > now + 60000) return 'age';
+  return '';
+}
+// Put a snapshot's workout back into the state above (check it with
+// _snapshotProblem first). Returns the page's part, every field defaulted.
+function _applySessionSnapshot(s){
+  const obj = v => (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
+  const arr = v => Array.isArray(v) ? v : [];
+  sessDay = s.sessDay; sessProgKey = s.sessProgKey || null; sessExs = s.sessExs;
+  curIdx = Math.min(Math.max(0, Math.floor(Number(s.curIdx)) || 0), sessExs.length - 1);
+  setsDone = obj(s.setsDone); repsLogged = obj(s.repsLogged); rpeLogged = obj(s.rpeLogged); setWeights = obj(s.setWeights);
+  setTimestamps = obj(s.setTimestamps); autoLogged = obj(s.autoLogged); equipOverride = obj(s.equipOverride);
+  supersets = obj(s.supersets); warmupShown = obj(s.warmupShown); warmupDone = obj(s.warmupDone);
+  totalSets = (typeof s.totalSets === 'number' && s.totalSets >= 0) ? s.totalSets : _loggedSetCount(setsDone);
+  sessStartTime = s.sessStartTime; sessTimeSec = 0; _pendingRPE = null; pendingRepSetIdx = -1;
+  return { onScreen: !!s.onScreen, notes: obj(s.notes), circuit: arr(s.circuit), roundLogs: obj(s.roundLogs), abs: obj(s.abs),
+    groups: arr(s.groups), adhoc: !!s.adhoc, warmup: arr(s.warmup), prShown: arr(s.prShown) };
+}
+
+// Put exercise `ex` into the running workout at position `at`. Everything kept
+// by exercise position moves up one for the exercises after it, so their
+// logged sets stay theirs; `groups` (the page's superset groups) get the same
+// shift, and the current exercise stays current. Returns `ex`'s position.
+function _insertSessionExercise(at, ex, groups){
+  const i = Math.max(0, Math.min(Math.floor(Number(at)) || 0, sessExs.length));
+  const up = d => {
+    const out = {};
+    Object.keys(d || {}).forEach(k => { const n = parseInt(k, 10); out[n >= i ? n + 1 : n] = d[k]; });
+    return out;
+  };
+  setsDone = up(setsDone); repsLogged = up(repsLogged); rpeLogged = up(rpeLogged); setWeights = up(setWeights);
+  setTimestamps = up(setTimestamps); autoLogged = up(autoLogged); equipOverride = up(equipOverride);
+  warmupShown = up(warmupShown); warmupDone = up(warmupDone); supersets = up(supersets);
+  (groups || []).forEach(g => { if(g && Array.isArray(g.exerciseIndices)) g.exerciseIndices = g.exerciseIndices.map(n => n >= i ? n + 1 : n); });
+  sessExs.splice(i, 0, ex);
+  if(curIdx >= i) curIdx++;
+  return i;
 }
 // Pure: the record finishSession saves. The body is finishSession's own code,
 // unchanged: its inputs arrive as locals named exactly like the globals.

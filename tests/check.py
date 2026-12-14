@@ -7681,6 +7681,78 @@ SESSION_MODULE_SCENARIOS = {
         && _sessPlanFromDef({ day: 'A', setLog: {} }, H) === null && _sessPlanFromDef({ day: 'Push', setLog: {} }, H) === null
         && _sessPlanFromDef({ day: 'E', manualActivity: true }, H) === null && _sessPlanFromDef(null, H) === null;
     """,
+    'restart: the running workout round-trips through its JSON snapshot, page part included': r"""
+      _resetSessionLog();
+      sessDay = 'Push A'; sessProgKey = 'PPL'; sessStartTime = 1000;
+      sessExs = [{ name: 'Bench', sets: 4, weight: 80, _nextSetW: 82.5 }, { name: 'Dips', sets: 3, bw: true, weight: 0 }];
+      _markSetDone(0, 0, 2000); _recordSetValues(0, 0, 8, 80, 8); _markSetDone(0, 1, 3000); _recordSetValues(0, 1, 7, 82.5);
+      curIdx = 1; supersets = { 1: 'g1' }; warmupShown = { 0: true }; warmupDone = { 0: true }; equipOverride = { 1: 'rings' }; autoLogged = { 1: true };
+      const page = { uid: 'u1', now: 50000, onScreen: true, notes: { Bench: 'slow' }, circuit: [{ name: 'Crunch' }], roundLogs: { 0: [{ name: 'Crunch', actual: 'completed' }] },
+        abs: { 0: 'completed' }, groups: [{ id: 'g1', exerciseIndices: [1] }], adhoc: true, warmup: [true, false], prShown: [['Bench', 82.5]] };
+      const snap = _sessionSnapshot(page);
+      const json = JSON.stringify(snap);
+      const all = () => JSON.stringify([sessDay, sessProgKey, sessExs, curIdx, setsDone, repsLogged, rpeLogged, setWeights, setTimestamps, autoLogged, supersets, warmupShown, warmupDone, equipOverride, totalSets, sessStartTime]);
+      const want = all();
+      _resetSessionLog(); sessDay = null; sessExs = []; sessProgKey = null; sessStartTime = null; _pendingRPE = 9; pendingRepSetIdx = 2; sessTimeSec = 77;
+      const s = JSON.parse(json);
+      const ok = _snapshotProblem(s, 'u1', 60000) === '' && s.v === 1 && s.uid === 'u1' && s.savedAt === 50000 && s.onScreen === true;
+      const p = _applySessionSnapshot(s);
+      const bare = _sessionSnapshot({});
+      return ok && all() === want && totalSets === 2 && _pendingRPE === null && pendingRepSetIdx === -1 && sessTimeSec === 0
+        && JSON.stringify(p) === JSON.stringify({ onScreen: true, notes: page.notes, circuit: page.circuit, roundLogs: page.roundLogs, abs: page.abs, groups: page.groups, adhoc: true, warmup: [true, false], prShown: [['Bench', 82.5]] })
+        && bare.uid === null && bare.savedAt === 0 && bare.onScreen === false && bare.adhoc === false && bare.warmup === null
+        && JSON.stringify([bare.notes, bare.circuit, bare.roundLogs, bare.abs, bare.groups, bare.prShown]) === '[{},[],{},{},[],[]]';
+    """,
+    'restart: only the same account, a set-based workout, a sane shape, saved within a day': r"""
+      _resetSessionLog();
+      sessDay = 'Push A'; sessProgKey = 'PPL'; sessStartTime = 1000; sessExs = [{ name: 'Bench', sets: 3 }];
+      const base = JSON.parse(JSON.stringify(_sessionSnapshot({ uid: 'u1', now: 5000 })));
+      const w = f => { const c = JSON.parse(JSON.stringify(base)); f(c); return c; };
+      const DAY = 24 * 3600 * 1000;
+      return ACTIVE_SNAP_KEY === 'maxgainz_workout_v1' && ACTIVE_SNAP_MAX_AGE === DAY
+        && _snapshotProblem(base, 'u1', 6000) === '' && _snapshotProblem(w(c => { c.sessProgKey = null; }), 'u1', 6000) === ''
+        && _snapshotProblem(base, 'u2', 6000) === 'account' && _snapshotProblem(base, null, 6000) === 'account'
+        && _snapshotProblem(w(c => { c.uid = null; }), null, 6000) === 'account'
+        && _snapshotProblem(w(c => { c.sessProgKey = 'hiit'; }), 'u1', 6000) === 'clock'
+        && _snapshotProblem(base, 'u1', 5000 + DAY - 1) === '' && _snapshotProblem(base, 'u1', 5000 + DAY) === 'age'
+        && _snapshotProblem(base, 'u1', 5000 - 60000) === '' && _snapshotProblem(base, 'u1', 5000 - 60001) === 'age'
+        && _snapshotProblem(w(c => { delete c.savedAt; }), 'u1', 6000) === 'age'
+        && _snapshotProblem(w(c => { c.v = 2; }), 'u1', 6000) === 'shape' && _snapshotProblem(null, 'u1', 6000) === 'shape' && _snapshotProblem('x', 'u1', 6000) === 'shape'
+        && _snapshotProblem(w(c => { c.sessExs = []; }), 'u1', 6000) === 'shape' && _snapshotProblem(w(c => { c.sessExs = {}; }), 'u1', 6000) === 'shape'
+        && _snapshotProblem(w(c => { c.sessExs = [{ sets: 3 }]; }), 'u1', 6000) === 'shape' && _snapshotProblem(w(c => { c.sessExs = [null]; }), 'u1', 6000) === 'shape'
+        && _snapshotProblem(w(c => { c.sessExs = ['Bench']; }), 'u1', 6000) === 'shape'
+        && _snapshotProblem(w(c => { c.sessStartTime = null; }), 'u1', 6000) === 'shape' && _snapshotProblem(w(c => { c.sessDay = null; }), 'u1', 6000) === 'shape';
+    """,
+    'restart: a sparse snapshot comes back with empty logs, the current exercise in range, the set count from the log': r"""
+      const p = _applySessionSnapshot({ v: 1, uid: 'u1', savedAt: 1, sessDay: 'Legs', sessStartTime: 5, sessExs: [{ name: 'Squat' }, { name: 'RDL' }],
+        curIdx: 7, setsDone: { 0: [0, 1, 2] }, repsLogged: [1], groups: 'x', warmup: 'y', prShown: {} });
+      const first = sessDay === 'Legs' && sessStartTime === 5 && curIdx === 1 && totalSets === 3 && sessProgKey === null
+        && JSON.stringify([repsLogged, rpeLogged, setWeights, setTimestamps, autoLogged, equipOverride, supersets, warmupShown, warmupDone]) === '[{},{},{},{},{},{},{},{},{}]'
+        && JSON.stringify(p) === '{"onScreen":false,"notes":{},"circuit":[],"roundLogs":{},"abs":{},"groups":[],"adhoc":false,"warmup":[],"prShown":[]}';
+      _applySessionSnapshot({ v: 1, sessDay: 'Legs', sessStartTime: 5, sessExs: [{ name: 'Squat' }, { name: 'RDL' }], curIdx: -3, totalSets: 4 });
+      const second = curIdx === 0 && totalSets === 4;
+      _applySessionSnapshot({ v: 1, sessDay: 'Legs', sessStartTime: 5, sessExs: [{ name: 'Squat' }, { name: 'RDL' }], curIdx: 'x', totalSets: -1, setsDone: { 1: [0] } });
+      return first && second && curIdx === 0 && totalSets === 1;
+    """,
+    'insert: everything kept by position after the new exercise moves with its exercise': r"""
+      _resetSessionLog();
+      sessExs = [{ name: 'A' }, { name: 'B' }, { name: 'C' }];
+      setsDone = { 0: [0], 1: [0, 1], 2: [0] }; repsLogged = { 0: { 0: 5 }, 1: { 0: 8, 1: 8 }, 2: { 0: 12 } }; setWeights = { 1: { 0: 60 } }; rpeLogged = { 2: { 0: 9 } };
+      setTimestamps = { 1: { 0: 10 } }; autoLogged = { 2: true }; equipOverride = { 2: 'db' }; warmupShown = { 1: true }; warmupDone = { 1: true }; supersets = { 1: 'g', 2: 'g' };
+      const groups = [{ id: 'g', exerciseIndices: [1, 2] }, { id: 'h', exerciseIndices: [0] }];
+      curIdx = 2;
+      const at = _insertSessionExercise(1, { name: 'N' }, groups);
+      const ok1 = at === 1 && sessExs.map(e => e.name).join() === 'A,N,B,C' && curIdx === 3
+        && JSON.stringify(setsDone) === '{"0":[0],"2":[0,1],"3":[0]}' && repsLogged[0][0] === 5 && repsLogged[2][1] === 8 && repsLogged[3][0] === 12 && repsLogged[1] === undefined
+        && setWeights[2][0] === 60 && rpeLogged[3][0] === 9 && setTimestamps[2][0] === 10 && autoLogged[3] === true && equipOverride[3] === 'db'
+        && warmupShown[2] === true && warmupDone[2] === true && supersets[2] === 'g' && supersets[3] === 'g' && supersets[1] === undefined
+        && JSON.stringify(groups.map(g => g.exerciseIndices)) === '[[2,3],[0]]';
+      curIdx = 0;
+      const end = _insertSessionExercise(99, { name: 'Z' }, null);
+      const start = _insertSessionExercise(-5, { name: 'Y' });
+      return ok1 && end === 4 && start === 0 && sessExs.map(e => e.name).join() === 'Y,A,N,B,C,Z' && curIdx === 1
+        && JSON.stringify(Object.keys(setsDone)) === '["1","3","4"]' && setsDone[1][0] === 0;
+    """,
 }
 
 def gate_session_module(html, js, root=None):
@@ -7691,7 +7763,7 @@ def gate_session_module(html, js, root=None):
         problems += ['standalone ' + f for f in _run_jsc_scenarios(JSC_CONSOLE + src + '\n', SESSION_MODULE_SCENARIOS)]
     if not problems:
         print(f'  ✓ {m} bundled verbatim right after app/sync.js; no declaration duplicated in index.html; no DOM; '
-              f'loads on its own and passes {len(SESSION_MODULE_SCENARIOS)} standalone scenarios (state shape, last time, set delta, repeat set, set weight default, weight control, next step, 1RM, cooldown, trained groups; transitions: reset, set values, mark done, phase, saved record)')
+              f'loads on its own and passes {len(SESSION_MODULE_SCENARIOS)} standalone scenarios (state shape, last time, set delta, repeat set, set weight default, weight control, next step, 1RM, cooldown, trained groups; transitions: reset, set values, mark done, phase, saved record; restart snapshot, exercise insert)')
     for p in problems: print('  ✗ ' + p)
     return not problems
 
@@ -8704,100 +8776,373 @@ def gate_today_after(html, js):
         print('  ✓ weekly active-minutes target: 150 default, 30–600 in 15s, −/+ on the card and in settings, synced and backed up')
     return not problems
 
+# ── Gate 44: a workout in progress is never lost ───────────────────────────
+# The running workout lived only in memory: iOS closing the app in the
+# background, a reload or the update banner lost every set logged; starting
+# another workout replaced it without a word; a swap handed the logged sets to
+# the new exercise; an exercise added with a library set range ('3–5') could
+# not be logged. The page functions run here in jsc against small stubs; the
+# rest is wiring.
+WORKOUT_KEPT_STUBS = r"""
+var LS = {}, writes = 0;
+var localStorage = { getItem: k => (k in LS ? LS[k] : null), setItem: (k, v) => { writes++; LS[k] = String(v); }, removeItem: k => { delete LS[k]; } };
+var EL = {};
+function el(id){ return EL[id] || (EL[id] = { id, style: {}, textContent: '', classList: { s: new Set(), add(c){ this.s.add(c); }, remove(c){ this.s.delete(c); }, contains(c){ return this.s.has(c); } } }); }
+var shown = 's-today';   // the screen start-up is showing
+var document = { getElementById: el, readyState: 'complete', querySelector: q => (q === '.screen.active' && shown ? el(shown) : null) };
+var window = {};
+var UID = 'u1'; function getCurrentUserId(){ return UID; }
+var later = []; function setTimeout(f){ later.push(f); return later.length; }
+function runLater(){ const l = later; later = []; l.forEach(f => f()); }
+var toasts = []; function showToast(m){ toasts.push(m); }
+var tabs = [], timers = {}, uiDraws = 0, uiThrows = false;
+function goTab(t){ tabs.push(t); }
+var synced = []; function _syncNavV2(t){ synced.push(t); }
+function startTimer(n, f){ timers[n] = f; return 1; }
+function updateSessTimer(){}
+function updateSessUI(){ uiDraws++; if(uiThrows) throw new Error('bad'); }
+var asked = [], answer = false, torn = [], resumed = 0, reloads = 0;
+function confirm(m){ asked.push(m); return answer; }
+function _teardownActiveSession(o){ torn.push(o || {}); el('nav-active').style.display = 'none'; _clearActiveSnapshot(); }
+function resumeSession(){ resumed++; }
+var location = { reload(){ reloads++; } };
+var _exerciseNotes = {}, coreCircuitExs = [], coreRoundLogs = {}, supersetGroups = [], customWeights = {};
+function pickCoreCircuit(){ return [{ name: 'Crunch' }, { name: 'Plank' }, { name: 'Dead Bug' }]; }
+var _BW_EQUIP = new Set(['Bodyweight', 'None', 'Pull-up bar']);
+var EXDB = [
+  { name: 'Dumbbell Bench Press', equip: 'Dumbbell', sets: '3–5', reps: '8–12', muscles: ['chest', 'triceps'] },
+  { name: 'Pull-Up', equip: 'Pull-up bar', sets: '3', reps: '5–10', muscles: ['back', 'biceps'] },
+  { name: 'Plank', bw: true, equip: 'None', sets: '3', reps: '30–60s', muscles: ['core'] },
+  { name: 'Hack Squat', equip: 'Machine', sets: '4–6', reps: '8–12', muscles: ['legs'] },
+  { name: 'Hammer Curl', equip: 'Dumbbell', sets: '3', reps: '10–12', muscles: ['biceps'] } ];
+function start(day){
+  _resetSessionLog(); sessDay = day; sessProgKey = 'PPL'; sessStartTime = 1000;
+  sessExs = [{ name: 'Bench Press', sets: 4, reps: '8–10', weight: 80, muscles: ['chest'] }, { name: 'Barbell Row', sets: 3, reps: '8', weight: 60, muscles: ['back'] }];
+  el('nav-active').style.display = 'flex'; window._sessionFinalized = false;
+}
+function wipe(){
+  _resetSessionLog(); sessDay = null; sessExs = []; sessProgKey = null; sessStartTime = null;
+  _exerciseNotes = {}; coreCircuitExs = []; coreRoundLogs = {}; supersetGroups = []; window = {};
+  el('nav-active').style.display = 'none'; el('s-active').classList.remove('active'); tabs = []; timers = {};
+}
+"""
+WORKOUT_KEPT_SCENARIOS = {
+    'save: written while a set-based workout runs and changes; never for a signed-out owner, nobody, HIIT or no workout': r"""
+      start('Push A');
+      _saveActiveSnapshot(); const a = writes === 1 && JSON.parse(LS[ACTIVE_SNAP_KEY]).uid === 'u1' && JSON.parse(LS[ACTIVE_SNAP_KEY]).sessDay === 'Push A';
+      _saveActiveSnapshot(); const b = writes === 1;
+      _markSetDone(0, 0, 5); _saveActiveSnapshot(); const c = writes === 2 && JSON.parse(LS[ACTIVE_SNAP_KEY]).setsDone[0][0] === 0;
+      el('s-active').classList.add('active'); _saveActiveSnapshot(); const d = writes === 3 && JSON.parse(LS[ACTIVE_SNAP_KEY]).onScreen === true;
+      _clearActiveSnapshot(); const e = !(ACTIVE_SNAP_KEY in LS);
+      _activeSessionOwner = 'u1'; _saveActiveSnapshot(); const f = writes === 3 && !(ACTIVE_SNAP_KEY in LS); _activeSessionOwner = null;
+      UID = null; _saveActiveSnapshot(); const g = writes === 3; UID = 'u1';
+      sessProgKey = 'hiit'; _saveActiveSnapshot(); const h = writes === 3; sessProgKey = 'PPL';
+      window._sessionFinalized = true; _saveActiveSnapshot(); const i = writes === 3; window._sessionFinalized = false;
+      el('nav-active').style.display = 'none'; _saveActiveSnapshot(); const j = writes === 3; el('nav-active').style.display = 'flex';
+      const set = localStorage.setItem; localStorage.setItem = () => { throw new Error('quota'); };
+      _saveActiveSnapshot(); localStorage.setItem = set;
+      _saveActiveSnapshot(); const k = writes === 4 && (ACTIVE_SNAP_KEY in LS);
+      return a && b && c && d && e && f && g && h && i && j && k;
+    """,
+    'restore: the same account gets its workout back, on the screen it was left on': r"""
+      start('Push A'); _markSetDone(0, 0, 5); _recordSetValues(0, 0, 8, 80); _markSetDone(0, 1, 6); curIdx = 1;
+      el('s-active').classList.add('active'); window._currentSessionIsAdhoc = true; window._warmupBannerDismissed = true;
+      window._prShownThisSession = new Map([['Bench Press', 80]]); _exerciseNotes = { 'Bench Press': 'pause' };
+      coreCircuitExs = [{ name: 'Crunch' }]; coreRoundLogs = { 0: [] }; supersetGroups = [{ id: 'g', exerciseIndices: [0, 1] }];
+      _saveActiveSnapshot();
+      wipe();
+      const r = _restoreActiveSession();
+      const clock = typeof timers.session === 'function' && sessTimeSec > 0 && (sessTimeSec = 0, timers.session(), sessTimeSec > 0);
+      runLater();
+      const back = r === true && clock && sessDay === 'Push A' && curIdx === 1 && totalSets === 2 && setsDone[0].join() === '0,1' && repsLogged[0][0] === 8 && sessStartTime === 1000
+        && el('nav-active').style.display === 'flex' && tabs.join() === 'active' && uiDraws > 0 && sessTimeSec > 0
+        && window._sessionFinalized === false && window._currentSessionIsAdhoc === true && window._warmupBannerDismissed === true && window._warmupBannerDone === false
+        && window._prShownThisSession.get('Bench Press') === 80 && _exerciseNotes['Bench Press'] === 'pause' && coreCircuitExs[0].name === 'Crunch'
+        && supersetGroups[0].exerciseIndices.join() === '0,1' && toasts.indexOf('↩️ Workout restored where you left off') >= 0;
+      // left minimised: not opened; the screen start-up shows learns of the workout (Today's Resume button)
+      el('s-active').classList.remove('active'); _saveActiveSnapshot(); wipe();
+      const firstSync = synced.length === 0;   // opened via goTab, which syncs the nav itself
+      shown = 's-path';
+      const m = _restoreActiveSession() === true && tabs.length === 0 && el('nav-active').style.display === 'flex' && synced.join() === 'path';
+      shown = 's-today';
+      return back && firstSync && m;
+    """,
+    'restore: nothing for another account, a HIIT clock, a broken or unreadable snapshot — and those are removed': r"""
+      start('Push A'); _saveActiveSnapshot(); wipe();
+      UID = 'u2'; const other = _restoreActiveSession() === false && !(ACTIVE_SNAP_KEY in LS) && sessDay === null && el('nav-active').style.display === 'none'; UID = 'u1';
+      start('Push A'); sessProgKey = 'ULF'; _saveActiveSnapshot(); const saved = LS[ACTIVE_SNAP_KEY]; wipe();
+      LS[ACTIVE_SNAP_KEY] = saved.replace('"sessProgKey":"ULF"', '"sessProgKey":"hiit"');
+      const clock = _restoreActiveSession() === false && !(ACTIVE_SNAP_KEY in LS);
+      LS[ACTIVE_SNAP_KEY] = '{not json'; const junk = _restoreActiveSession() === false;
+      LS[ACTIVE_SNAP_KEY] = saved; uiThrows = true; const before = torn.length;
+      const bad = _restoreActiveSession() === false && torn.length === before + 1 && torn[before].keepView === true && !(ACTIVE_SNAP_KEY in LS);
+      uiThrows = false;
+      return other && clock && junk && bad && _restoreActiveSession() === false;
+    """,
+    'start check: asks only with a workout in progress; Cancel keeps it and goes back; OK ends it once for the whole tap': r"""
+      start('Push A'); _markSetDone(0, 0, 1); _markSetDone(0, 1, 2);
+      window._nextProgKey = 'library:x'; window._adhocCountsTowardPath = true;
+      answer = false;
+      const c1 = _okToStartNewSession() === false && torn.length === 0 && resumed === 1 && window._nextProgKey === null && window._adhocCountsTowardPath === false
+        && asked[0] === 'You have a workout in progress: Push A, 2 sets logged.\n\nOK discards it and starts the new one. Cancel goes back to it.'
+        && sessDay === 'Push A' && el('nav-active').style.display === 'flex';
+      answer = true;
+      const c2 = _okToStartNewSession() === true && torn.length === 1 && torn[0].keepView === true && asked.length === 2;
+      el('nav-active').style.display = 'flex';   // a nested start path in the same tap: not asked again
+      const c3 = _okToStartNewSession() === true && asked.length === 2 && torn.length === 1;
+      runLater();
+      setsDone = { 0: [0] }; totalSets = 1;
+      const c4 = _okToStartNewSession() === true && asked.length === 3 && asked[2].indexOf('Push A, 1 set logged.') > 0;
+      runLater(); setsDone = {}; el('nav-active').style.display = 'flex';
+      const c5 = _okToStartNewSession() === true && asked.length === 4 && asked[3].indexOf('Push A, nothing logged yet.') > 0;
+      runLater(); el('nav-active').style.display = 'none';
+      const c6 = _okToStartNewSession() === true && asked.length === 4;
+      runLater(); el('nav-active').style.display = 'flex'; window._sessionFinalized = true;   // a finished workout's summary is not "in progress"
+      const c7 = _okToStartNewSession() === true && asked.length === 4;
+      return c1 && c2 && c3 && c4 && c5 && c6 && c7;
+    """,
+    'update: held back during a workout, offered when it ends, never a reload mid-workout': r"""
+      const posted = [], sw = { postMessage: m => posted.push(m) };
+      start('Push A');
+      _showUpdateBanner(sw);
+      const a = !el('updateBanner').classList.contains('show') && _swUpdateDeferred === true && _swWaitingWorker === sw;
+      el('updateBanner').classList.add('show');   // a banner already up when the workout started
+      acceptSWUpdate();
+      const b = posted.length === 0 && _swReloadingForUpdate === false && !el('updateBanner').classList.contains('show') && toasts.indexOf('⏳ The update installs after your workout') >= 0;
+      offlineApplyUpdate();
+      _swWaitingWorker = null; offlineApplyUpdate(); _swWaitingWorker = sw;
+      const c = posted.length === 0 && reloads === 0 && toasts.indexOf('⏳ Finish your workout first: updating restarts the app') >= 0;
+      el('nav-active').style.display = 'none';   // the workout ended
+      _showDeferredUpdate();
+      const d = el('updateBanner').classList.contains('show') && _swUpdateDeferred === false;
+      _showDeferredUpdate(); el('updateBanner').classList.remove('show'); _showDeferredUpdate();
+      const e = !el('updateBanner').classList.contains('show');   // offered once, not again
+      acceptSWUpdate();
+      const f = posted.length === 1 && posted[0].type === 'SKIP_WAITING' && _swReloadingForUpdate === true;
+      _swWaitingWorker = null; offlineApplyUpdate();
+      return a && b && c && d && e && f && reloads === 1;
+    """,
+    'swap: logged sets stay with the exercise they were done on; the new one brings its own shape and gets the sets left': r"""
+      start('Push A'); customWeights = { 'Dumbbell Bench Press': 30 };
+      sessExs[0]._nextSetW = 82.5; sessExs[0]._userApplied = true; sessExs[0].type = 'Primary';
+      _markSetDone(0, 0, 1); _recordSetValues(0, 0, 8, 80); _markSetDone(0, 1, 2); _recordSetValues(0, 1, 7, 80);
+      _markSetDone(1, 0, 3); _recordSetValues(1, 0, 8, 60);
+      window._coachApplied = { idx: 1, exName: 'Barbell Row' }; window._setFb = { idx: 0 };
+      swapIn(0, 'Dumbbell Bench Press');
+      const [o, n, r] = sessExs;
+      const split = sessExs.length === 3 && o.name === 'Bench Press' && o.sets === 2 && setsDone[0].join() === '0,1' && repsLogged[0][1] === 7 && o._nextSetW === 82.5
+        && n.name === 'Dumbbell Bench Press' && n.sets === 2 && n.weight === 30 && n.reps === '8–10' && n.type === 'Primary' && n.bw === false && n.muscles.join() === 'chest,triceps'
+        && !('_nextSetW' in n) && !('_userApplied' in n) && setsDone[1] === undefined && repsLogged[1] === undefined
+        && r.name === 'Barbell Row' && setsDone[2].join() === '0' && repsLogged[2][0] === 8 && curIdx === 1 && window._coachApplied.idx === 2 && window._setFb === null
+        && toasts.indexOf('✓ Bench Press keeps its 2 sets') >= 0;
+      // nothing logged: renamed in place, with the new move's own shape
+      sessExs = [{ name: 'Barbell Row', sets: 3, reps: '8', weight: 60, muscles: ['back'], _rotated: true }]; setsDone = {}; equipOverride = { 0: 'cable' }; curIdx = 0;
+      swapIn(0, 'Pull-Up');
+      const p = sessExs[0];
+      const inPlace = sessExs.length === 1 && p.name === 'Pull-Up' && p.bw === true && p.weight === 0 && p.reps === '5–10' && p.muscles.join() === 'back,biceps' && p.sets === 3
+        && !('_rotated' in p) && equipOverride[0] === undefined;
+      sessExs = [{ name: 'Leg Press', sets: 4, reps: '10', weight: 120, muscles: ['legs'] }]; setsDone = {};
+      swapIn(0, 'Hack Squat');
+      const noHistory = sessExs[0].weight === 120 && sessExs[0].reps === '10' && sessExs[0].bw === false && sessExs[0].muscles.join() === 'legs';
+      sessExs = [{ name: 'Front Plank Hold', sets: 3, reps: 'AMRAP', weight: 0, bw: true }]; setsDone = {};
+      swapIn(0, 'Plank');
+      const protocol = sessExs[0].reps === 'AMRAP';
+      // every set already done: the new move gets the full plan
+      sessExs = [{ name: 'Barbell Curl', sets: 2, reps: '12', weight: 30, muscles: ['biceps'] }]; setsDone = { 0: [0, 1] }; curIdx = 0;
+      swapIn(0, 'Hammer Curl');
+      const allDone = sessExs.length === 2 && sessExs[0].sets === 2 && sessExs[1].sets === 2 && sessExs[1].weight === 30;
+      // a clock-run HIIT slot is only renamed
+      sessProgKey = 'hiit'; sessExs = [{ name: 'Burpees', reps: '40s', weight: 0 }]; setsDone = { 0: [0] }; autoLogged = { 0: true };
+      swapIn(0, 'Pull-Up');
+      const hiit = sessExs.length === 1 && sessExs[0].name === 'Pull-Up' && sessExs[0].reps === '40s' && sessExs[0].bw === undefined && setsDone[0].length === 1;
+      // the core circuit keeps its rounds; the circuit can also come in after logged sets
+      sessProgKey = 'ULF'; autoLogged = {}; curIdx = 0;
+      sessExs = [{ name: 'Abdominal Work', sets: 3, reps: '10–15', weight: 0, bw: true, coreCircuit: true, muscles: ['core'] }]; setsDone = { 0: [0] };
+      swapIn(0, 'Plank');
+      const away = sessExs[0].coreCircuit === true && sessExs[0].sets === 1 && sessExs[1].name === 'Plank' && !sessExs[1].coreCircuit && sessExs[1].sets === 2 && sessExs[1].reps === '30–60s';
+      sessExs = [{ name: 'Cable Crunch', sets: 3, reps: '12', weight: 20, muscles: ['core'] }]; setsDone = { 0: [0] }; coreCircuitExs = [];
+      swapIn(0, 'Abdominal Work');
+      const into = sessExs[0].name === 'Cable Crunch' && sessExs[0].sets === 1 && sessExs[1].coreCircuit === true && sessExs[1].weight === 0 && sessExs[1].sets === 2 && coreCircuitExs.length === 3;
+      swapIn(-1, 'Plank'); swapIn(9, 'Plank');
+      return split && inPlace && noHistory && protocol && allDone && hiit && away && into && sessExs.length === 2;
+    """,
+    'add: a library set range becomes a number; the weight last used is the start': r"""
+      start('Push A'); customWeights = { 'Dumbbell Bench Press': 30 };
+      sessExs = [];
+      ['Dumbbell Bench Press', 'Hack Squat', 'Pull-Up', 'Mystery Move', 'Abdominal Work'].forEach(addExToSession);
+      const [d, h, p, m, a] = sessExs;
+      return d.sets === 3 && d.weight === 30 && h.sets === 4 && h.weight === 0 && p.sets === 3 && p.bw === true && p.weight === 0
+        && m.sets === 3 && m.weight === 0 && m.reps === '8–12' && a.coreCircuit === true && sessExs.every(e => typeof e.sets === 'number');
+    """,
+}
+WORKOUT_KEPT_FNS = ['_activeSessionInfo', '_okToStartNewSession', '_saveActiveSnapshot', '_clearActiveSnapshot', '_restoreActiveSession',
+                    '_showUpdateBanner', '_showDeferredUpdate', 'acceptSWUpdate', 'offlineApplyUpdate', '_swapInFields', 'swapIn', 'addExToSession']
+WORKOUT_KEPT_LETS = ['_startCleared', '_activeSnapLast', '_swWaitingWorker', '_swReloadingForUpdate', '_swUpdateDeferred']
+# Every start path asks before it changes anything: the four that build a
+# workout (found by their _resetSessionLog call) and the ones in front of them
+# that set the programme, Path or Extra flags first.
+START_WRAPPERS = ['startAdhocWorkout', 'selectAdhocProg', 'startAddOnWorkout', 'startPathSession', 'startLibraryDay',
+                  'startCatchUpWorkout', 'startCustomHIIT', 'runHIITTemplate']
+START_CHANGES = ['_currentSessionIsAdhoc =', '_nextProgKey =', 'sessProgKey =', '_sessionFinalized =', '_resetSessionLog(', 'HIIT.push(',
+                 'startSession(', 'startSessionULF(', 'startHIIT(', 'startCustomSubSession(', 'startCustomHIIT(', 'runHIITTemplate(']
+START_ASK = 'if(!_okToStartNewSession()) return;'
+
+def _enclosing_fn(js, i):
+    """Name of the top-level function (a line starting `function` / `async function`) containing index i."""
+    m = None
+    for m in re.finditer(r'\n(?:async )?function ([A-Za-z0-9_$]+)\s*\(', js[:i]): pass
+    return m.group(1) if m else None
+
+def gate_workout_kept(html, js):
+    problems = []
+    sess = open(os.path.join(ROOT, 'app', 'session.js'), encoding='utf-8').read()
+    fns = [extract_decl(js, n) for n in WORKOUT_KEPT_FNS] + [extract_const_line(js, '_SWAP_DROP')]
+    lets = [re.search(r'\blet\s+' + re.escape(n) + r'\s*=\s*[^;\n]+;', js) for n in WORKOUT_KEPT_LETS]
+    missing = [n for n, f in zip(WORKOUT_KEPT_FNS + ['_SWAP_DROP'], fns) if not f] + [n for n, m in zip(WORKOUT_KEPT_LETS, lets) if not m]
+    if missing: problems.append('could not extract: ' + ', '.join(missing))
+    elif not os.path.exists(JSC): problems.append(f'jsc not found at {JSC}')
+    else:
+        base = JSC_CONSOLE + sess + '\n' + WORKOUT_KEPT_STUBS + '\n'.join(m.group(0) for m in lets) + '\n' + '\n'.join(fns) + '\n'
+        problems += _run_jsc_scenarios(base, WORKOUT_KEPT_SCENARIOS)
+    # every start path asks first
+    core = sorted({_enclosing_fn(js, m.start()) for m in re.finditer(r'_resetSessionLog\(\);', js)} - {None, '_resetSessionLog'})
+    if len(core) < 4: problems.append('expected the 4 workout builders (startSession, startSessionULF, startHIIT, startCustomSubSession), found: ' + ', '.join(core))
+    for n in core + START_WRAPPERS:
+        body = extract_decl(js, n) or ''
+        ask = body.find(START_ASK)
+        firsts = [body.find(c, body.find('{') + 1) for c in START_CHANGES]
+        first = min([f for f in firsts if f >= 0] or [len(body)])
+        if ask < 0 or ask > first: problems.append(f'{n} must ask ({START_ASK}) before it changes anything')
+    # a function that marks the next workout as an Extra, or queues its programme, is a start path
+    for pat in [r"window\._currentSessionIsAdhoc\s*=(?!=)", r"window\._nextProgKey\s*=\s*'library:"]:
+        for m in re.finditer(pat, js):
+            fn = _enclosing_fn(js, m.start())
+            if fn not in set(core) | set(START_WRAPPERS) | {'finishSession', '_teardownActiveSession', '_restoreActiveSession'}:
+                problems.append(f'{fn} starts a workout ({pat}) but is not a checked start path (START_WRAPPERS)')
+    # kept, restored and removed at the right moments
+    boot = js.find('loadAuthState();\n')
+    if boot < 0 or "\nif(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', _restoreActiveSession);\nelse _restoreActiveSession();\n" not in js[boot:boot + 400]:
+        problems.append('start-up must restore the workout once the account is loaded (after loadAuthState, on DOMContentLoaded)')
+    uses = [m.start() for m in re.finditer(r'_restoreActiveSession\b', js) if '//' not in js[js.rfind('\n', 0, m.start()):m.start()]]
+    if len(uses) != 3:
+        problems.append('_restoreActiveSession must run only from that start-up statement (an early call finds nobody signed in and drops the workout)')
+    for need, why in [('setInterval(_saveActiveSnapshot, 3000);', 'saved every few seconds'),
+                      ("if(document.visibilityState === 'hidden') _saveActiveSnapshot();", 'saved when the app is hidden'),
+                      ("window.addEventListener('pagehide', _saveActiveSnapshot);", 'saved when the page unloads')]:
+        if need not in js: problems.append(f'the running workout must be {why} ({need})')
+    fin = extract_decl(js, 'finishSession') or ''
+    if 'saveStore(newSess,customWeights);\n  _clearActiveSnapshot();' not in fin: problems.append('Finish must remove the device copy right after the session is saved')
+    td = extract_decl(js, '_teardownActiveSession') or ''
+    k = td.find('if(keepView) return;')
+    if not (0 <= td.find('_clearActiveSnapshot();') < k < td.find('_showDeferredUpdate();')):
+        problems.append('ending a workout must remove its device copy, and offer a held-back update unless a new workout follows')
+    lo = extract_async_decl(js, 'authLogout') or ''
+    a, c = lo.find('_activeSessionOwner = getCurrentUserId();'), lo.find('_clearActiveSnapshot();')
+    if not (0 <= a < c): problems.append('sign-out must note whose workout it is, then remove its device copy')
+    if '_showDeferredUpdate();' not in (extract_decl(js, 'closeFinish') or ''): problems.append('closing the finish summary must offer a held-back update')
+    for p in problems: print('  ✗ ' + p)
+    if not problems:
+        print(f'  ✓ the running workout is kept on the device (every few seconds, on hide and unload; not for a signed-out owner, HIIT clocks or other accounts) and restored on the screen it was left on')
+        print(f'  ✓ all {len(core) + len(START_WRAPPERS)} start paths ask first (Cancel keeps it, OK ends it once per tap); updates wait for the workout to end')
+        print('  ✓ swaps keep logged sets with their exercise and give the new one its own shape; added exercises get a numeric set count')
+    return not problems
+
 def main():
     html = read_index()
     # The page loads app/media.js as a file at startup (step B) and reads its maps through
     # _media(); the running app is the inline script plus that file. Gate 38 checks the loader.
     js = inline_script(html) + '\n' + open(os.path.join(ROOT, 'app', 'media.js'), encoding='utf-8').read()
     print('Max Gainz checks:')
-    print('[1/43] parse')
+    print('[1/44] parse')
     p = gate_parse(js)
-    print('[2/43] invariants')
+    print('[2/44] invariants')
     inv = gate_invariants(js)
-    print('[3/43] video map')
+    print('[3/44] video map')
     vm = gate_videomap(js)
-    print('[4/43] inline handler wiring')
+    print('[4/44] inline handler wiring')
     wi = gate_wiring(html, js)
-    print('[5/43] auth log hygiene')
+    print('[5/44] auth log hygiene')
     au = gate_authlogs(js)
-    print('[6/43] sign-out scrub')
+    print('[6/44] sign-out scrub')
     sc = gate_logout_scrub(js)
-    print('[7/43] safe rendering of user text')
+    print('[7/44] safe rendering of user text')
     sr = gate_safe_render(html, js)
-    print('[8/43] sync honesty')
+    print('[8/44] sync honesty')
     sy = gate_sync(js)
-    print('[9/43] media fallback + reminder copy')
+    print('[9/44] media fallback + reminder copy')
     mf = gate_media_fallback(js, html)
-    print('[10/43] Phase 1 session logic (last time, repeat, feedback)')
+    print('[10/44] Phase 1 session logic (last time, repeat, feedback)')
     ps = gate_phase1_session(js)
-    print('[11/43] core-journey accessibility (session + dialogs)')
+    print('[11/44] core-journey accessibility (session + dialogs)')
     ca = gate_core_a11y(html, js)
-    print('[12/43] Start today (first-use flow) + shortened Path wizard')
+    print('[12/44] Start today (first-use flow) + shortened Path wizard')
     st = gate_start_today(html, js)
-    print('[13/43] simplified navigation (default, reversible, one-time notice)')
+    print('[13/44] simplified navigation (default, reversible, one-time notice)')
     nv = gate_nav_v2(html, js)
-    print('[14/43] Progress weekly briefing')
+    print('[14/44] Progress weekly briefing')
     br = gate_briefing(html, js)
-    print('[15/43] Phase 2 AI foundation (consent, gated calls, validation, limits)')
+    print('[15/44] Phase 2 AI foundation (consent, gated calls, validation, limits)')
     ai = gate_ai_foundation(html, js)
-    print('[16/43] Phase 2 Today coach card (engine-built, undoable)')
+    print('[16/44] Phase 2 Today coach card (engine-built, undoable)')
     cc = gate_coach_card(html, js)
-    print('[17/43] Phase 2 typed sets (preview before save)')
+    print('[17/44] Phase 2 typed sets (preview before save)')
     nl = gate_nl_log(html, js)
-    print('[18/43] Phase 2 weekly AI recap + measurement')
+    print('[18/44] Phase 2 weekly AI recap + measurement')
     rc = gate_recap(html, js)
-    print('[19/43] Phase 3 offline media (download, cache versioning, fallback order)')
+    print('[19/44] Phase 3 offline media (download, cache versioning, fallback order)')
     om = gate_offline_media(html, js)
-    print('[20/43] Phase 3 programme discovery (metadata, finder, why, switch preview)')
+    print('[20/44] Phase 3 programme discovery (metadata, finder, why, switch preview)')
     dc = gate_discovery(html, js)
-    print('[21/43] Phase 3 private sharing (whitelist, viewer isolation, links, revocation)')
+    print('[21/44] Phase 3 private sharing (whitelist, viewer isolation, links, revocation)')
     sh = gate_sharing(html, js)
-    print('[22/43] Phase 3 leftovers (self-hosted Lottie, anonymous feedback, data download before deletion)')
+    print('[22/44] Phase 3 leftovers (self-hosted Lottie, anonymous feedback, data download before deletion)')
     lf = gate_leftovers(html, js)
-    print('[23/43] Phase 4 training-day reminders (opt-in, payload privacy, capability)')
+    print('[23/44] Phase 4 training-day reminders (opt-in, payload privacy, capability)')
     rm = gate_reminders(html, js)
-    print('[24/43] Phase 4 reminders server (scheduler, payload privacy, cleanup, SQL)')
+    print('[24/44] Phase 4 reminders server (scheduler, payload privacy, cleanup, SQL)')
     rs = gate_reminders_server(html, js)
-    print('[25/43] Profile & settings information model (flagged)')
+    print('[25/44] Profile & settings information model (flagged)')
     pv = gate_profile_v2(html, js)
-    print('[26/43] rollout registry + configuration in Data health')
+    print('[26/44] rollout registry + configuration in Data health')
     ro = gate_rollout(html, js)
-    print('[27/43] Today headline metric (context-sensitive, pinnable)')
+    print('[27/44] Today headline metric (context-sensitive, pinnable)')
     tm = gate_today_metric(html, js)
-    print('[28/43] authentication forms (Enter, password managers, errors, local data kept)')
+    print('[28/44] authentication forms (Enter, password managers, errors, local data kept)')
     af = gate_auth_forms(html, js)
-    print('[29/43] product-wide accessibility (click targets, state, dialog names)')
+    print('[29/44] product-wide accessibility (click targets, state, dialog names)')
     ax = gate_a11y_product(html, js)
-    print('[30/43] offline coverage explained (what works in the gym, what removal deletes)')
+    print('[30/44] offline coverage explained (what works in the gym, what removal deletes)')
     oc = gate_offline_coverage(html, js)
-    print('[31/43] feedback operational controls (bounded payloads, safe retries, rate limits, receipt)')
+    print('[31/44] feedback operational controls (bounded payloads, safe retries, rate limits, receipt)')
     fo = gate_feedback_ops(html, js)
-    print('[32/43] controlled AI beta (cohort, explanations, outcomes, failure review)')
+    print('[32/44] controlled AI beta (cohort, explanations, outcomes, failure review)')
     ab = gate_ai_beta(html, js)
-    print('[33/43] extracted modules (app/rollout.js: verbatim bundle, works standalone, one source of truth)')
+    print('[33/44] extracted modules (app/rollout.js: verbatim bundle, works standalone, one source of truth)')
     md = gate_modules(html, js)
-    print('[34/43] sync module (app/sync.js: verbatim bundle, no duplicate declarations, works standalone)')
+    print('[34/44] sync module (app/sync.js: verbatim bundle, no duplicate declarations, works standalone)')
     sm = gate_sync_module(html, js)
-    print('[35/43] session module (app/session.js: state, pure session logic and transitions, works standalone)')
+    print('[35/44] session module (app/session.js: state, pure session logic and transitions, works standalone)')
     ss = gate_session_module(html, js)
-    print('[36/43] AI modules (app/ai-validators.js one source for app + server; app/ai.js client works standalone)')
+    print('[36/44] AI modules (app/ai-validators.js one source for app + server; app/ai.js client works standalone)')
     am = gate_ai_module(html, js)
-    print('[37/43] rules module (app/rules.js: data contracts + pure training rules, works standalone)')
+    print('[37/44] rules module (app/rules.js: data contracts + pure training rules, works standalone)')
     ru = gate_rules_module(html, js)
-    print('[38/43] module files (sw.js precaches + serves app modules; lazy candidates data-only; page still inlined)')
+    print('[38/44] module files (sw.js precaches + serves app modules; lazy candidates data-only; page still inlined)')
     mf2 = gate_module_files(html, js)
-    print('[39/43] build-credit saver (Netlify ignore: skip non-site changes and non-release previews)')
+    print('[39/44] build-credit saver (Netlify ignore: skip non-site changes and non-release previews)')
     bi = gate_build_ignore()
-    print('[40/43] calendar icons show the real date (no fixed "July 17" emoji)')
+    print('[40/44] calendar icons show the real date (no fixed "July 17" emoji)')
     ci = gate_calendar_icons(html, js)
-    print('[41/43] add-on catch-up (missed add-on offered on rest days; one weekly count)')
+    print('[41/44] add-on catch-up (missed add-on offered on rest days; one weekly count)')
     ac = gate_addon_catchup(html, js)
-    print('[42/43] themes share one look (palettes only, one tonal ladder, clean switching)')
+    print('[42/44] themes share one look (palettes only, one tonal ladder, clean switching)')
     th = gate_themes(html, js)
-    print('[43/43] Today after the session (one done card, highlights, week sets, next up)')
+    print('[43/44] Today after the session (one done card, highlights, week sets, next up)')
     ta = gate_today_after(html, js)
+    print('[44/44] a workout in progress is never lost (kept across restarts, asked before replacing, no mid-workout update, swaps keep logged sets)')
+    wk = gate_workout_kept(html, js)
     print()
-    if p and inv and vm and wi and au and sc and sr and sy and mf and ps and ca and st and nv and br and ai and cc and nl and rc and om and dc and sh and lf and rm and rs and pv and ro and tm and af and ax and oc and fo and ab and md and sm and ss and am and ru and mf2 and bi and ci and ac and th and ta:
+    if p and inv and vm and wi and au and sc and sr and sy and mf and ps and ca and st and nv and br and ai and cc and nl and rc and om and dc and sh and lf and rm and rs and pv and ro and tm and af and ax and oc and fo and ab and md and sm and ss and am and ru and mf2 and bi and ci and ac and th and ta and wk:
         print('✅ ALL CHECKS PASSED'); return 0
     print('❌ CHECKS FAILED'); return 1
 
