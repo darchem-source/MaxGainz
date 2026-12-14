@@ -22,6 +22,7 @@
 //   _markSetDone       — done-set list, set count, completion timestamp
 //   _buildSessionRecord— what finishSession saves (duration, volume, setLog,
 //                        topLifts); pure, inputs passed in
+//   _changedWorkingWeights — the working weights it changes (logged, different)
 //   _sessionPhase / _loggedSetCount — what _activeSessionInfo reports
 //   _sessionSnapshot / _snapshotProblem / _applySessionSnapshot — the running
 //                        workout kept on the device across a restart (Batch A)
@@ -488,6 +489,22 @@ function _buildSessionRecord(input){
     .sort((a, b) => b.weight - a.weight)
     .slice(0, 2);
   return { dMin, volume, setLog, topLifts };
+}
+// Pure: the working weights a finished session changes — each exercise with at
+// least one logged set whose weight differs from the saved one. An exercise
+// left undone keeps its saved weight, and only these changes are uploaded: a
+// device whose page loaded hours ago must not send back every weight it holds
+// (that undid progressions made on another device meanwhile).
+function _changedWorkingWeights(sessExs, setsDone, saved){
+  const out = {};
+  (Array.isArray(sessExs) ? sessExs : []).forEach((ex, i) => {
+    if(!ex || typeof ex.name !== 'string' || !ex.name || ex.name.startsWith('__')) return;
+    const done = setsDone && setsDone[i];
+    const w = ex.weight;
+    if(!Array.isArray(done) || !done.length || typeof w !== 'number' || !isFinite(w) || w <= 0) return;
+    if(!(saved && Object.prototype.hasOwnProperty.call(saved, ex.name) && saved[ex.name] === w)) out[ex.name] = w;
+  });
+  return out;
 }
 
 // ── AMRAP sessions: what the circuit was ───────────────────────────────────

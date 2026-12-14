@@ -55,6 +55,15 @@ Never edit inside a region by hand. Gate 33 fails, and the next `bundle.py` run 
 | 5 | Data contracts and pure training rules: `app/rules.js` (`_validateSession`, `_normalizeSessionWeights`, `_localYMD`; ranks, prestige, session XP, comeback bonus; week keys and streaks; weight steps, rep targets and the adaptive coaching engine `getLiftState`; rotation; recency and muscle-balance verdict; measurement deltas; next-path-day ranking). All pure; depends only on `calc1RM` from `app/session.js`. Glue that gathers app state (`buildLiftHistory`, `_calcMuscleGroupShare`, achievement checks) stays in `index.html` | **Done**, build 2026.11.25.13 |
 | 6 | Step A (this release): `sw.js` precaches every module and serves `/app/*.js` network-first per version with an offline fallback (`MODULE_CAPS` tells the page); `/app/*` is `no-cache` on Netlify. Data moved out for later file loading: `app/media.js` (`EX_GIF_MAP`, `EX_MEDIA_FILES`, `EX_VIDEO_MAP`; `tests/gen_media_manifest.py` now writes there) and `app/profile-icons.js` (`PROFILE_ICONS`, ~140 KB), both `LAZY_CANDIDATES` in `tools/bundle.py`. Step B (load them as files) shipped for both — see below | **Done**: step A build 2026.11.25.15, step B build 2026.12.14.2 |
 
+### Sync model after the December 2026 audit (batch B)
+
+`app/sync.js` no longer lets "the cloud win" whole. The comments in that file are the reference; in short:
+
+- **Profile blob** (`__profile__` row): merged part by part. Each field, preference, log entry, note, custom workout and path entry carries the time it last changed (`_clock` in the blob; `maxgainz_profile_clock_v1` on the device), and the later change wins. A deletion keeps its time for 180 days, so an old copy cannot bring the entry back. Uploads are compare-and-swap on the row's `updated_at`: the server refuses a write over a copy this device has not merged, and the device merges and retries.
+- **Weights:** the queue keeps when each weight changed (`weightsAt`) and sends that time as `updated_at`. A newer cloud value wins, both when the queue is flushed and on load. Finishing a workout saves only the weights of exercises with logged sets that changed (`_changedWorkingWeights`).
+- **Sessions:** a session's identity is its `client_id`. Time + name + content are used only for rows without one, each row matched once. A queued delete remembers `{client_id, key, fingerprint}`, so deleting one of two same-time activities spares the other. Buttons pass a session reference (`_sessRef`), never an array index.
+- **A full device** saves the history without the photo and marks it (`maxgainz_photo_out_v1`), so the missing photo is not synced as a deletion. Photos are stored at most 256 px.
+
 ### Rules for each slice
 
 - Move code without changing it. Compare the lines before and after; only comments and markers may be added.
