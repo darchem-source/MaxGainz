@@ -81,6 +81,26 @@ SESSION_MUTANTS = [
     ('volume ignores the rep fallback', "        const r=rl[s]||parseInt((ex.reps||'8').split('–')[0])||8;", "        const r=rl[s]||0;"),
     ('bodyweight in top lifts', "    .filter(([, e]) => !e.bw && e.weight > 0)", "    .filter(([, e]) => e.weight > 0)"),
     ('duration rounds to zero', "  const dMin=Math.max(1,Math.round(sessTimeSec/60));", "  const dMin=Math.round(sessTimeSec/60);"),
+    # Batch A: the running workout kept across a restart; exercise insert
+    ('restart restores another account\'s workout', "if(!uid || s.uid !== uid) return 'account';", "if(!uid) return 'account';"),
+    ('restart restores with nobody signed in', "if(!uid || s.uid !== uid) return 'account';", "if(s.uid !== uid) return 'account';"),
+    ('restart restores a HIIT clock', "  if(s.sessProgKey === 'hiit') return 'clock';\n", ""),
+    ('restart restores an abandoned workout', "if(!(now - s.savedAt < ACTIVE_SNAP_MAX_AGE) || s.savedAt > now + 60000) return 'age';", "if(s.savedAt > now + 60000) return 'age';"),
+    ('restart trusts a snapshot from the future', "if(!(now - s.savedAt < ACTIVE_SNAP_MAX_AGE) || s.savedAt > now + 60000) return 'age';", "if(!(now - s.savedAt < ACTIVE_SNAP_MAX_AGE)) return 'age';"),
+    ('restart accepts exercises without names', "\n    || !s.sessExs.every(e => e && typeof e === 'object' && typeof e.name === 'string')) return 'shape';", ") return 'shape';"),
+    ('snapshot leaves out the reps', "sessDay, sessProgKey, sessExs, curIdx, setsDone, repsLogged, rpeLogged,", "sessDay, sessProgKey, sessExs, curIdx, setsDone, rpeLogged,"),
+    ('snapshot leaves out the page part', "groups: x.groups || [], adhoc: !!x.adhoc,", "groups: x.groups || [], adhoc: false,"),
+    ('restore leaves the current exercise out of range', "  curIdx = Math.min(Math.max(0, Math.floor(Number(s.curIdx)) || 0), sessExs.length - 1);", "  curIdx = Number(s.curIdx) || 0;"),
+    ('restore keeps a stale open rep entry', "sessTimeSec = 0; _pendingRPE = null; pendingRepSetIdx = -1;", "sessTimeSec = 0;"),
+    ('restore trusts a bad set count', "  totalSets = (typeof s.totalSets === 'number' && s.totalSets >= 0) ? s.totalSets : _loggedSetCount(setsDone);", "  totalSets = s.totalSets || 0;"),
+    ('restore drops the page part', "groups: arr(s.groups), adhoc: !!s.adhoc,", "groups: arr(s.groups), adhoc: false,"),
+    ('restore keeps a malformed log', "  setsDone = obj(s.setsDone); repsLogged = obj(s.repsLogged);", "  setsDone = obj(s.setsDone); repsLogged = s.repsLogged || {};"),
+    ('insert leaves logged sets behind', "  setsDone = up(setsDone); repsLogged = up(repsLogged);", "  repsLogged = up(repsLogged);"),
+    ('insert leaves clock marks behind', "setTimestamps = up(setTimestamps); autoLogged = up(autoLogged);", "setTimestamps = up(setTimestamps);"),
+    ('insert shifts the exercise before it too', "out[n >= i ? n + 1 : n] = d[k];", "out[n >= i - 1 ? n + 1 : n] = d[k];"),
+    ('insert leaves superset groups behind', "g.exerciseIndices = g.exerciseIndices.map(n => n >= i ? n + 1 : n);", "g.exerciseIndices = g.exerciseIndices;"),
+    ('insert moves off the current exercise', "  if(curIdx >= i) curIdx++;\n", ""),
+    ('insert past the end', "  const i = Math.max(0, Math.min(Math.floor(Number(at)) || 0, sessExs.length));", "  const i = Math.max(0, Math.floor(Number(at)) || 0);"),
 ]
 
 AI_VALIDATOR_MUTANTS = [
