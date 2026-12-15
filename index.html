@@ -27957,7 +27957,7 @@ function _focusStartTodayWorkout(){
       if(typeof showToast === 'function') showToast('✅ Today\'s add-on is already logged — great job!', 2200);
       return;
     }
-    openAddOnSelector(info.addOnWorkout);
+    startTodayAddOn(info.addOnWorkout);
     return;
   }
   // Rest day or no active path — nudge gently rather than doing nothing.
@@ -28708,10 +28708,8 @@ function _getAddOnCatchUpSuggestion(){
   let name = null, durationMin = null;
   if(gap.type === 'HIIT'){
     try {
-      const cutoff = Date.now() - 14 * 864e5, names = new Set(HIIT.map(h => h.name));
-      if(typeof customHIITs !== 'undefined') customHIITs.forEach(h => names.add(h.name));
-      const recent = new Set(completedSessions.filter(s => !s.manualActivity && names.has(s.day) && new Date(s.date).getTime() >= cutoff).map(s => s.day));
-      const rec = getAddOnRecommendations('HIIT', calcMuscleImbalance(4), recent, 1)[0];
+      const { balance, recent } = _addOnRecInputs();
+      const rec = getAddOnRecommendations('HIIT', balance, recent, 1)[0];
       if(rec && rec.name){ name = rec.name; const w = HIIT.find(h => h.name === rec.name); durationMin = (w && Number(w.duration)) || null; }
     } catch(e){ name = null; }
   }
@@ -29984,6 +29982,13 @@ function renderTodayWithPath() {
         ? addOnTime.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})
         : '';
       const addOnName = addOnSess ? addOnSess.day : (addOnProg + ' Add-On');
+      // An open HIIT add-on names the workout the Plan schedule shows for
+      // today, and ▶ starts it; "Choose another" opens the selector.
+      const addOnPick = (!addOnDone && isHIIT) ? _todayHIITAddOnPick() : null;
+      const addOnTitle = addOnDone ? addOnName : (addOnPick ? addOnPick.name : (addOnProg + ' Add-On'));
+      const addOnSub = addOnDone ? 'Completed today'
+        : addOnPick ? `${addOnPick.duration ? esc(addOnPick.duration) + ' min · ' : ''}Based on muscle balance`
+        : 'Optional extra session';
       html += `
         <div style="margin:12px 16px 0;">
           <div style="font-size:10px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:1.5px;margin-bottom:8px;">TODAY'S ADD-ON</div>
@@ -29992,8 +29997,8 @@ function renderTodayWithPath() {
               <div style="display:flex;align-items:center;gap:10px;">
                 <div style="font-size:22px;">${addOnDone ? '✅' : (isHIIT ? '⚡' : '🏋️')}</div>
                 <div>
-                  <div style="font-size:15px;font-weight:800;">${addOnDone ? esc(addOnName) : (addOnProg + ' Add-On')}</div>
-                  <div style="font-size:11px;color:var(--text2);">${addOnDone ? 'Completed today' : 'Optional extra session'}</div>
+                  <div style="font-size:15px;font-weight:800;">${esc(addOnTitle)}</div>
+                  <div style="font-size:11px;color:var(--text2);">${addOnSub}</div>
                 </div>
               </div>
               ${addOnDone
@@ -30004,10 +30009,14 @@ function renderTodayWithPath() {
               ? `<div style="text-align:center;padding:10px;background:rgba(var(--green-rgb),0.07);border:1px solid rgba(var(--green-rgb),0.2);border-radius:12px;font-size:13px;font-weight:700;color:var(--green);">
                   ✓ ${esc(addOnName)} completed at ${timeStr}
                 </div>`
-              : `<button onclick="openAddOnSelector('${addOnProg}')"
+              : `<button type="button" data-type="${esc(addOnProg)}" onclick="startTodayAddOn(this.dataset.type)"
                   style="width:100%;background:rgba(var(--accent2-rgb),0.1);border:1px solid rgba(var(--accent2-rgb),0.3);border-radius:12px;padding:12px;font-size:14px;font-weight:700;color:var(--accent2);cursor:pointer;">
                   ▶ Start Add-On
-                </button>`}
+                </button>${addOnPick ? `
+                <button type="button" data-type="${esc(addOnProg)}" onclick="openAddOnSelector(this.dataset.type)"
+                  style="width:100%;margin-top:6px;background:transparent;border:none;padding:8px;font-size:12px;font-weight:700;color:var(--text2);cursor:pointer;">
+                  Choose another
+                </button>` : ''}`}
           </div>
         </div>`;
     }
@@ -31018,6 +31027,36 @@ function _scoreWorkoutFocus(focusGroups, sortedByWeakness) {
 // recentlyDone: optional Set of workout names completed recently — these get a heavy
 //               negative score penalty so unseen alternatives surface first.
 // maxResults: optional cap on returned recs (default 3 — Path schedule passes more for variety).
+// The inputs every add-on pick is made from — the Plan schedule, the Today card,
+// the catch-up offer and the Smart Add-On Selector — so they all name the same
+// workout: muscle balance over the last 4 weeks, and the HIIT workouts done in
+// the last 14 days (picked last, to avoid week-to-week sameness).
+function _addOnRecInputs() {
+  const names = new Set(HIIT.map(h => h.name));
+  if(typeof customHIITs !== 'undefined') customHIITs.forEach(h => names.add(h.name));
+  const cutoff = Date.now() - 14 * 864e5;
+  const recent = new Set();
+  completedSessions.forEach(s => {
+    if(s.manualActivity || !names.has(s.day)) return;
+    if(new Date(s.date).getTime() >= cutoff) recent.add(s.day);
+  });
+  return { balance: calcMuscleImbalance(4), recent };
+}
+// Today's HIIT add-on: the top pick, the same one the Plan schedule shows on
+// today's row. Null when there is nothing to recommend.
+function _todayHIITAddOnPick() {
+  try {
+    const { balance, recent } = _addOnRecInputs();
+    return getAddOnRecommendations('HIIT', balance, recent, 1)[0] || null;
+  } catch(e){ return null; }
+}
+// ▶ on the Today add-on card: start the named pick, or let the user choose.
+function startTodayAddOn(addOnType) {
+  const r = addOnType === 'HIIT' ? _todayHIITAddOnPick() : null;
+  if(r && r.name) startAddOnWorkout(r.prog, r.name, r.day || '', r.idx != null ? r.idx : null, r.ci != null ? r.ci : null);
+  else openAddOnSelector(addOnType);
+}
+
 function getAddOnRecommendations(addOnType, balance, recentlyDone, maxResults) {
   const groups   = ['push','pull','legs','core'];
   const sorted   = [...groups].sort((a, b) => balance[a] - balance[b]); // weakest first
@@ -31185,8 +31224,10 @@ function showAddOnFullList(addOnType) {
 function _renderAddOnRecommendations(addOnType) {
   const content = document.getElementById('adhocContent');
   if(!content) return;
-  const balance  = calcMuscleImbalance(14);
-  const recs     = getAddOnRecommendations(addOnType, balance);
+  // Same inputs as the Plan schedule and the Today card, so the top card is
+  // the workout those already name.
+  const { balance, recent } = _addOnRecInputs();
+  const recs     = getAddOnRecommendations(addOnType, balance, recent);
   const isHIIT   = addOnType === 'HIIT';
   const typeLabel = isHIIT ? 'HIIT' : 'Strength';
   const groups   = {push:'Push (Chest/Shoulders/Tri)',pull:'Pull (Back/Biceps)',legs:'Legs & Glutes',core:'Core'};
@@ -31346,17 +31387,7 @@ function _renderPathTabActive() {
   // Pull HIIT workouts done in the last 14 days so the path doesn't recommend
   // something the user just completed — that's a major source of week-to-week
   // sameness when the imbalance profile is stable.
-  const _schedBalance = calcMuscleImbalance(4);
-  const _hiitNamesSet = new Set(HIIT.map(h => h.name));
-  if(typeof customHIITs !== 'undefined') customHIITs.forEach(h => _hiitNamesSet.add(h.name));
-  const _recentCutoff = new Date(); _recentCutoff.setDate(_recentCutoff.getDate() - 14);
-  const _recentlyDoneHIIT = new Set();
-  completedSessions.forEach(s => {
-    if(s.manualActivity) return;
-    const sd = s.date instanceof Date ? s.date : new Date(s.date);
-    if(sd < _recentCutoff) return;
-    if(_hiitNamesSet.has(s.day)) _recentlyDoneHIIT.add(s.day);
-  });
+  const { balance: _schedBalance, recent: _recentlyDoneHIIT } = _addOnRecInputs();
   // Ask for up to 6 recs so we have alternatives when multiple HIIT add-on
   // days fall in the same week (and to allow fallbacks if all top recs collide).
   const _hiitRecs = getAddOnRecommendations('HIIT', _schedBalance, _recentlyDoneHIIT, 6);
