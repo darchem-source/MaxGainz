@@ -22872,12 +22872,57 @@ const EX_V2_ID_MAP = {
   'V-Ups': 'exr_41n2huc12BsuDNYQ',
   'Walking Lunges': 'exr_41n2hQHmRSoUkk9F',
 };
-function _exV2Id(name){
+// ── Demo name aliases ──
+// Every media map is keyed by one spelling of a lift, and lookups match a
+// name exactly (case aside) on purpose: a loose match is how wrong-movement
+// clips got in. A template that spells a lift differently ("Barbell Front
+// Squat" for "Front Squat") therefore showed no demo at all. Each alias
+// below names the SAME movement with the SAME equipment as its target; it is
+// only consulted when the name itself has no entry in that map, one level
+// deep (a target is never itself an alias). Gate 48 checks every target
+// has a demo and every alias would otherwise have none.
+const EX_MEDIA_ALIASES = {
+  'Barbell Bent-Over Row': 'Bent Over Barbell Row',
+  'Barbell Front Squat': 'Front Squat',
+  'Barbell Good Morning': 'Good Mornings',
+  'Barbell Push Press': 'Push Press',
+  'Barbell Romanian Deadlift': 'Romanian Deadlift',
+  'Bench Tricep Dips': 'Bench Dips',
+  'Bicycle Crunches': 'Bicycle Crunch',
+  'Crunches': 'Crunch',
+  'Dumbbell Lateral Raises': 'Lateral Raises',
+  'Single-Leg Glute Bridge (Left)': 'Single-Leg Glute Bridge',
+  'Single-Leg Glute Bridge (Right)': 'Single-Leg Glute Bridge',
+  'Swing (KB or DB)': 'Kettlebell Swings',
+  'Tricep Dips': 'Bench Dips',
+};
+// The form guide takes its cues from the alias's library entry too (see
+// _formGuideEntry), so the demo and the cues always describe the same lift.
+// Pure: the alias target for a name (case-insensitive), or null.
+function _exMediaAlias(name){
   if(!name) return null;
-  if(EX_V2_ID_MAP[name] !== undefined) return EX_V2_ID_MAP[name] || null;
+  if(Object.prototype.hasOwnProperty.call(EX_MEDIA_ALIASES, name)) return EX_MEDIA_ALIASES[name];
   const low = String(name).toLowerCase();
-  for(const k in EX_V2_ID_MAP){ if(k.toLowerCase() === low) return EX_V2_ID_MAP[k] || null; }
+  for(const k in EX_MEDIA_ALIASES){ if(k.toLowerCase() === low) return EX_MEDIA_ALIASES[k]; }
   return null;
+}
+// Pure: a name's raw value in a media map — exact key, then case-insensitive,
+// then (only when the name has no entry at all) its alias. undefined = none.
+function _exMapRaw(map, name){
+  if(!name || !map) return undefined;
+  const find = n => {
+    if(Object.prototype.hasOwnProperty.call(map, n)) return map[n];
+    const low = String(n).toLowerCase();
+    for(const k in map){ if(k.toLowerCase() === low) return map[k]; }
+    return undefined;
+  };
+  const raw = find(name);
+  if(raw !== undefined) return raw;
+  const a = (typeof _exMediaAlias === 'function') ? _exMediaAlias(name) : null;
+  return a ? find(a) : undefined;
+}
+function _exV2Id(name){
+  return _exMapRaw(EX_V2_ID_MAP, name) || null;
 }
 // Fetch a fresh V2 video URL via the proxy and swap it into the sheet.
 // Any failure (no proxy locally, quota drained, timeout) reveals the
@@ -22954,12 +22999,7 @@ function _mediaArrived(){
   try { if(document.getElementById('offlineCard') && typeof _offlineRefreshCard === 'function') _offlineRefreshCard(); } catch(e){}
 }
 function _exGifId(name){
-  if(!name) return null;
-  const G = _media().gif;
-  if(G[name] !== undefined) return G[name] || null;
-  const low = String(name).toLowerCase();
-  for(const k in G){ if(k.toLowerCase() === low) return G[k] || null; }
-  return null;
+  return _exMapRaw(_media().gif, name) || null;
 }
 // Ids that ALSO have a real video loop at exercise-media/{id}/loop.mp4
 // (wger.de CC-BY-SA overlay). Empty until the overlay ships; renderers
@@ -23203,8 +23243,9 @@ function _offlineExFiles(name){
   const f = file => { const sl = OFFLINE_FILE_SLOTS.find(x => x[0] === file); return row && sl && row[sl[1]] > 0 ? { path:e.slug + '/' + file, size:row[sl[1]], hash:row[sl[1] + 1] } : null; };
   const img = row ? [f('0.jpg'), f('1.jpg')].filter(Boolean) : [];
   const loop = row && EX_MEDIA_LOOPS.has(e.slug) ? f('loop.mp4') : null;
-  const own = o => !!o && Object.prototype.hasOwnProperty.call(o, name);
-  let db = null; try { db = typeof _findEXDBEntry === 'function' ? _findEXDBEntry(name) : null; } catch(err){ db = null; }
+  // An entry under this name or its demo alias (EX_MEDIA_ALIASES), as the form guide finds it.
+  const own = o => !!o && (typeof _exMapRaw === 'function' ? _exMapRaw(o, name) !== undefined : Object.prototype.hasOwnProperty.call(o, name));
+  let db = null; try { db = typeof _formGuideEntry === 'function' ? _formGuideEntry(name) : typeof _findEXDBEntry === 'function' ? _findEXDBEntry(name) : null; } catch(err){ db = null; }
   return { img, loop, online: own(typeof EX_V2_ID_MAP === 'object' ? EX_V2_ID_MAP : null) || own(M.gif),
     cues: db && Array.isArray(db.cues) && db.cues.length ? 'specific' : 'general' };
 }
@@ -23680,11 +23721,18 @@ if(typeof document !== 'undefined') document.addEventListener('DOMContentLoaded'
 // Exact key match first, then case-insensitive.
 function _exVideoEntry(name, map){
   if(!name || !map) return null;
-  let raw = map[name];
-  if(raw === undefined){
-    const low = String(name).toLowerCase();
-    for(const k in map){ if(k.toLowerCase() === low){ raw = map[k]; break; } }
-  }
+  const find = n => {
+    let r = Object.prototype.hasOwnProperty.call(map, n) ? map[n] : undefined;
+    if(r === undefined){
+      const low = String(n).toLowerCase();
+      for(const k in map){ if(k.toLowerCase() === low){ r = map[k]; break; } }
+    }
+    return r;
+  };
+  let raw = find(name);
+  // No entry under this spelling: try its alias (EX_MEDIA_ALIASES). Guarded so
+  // the function still runs alone where the tests extract it.
+  if(raw === undefined && typeof _exMediaAlias === 'function'){ const a = _exMediaAlias(name); if(a) raw = find(a); }
   if(typeof raw !== 'string' || !raw) return null;
   const parts = raw.split('|');
   const slug = parts[0];
@@ -23885,6 +23933,18 @@ function _exStem(name){
 // matches (stops "Incline Dumbbell Press" resolving to a curl, or a stretch to
 // a raise). A bare one-word name ("Press") only matches an entry that merely
 // adds an implement ("Kettlebell Clean"), never a different lift.
+// The library entry the form guide shows for a name: its own entry first,
+// then its demo alias's entry (so cues match the demo shown), then the
+// looser _findEXDBEntry match.
+function _formGuideEntry(name){
+  const low = String(name || '').toLowerCase();
+  if(!low) return null;
+  const own = EXDB.find(e => e.name.toLowerCase() === low);
+  if(own) return own;
+  const a = (typeof _exMediaAlias === 'function') ? _exMediaAlias(name) : null;
+  const viaAlias = a ? EXDB.find(e => e.name.toLowerCase() === a.toLowerCase()) : null;
+  return viaAlias || _findEXDBEntry(name);
+}
 function _findEXDBEntry(name){
   const lower = String(name || '').toLowerCase();
   if(!lower) return null;
@@ -23996,7 +24056,7 @@ function openFormGuide(){
 function openFormGuideFor(name){
   if(!name) return;
   if(!_mediaReady()) _loadMedia();   // redraws this sheet when app/media.js arrives
-  const dbEx = _findEXDBEntry(name);
+  const dbEx = _formGuideEntry(name);
 
   document.getElementById('formGuideTitle').textContent = name;
   document.getElementById('formGuideSub').textContent = dbEx ? dbEx.equip + ' · ' + dbEx.muscles.join(', ') : 'Form cues';
