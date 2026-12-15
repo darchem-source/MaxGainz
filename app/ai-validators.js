@@ -209,6 +209,8 @@ function _aiCheckOutput(task, out, f){
         if(n === tp){
           const bad = (f.trend.dir === 'down' && up.test(s) && !down.test(s)) || (f.trend.dir === 'up' && down.test(s) && !up.test(s));
           if(bad) return { ok:false, reason:'direction' };
+          // The trend is LAST full week's volume vs the weeks before, never this week's.
+          if(!/\blast (?:full )?week\b/i.test(s)) return { ok:false, reason:'trend week' };
         } else if(n !== up2) return { ok:false, reason:'percent' };
       }
     }

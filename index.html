@@ -5384,6 +5384,8 @@ function _aiCheckOutput(task, out, f){
         if(n === tp){
           const bad = (f.trend.dir === 'down' && up.test(s) && !down.test(s)) || (f.trend.dir === 'up' && down.test(s) && !up.test(s));
           if(bad) return { ok:false, reason:'direction' };
+          // The trend is LAST full week's volume vs the weeks before, never this week's.
+          if(!/\blast (?:full )?week\b/i.test(s)) return { ok:false, reason:'trend week' };
         } else if(n !== up2) return { ok:false, reason:'percent' };
       }
     }
@@ -28660,6 +28662,11 @@ function checkPathWeekProgression() {
 // Core session finder — shared by hasAddOnBeenCompletedToday and getAddOnCompletionTime.
 // Only falls back to the adhoc flag when core programme == add-on programme (same type),
 // so HIIT sessions started from the Programme tab still count for a HIIT add-on.
+// Pure: a finisher — a 6–10 min HIIT bolted onto another workout ("Finisher ·
+// Core Crusher (6 min)"). It is saved as its own record but is not a session:
+// it never counts as a Path add-on or toward the week's target, and is never
+// offered as a whole add-on or swap workout.
+function _isFinisherName(name){ return typeof name === 'string' && /^Finisher\s*·/.test(name); }
 function _addOnSessionMatcher(addOnType) {
   const ulfDays  = ['Upper','Lower','Full Body'];
   const pplDays  = Object.keys(PPL);
@@ -28669,7 +28676,7 @@ function _addOnSessionMatcher(addOnType) {
   return s => {
     if(!s || s.manualActivity) return false;
     if(addOnType === 'HIIT') {
-      if(!hiitNames.has(s.day)) return false;
+      if(!hiitNames.has(s.day) || _isFinisherName(s.day)) return false;
       // If core path is also HIIT, use adhoc flag to distinguish core vs. add-on
       if(coreProg === 'HIIT' && !s.adhoc) return false;
       return true;
@@ -28700,10 +28707,13 @@ function _findTodayAddOnSession(addOnType) {
 
 // True when a session counts toward the Path's weekly target: a core session,
 // or an add-on session (add-ons are stored adhoc:true, so they are matched by
-// type). Manual activities and other ad-hoc extras don't count.
+// type). Manual activities and other ad-hoc extras don't count, nor does a
+// finisher (_isFinisherName) unless it is a HIIT Path's own rotation day.
 function _pathSessionCounter() {
   const matchers = ((userPath && userPath.addOns) || []).map(a => _addOnSessionMatcher(a.type));
-  return s => !!s && !s.manualActivity && (!s.adhoc || matchers.some(m => m(s)));
+  const hiitCore = !!userPath && userPath.programme === 'HIIT';
+  return s => !!s && !s.manualActivity && !(_isFinisherName(s.day) && !(hiitCore && !s.adhoc))
+    && (!s.adhoc || matchers.some(m => m(s)));
 }
 
 // ── Add-on catch-up ──
@@ -31151,6 +31161,7 @@ function getAddOnRecommendations(addOnType, balance, recentlyDone, maxResults) {
   if(addOnType === 'HIIT') {
     // Recommend HIIT workouts
     HIIT.forEach((w, idx) => {
+      if(_isFinisherName(w.name)) return;   // a bolt-on, not a whole add-on workout
       const focus = HIIT_MUSCLE_FOCUS[w.name] || ['push','pull','legs','core'];
       candidates.push({ idx, name:w.name, prog:'HIIT', duration:w.duration, diff:w.diff,
         focusGroups:focus, score:_scoreWorkoutFocus(focus, sorted) + _recentPenalty(w.name), format:w.format });
