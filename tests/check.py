@@ -8909,6 +8909,15 @@ def gate_addon_catchup(html, js):
     pt = extract_decl(js, '_renderPathTabActive') or ''
     for need in ['onclick="startAddOnCatchUp()"', "label = 'Missed'", "label = 'Moved'", "label = 'Add-on?'", '_hiitScheduledThisWeek.add(_aoCatchUp.name)']:
         if need not in pt: problems.append(f'Plan tab must show the offer and the missed day ({need})')
+    # one add-on pick: Plan row, Today card, catch-up and selector use the same inputs,
+    # and the Today card names that pick and starts it (not a bare "choose" prompt)
+    if '_addOnRecInputs()' not in pt: problems.append("Plan schedule must pick add-ons from _addOnRecInputs()")
+    if '_addOnRecInputs()' not in sg: problems.append("catch-up offer must pick from _addOnRecInputs()")
+    if '_addOnRecInputs()' not in (extract_decl(js, '_renderAddOnRecommendations') or ''): problems.append("the add-on selector must rank from _addOnRecInputs(), so its top card is the Plan's pick")
+    if '_addOnRecInputs()' not in (extract_decl(js, '_todayHIITAddOnPick') or ''): problems.append("Today's add-on pick must use _addOnRecInputs()")
+    if '_todayHIITAddOnPick()' not in tw or 'onclick="startTodayAddOn(this.dataset.type)"' not in tw: problems.append("Today's add-on card must name the Plan's pick and start it")
+    if 'startTodayAddOn(info.addOnWorkout)' not in (extract_decl(js, '_focusStartTodayWorkout') or ''): problems.append('"Start workout" must start the same add-on pick')
+    if 'calcMuscleImbalance(14)' in js: problems.append('calcMuscleImbalance takes weeks; 14 was a 14-week window that disagreed with the Plan')
     # one definition of "this week": Mon–Sun, core + add-on sessions
     ad = extract_decl(js, 'getPathAdherenceThisWeek') or ''
     if 'currentWeek' in ad or '_pathSessionCounter()' not in ad or '(weekStart.getDay() + 6) % 7' not in ad:
@@ -8919,7 +8928,7 @@ def gate_addon_catchup(html, js):
     if problems:
         for x in problems: print('  ✗ ' + x)
         return False
-    print('  ✓ missed add-on is offered on Today and Plan (rest day or planned work done, core first, per-week skip, no carry-over); one Mon–Sun weekly count incl. add-ons')
+    print('  ✓ missed add-on is offered on Today and Plan (rest day or planned work done, core first, per-week skip, no carry-over); one Mon–Sun weekly count incl. add-ons; Today, Plan, catch-up and selector name one add-on pick')
     return True
 
 # ── Gate 42: themes share one look ────────────────────────────────────────
