@@ -10554,108 +10554,205 @@ def gate_numbers_batchd(html, js, root=None):
     return not problems
 
 
+# Gate 48 — demo name aliases (a template's spelling still finds its demo)
+# Lookups match a name exactly (case aside); EX_MEDIA_ALIASES maps a variant
+# spelling to the name its demo is filed under. Every exercise name a template
+# or library entry uses must show a demo (directly or by alias) or be listed in
+# NO_DEMO_NAMES below, so a new name without one is flagged, not silently bare.
+NO_DEMO_NAMES = {
+    # no demo of this movement in any source (V2, GIF, self-hosted)
+    'Air Bike Sprint', 'Arm Circles', 'Barbell Hang Clean', 'Battle Ropes', 'Bear Crawl Reverse', 'Bear Hold',
+    'Bird Dog', 'Box Jump (or Squat Jump)', 'Box Jumps', 'Cable Wood Chop', 'Depth Jumps', 'Dragon Flag', 'Dumbbell Clean & Press',
+    'Dumbbell Deadlift', 'Dumbbell Floor Press', 'Dumbbell Front Squat', 'Dumbbell Reverse Lunge', 'Dumbbell Squat',
+    'Dumbbell Thrusters', 'Face Pulls', 'Floor Press', 'Goblet Squat Hold', 'Hollow Body Hold', 'Hollow Hold',
+    'Hollow Rocks', 'JM Press', 'Landmine Press', 'Lateral Band Walks', 'Marching in Place', 'Meadows Row',
+    'Oblique Crunches', 'Plank Up-Downs', 'Pogo Hops', 'Reverse Lunge Hold', 'Reverse Lunge with Knee Drive',
+    'Rowing Machine', 'Sandbag Carry', 'Shuttle Run', 'Side Plank Dips', 'Side Plank Dips (Left)', 'Side Plank Dips (Right)',
+    'Single-Arm KB Swing', 'Single-Leg Hops', 'Sled Pull', 'Sled Push', 'Spider Lunge', 'Squat Hold', 'Squat to Calf Raise',
+    'Stair Run', 'Standing Mountain Climbers', 'Superman Hold', 'Toes-to-Bar', 'Tuck Jumps', 'Wall Balls', 'Wall Sit',
+    'Woodchoppers',
+    # kettlebell complex: bare names that would mean other lifts elsewhere, so never aliased
+    'Clean', 'Press', 'Snatch', 'High Pull',
+    # placeholders, not movements
+    'Abdominal Work', 'Rest / Active Recovery', 'Row Variation (lighter)',
+}
+EX_NAME_RE = re.compile(r"""\{\s*name:\s*["']([^"']+)["'],\s*(?:sets|reps|cat):""")
+ALIAS_ASSERTIONS = r"""
+var fails = [];
+function eq(label, got, want){ if(got !== want) fails.push(label + ': got ' + JSON.stringify(got) + ', want ' + JSON.stringify(want)); }
+function direct(map, n){ var low = n.toLowerCase(); for(var k in map){ if(k.toLowerCase() === low) return true; } return false; }
+function anyDirect(n){ return direct(EX_V2_ID_MAP, n) || direct(EX_GIF_MAP, n) || direct(EX_VIDEO_MAP, n); }
+function hasDemo(n){ return !!(_exV2Id(n) || _exGifId(n) || _exVideoEntry(n, EX_VIDEO_MAP)); }
+Object.keys(EX_MEDIA_ALIASES).forEach(function(a){
+  var t = EX_MEDIA_ALIASES[a];
+  if(anyDirect(a)) fails.push('alias "' + a + '" has its own demo entry: drop the alias');
+  if(_exMediaAlias(t)) fails.push('alias target "' + t + '" is itself an alias (one level only)');
+  if(!anyDirect(t)) fails.push('alias target "' + t + '" has no demo entry');
+  if(_exV2Id(a) !== _exV2Id(t)) fails.push('"' + a + '" must show the same V2 video as "' + t + '"');
+  if(_exGifId(a) !== _exGifId(t)) fails.push('"' + a + '" must show the same GIF as "' + t + '"');
+  if(JSON.stringify(_exVideoEntry(a, EX_VIDEO_MAP)) !== JSON.stringify(_exVideoEntry(t, EX_VIDEO_MAP))) fails.push('"' + a + '" must show the same self-hosted demo as "' + t + '"');
+});
+// the barbell complex that showed nothing (Dec 2026)
+eq('Barbell Front Squat → self-hosted frames', (_exVideoEntry('Barbell Front Squat', EX_VIDEO_MAP) || {}).slug, 'Front_Barbell_Squat');
+eq('Barbell Romanian Deadlift → V2 video', _exV2Id('Barbell Romanian Deadlift'), EX_V2_ID_MAP['Romanian Deadlift']);
+eq('alias is case-insensitive', _exGifId('barbell push press'), EX_GIF_MAP['Push Press']);
+eq('unknown name → no V2', _exV2Id('Not A Lift'), null);
+eq('unknown name → no GIF', _exGifId('Not A Lift'), null);
+eq('unknown name → no frames', _exVideoEntry('Not A Lift', EX_VIDEO_MAP), null);
+eq('no alias for an empty name', _exMediaAlias(''), null);
+// a name with its own entry never takes its alias's demo
+var probe = { 'Barbell Front Squat': 'own_clip', 'Front Squat': 'other_clip' };
+eq('own entry beats the alias (_exMapRaw)', _exMapRaw(probe, 'Barbell Front Squat'), 'own_clip');
+eq('own entry beats the alias (_exVideoEntry)', (_exVideoEntry('Barbell Front Squat', probe) || {}).slug, 'own_clip');
+eq('explicit "none" is not overridden by the alias', _exMapRaw({ 'Barbell Front Squat': '', 'Front Squat': 'x' }, 'Barbell Front Squat'), '');
+var bare = NAMES.filter(function(n){ return !hasDemo(n) && NO_DEMO.indexOf(n) === -1; });
+if(bare.length) fails.push('no demo for: ' + bare.join(', ') + ' (add a demo, an EX_MEDIA_ALIASES entry for the same movement, or list it in NO_DEMO_NAMES)');
+var stale = NO_DEMO.filter(function(n){ return hasDemo(n); });
+if(stale.length) fails.push('listed in NO_DEMO_NAMES but has a demo now: ' + stale.join(', '));
+var unused = NO_DEMO.filter(function(n){ return NAMES.indexOf(n) === -1; });
+if(unused.length) fails.push('listed in NO_DEMO_NAMES but no longer used: ' + unused.join(', '));
+JSON.stringify({ fails: fails, shown: NAMES.filter(hasDemo).length, total: NAMES.length, aliases: Object.keys(EX_MEDIA_ALIASES).length });
+"""
+
+def gate_media_aliases(html, js):
+    problems = []
+    r = None
+    fns = ['_exMediaAlias', '_exMapRaw', '_exV2Id', '_exGifId', '_exVideoEntry']
+    cnames = ['EX_MEDIA_ALIASES', 'EX_V2_ID_MAP', 'EX_GIF_MAP', 'EX_VIDEO_MAP']
+    srcs = [extract_decl(js, n) for n in fns]
+    consts = [extract_const_object(js, n) for n in cnames]
+    missing = [n for n, f in zip(fns + cnames, srcs + consts) if not f]
+    names = sorted(set(m.group(1) for m in EX_NAME_RE.finditer(js)))
+    if missing: problems.append('could not extract: ' + ', '.join(missing))
+    elif len(names) < 200: problems.append(f'found only {len(names)} exercise names (the name scan broke)')
+    else:
+        sandbox = ('\n'.join(consts) + '\nfunction _media(){ return { gif: EX_GIF_MAP, files: {}, video: EX_VIDEO_MAP }; }\n'
+                   + '\n'.join(srcs) + '\nvar NAMES = ' + json.dumps(names) + ';\nvar NO_DEMO = ' + json.dumps(sorted(NO_DEMO_NAMES)) + ';\n'
+                   + ALIAS_ASSERTIONS)
+        out, _ = run_jxa(sandbox)
+        try:
+            r = json.loads(out)
+            problems += r['fails']
+        except Exception:
+            problems.append('alias runner errored: ' + out[:300])
+    # every demo layer resolves names through the alias-aware lookups
+    body = lambda n: extract_decl(js, n) or ''
+    if '_exMapRaw(EX_V2_ID_MAP, name)' not in body('_exV2Id'): problems.append('_exV2Id must look up through _exMapRaw (aliases)')
+    if '_exMapRaw(_media().gif, name)' not in body('_exGifId'): problems.append('_exGifId must look up through _exMapRaw (aliases)')
+    if '_exMediaAlias(name)' not in body('_exVideoEntry'): problems.append('_exVideoEntry must fall back to the alias (_exMediaAlias)')
+    if 'const dbEx = _formGuideEntry(name);' not in body('openFormGuideFor') or '_exMediaAlias(name)' not in body('_formGuideEntry'):
+        problems.append('the form guide must take its cues through _formGuideEntry, which follows the demo alias (cues match the demo)')
+    for p in problems: print('  ✗ ' + p)
+    if not problems:
+        print(f'  ✓ {r["aliases"]} aliases reach the same demo in every layer; {r["shown"]} of {r["total"]} exercise names show a demo, '
+              f'the other {len(NO_DEMO_NAMES)} are listed in NO_DEMO_NAMES')
+    return not problems
+
+
 def main():
     html = read_index()
     # The page loads app/media.js as a file at startup (step B) and reads its maps through
     # _media(); the running app is the inline script plus that file. Gate 38 checks the loader.
     js = inline_script(html) + '\n' + open(os.path.join(ROOT, 'app', 'media.js'), encoding='utf-8').read()
     print('Max Gainz checks:')
-    print('[1/47] parse')
+    print('[1/48] parse')
     p = gate_parse(js)
-    print('[2/47] invariants')
+    print('[2/48] invariants')
     inv = gate_invariants(js)
-    print('[3/47] video map')
+    print('[3/48] video map')
     vm = gate_videomap(js)
-    print('[4/47] inline handler wiring')
+    print('[4/48] inline handler wiring')
     wi = gate_wiring(html, js)
-    print('[5/47] auth log hygiene')
+    print('[5/48] auth log hygiene')
     au = gate_authlogs(js)
-    print('[6/47] sign-out scrub')
+    print('[6/48] sign-out scrub')
     sc = gate_logout_scrub(js)
-    print('[7/47] safe rendering of user text')
+    print('[7/48] safe rendering of user text')
     sr = gate_safe_render(html, js)
-    print('[8/47] sync honesty')
+    print('[8/48] sync honesty')
     sy = gate_sync(js)
-    print('[9/47] media fallback + reminder copy')
+    print('[9/48] media fallback + reminder copy')
     mf = gate_media_fallback(js, html)
-    print('[10/47] Phase 1 session logic (last time, repeat, feedback)')
+    print('[10/48] Phase 1 session logic (last time, repeat, feedback)')
     ps = gate_phase1_session(js)
-    print('[11/47] core-journey accessibility (session + dialogs)')
+    print('[11/48] core-journey accessibility (session + dialogs)')
     ca = gate_core_a11y(html, js)
-    print('[12/47] Start today (first-use flow) + shortened Path wizard')
+    print('[12/48] Start today (first-use flow) + shortened Path wizard')
     st = gate_start_today(html, js)
-    print('[13/47] simplified navigation (default, reversible, one-time notice)')
+    print('[13/48] simplified navigation (default, reversible, one-time notice)')
     nv = gate_nav_v2(html, js)
-    print('[14/47] Progress weekly briefing')
+    print('[14/48] Progress weekly briefing')
     br = gate_briefing(html, js)
-    print('[15/47] Phase 2 AI foundation (consent, gated calls, validation, limits)')
+    print('[15/48] Phase 2 AI foundation (consent, gated calls, validation, limits)')
     ai = gate_ai_foundation(html, js)
-    print('[16/47] Phase 2 Today coach card (engine-built, undoable)')
+    print('[16/48] Phase 2 Today coach card (engine-built, undoable)')
     cc = gate_coach_card(html, js)
-    print('[17/47] Phase 2 typed sets (preview before save)')
+    print('[17/48] Phase 2 typed sets (preview before save)')
     nl = gate_nl_log(html, js)
-    print('[18/47] Phase 2 weekly AI recap + measurement')
+    print('[18/48] Phase 2 weekly AI recap + measurement')
     rc = gate_recap(html, js)
-    print('[19/47] Phase 3 offline media (download, cache versioning, fallback order)')
+    print('[19/48] Phase 3 offline media (download, cache versioning, fallback order)')
     om = gate_offline_media(html, js)
-    print('[20/47] Phase 3 programme discovery (metadata, finder, why, switch preview)')
+    print('[20/48] Phase 3 programme discovery (metadata, finder, why, switch preview)')
     dc = gate_discovery(html, js)
-    print('[21/47] Phase 3 private sharing (whitelist, viewer isolation, links, revocation)')
+    print('[21/48] Phase 3 private sharing (whitelist, viewer isolation, links, revocation)')
     sh = gate_sharing(html, js)
-    print('[22/47] Phase 3 leftovers (self-hosted Lottie, anonymous feedback, data download before deletion)')
+    print('[22/48] Phase 3 leftovers (self-hosted Lottie, anonymous feedback, data download before deletion)')
     lf = gate_leftovers(html, js)
-    print('[23/47] Phase 4 training-day reminders (opt-in, payload privacy, capability)')
+    print('[23/48] Phase 4 training-day reminders (opt-in, payload privacy, capability)')
     rm = gate_reminders(html, js)
-    print('[24/47] Phase 4 reminders server (scheduler, payload privacy, cleanup, SQL)')
+    print('[24/48] Phase 4 reminders server (scheduler, payload privacy, cleanup, SQL)')
     rs = gate_reminders_server(html, js)
-    print('[25/47] Profile & settings information model (flagged)')
+    print('[25/48] Profile & settings information model (flagged)')
     pv = gate_profile_v2(html, js)
-    print('[26/47] rollout registry + configuration in Data health')
+    print('[26/48] rollout registry + configuration in Data health')
     ro = gate_rollout(html, js)
-    print('[27/47] Today headline metric (context-sensitive, pinnable)')
+    print('[27/48] Today headline metric (context-sensitive, pinnable)')
     tm = gate_today_metric(html, js)
-    print('[28/47] authentication forms (Enter, password managers, errors, local data kept)')
+    print('[28/48] authentication forms (Enter, password managers, errors, local data kept)')
     af = gate_auth_forms(html, js)
-    print('[29/47] product-wide accessibility (click targets, state, dialog names)')
+    print('[29/48] product-wide accessibility (click targets, state, dialog names)')
     ax = gate_a11y_product(html, js)
-    print('[30/47] offline coverage explained (what works in the gym, what removal deletes)')
+    print('[30/48] offline coverage explained (what works in the gym, what removal deletes)')
     oc = gate_offline_coverage(html, js)
-    print('[31/47] feedback operational controls (bounded payloads, safe retries, rate limits, receipt)')
+    print('[31/48] feedback operational controls (bounded payloads, safe retries, rate limits, receipt)')
     fo = gate_feedback_ops(html, js)
-    print('[32/47] controlled AI beta (cohort, explanations, outcomes, failure review)')
+    print('[32/48] controlled AI beta (cohort, explanations, outcomes, failure review)')
     ab = gate_ai_beta(html, js)
-    print('[33/47] extracted modules (app/rollout.js: verbatim bundle, works standalone, one source of truth)')
+    print('[33/48] extracted modules (app/rollout.js: verbatim bundle, works standalone, one source of truth)')
     md = gate_modules(html, js)
-    print('[34/47] sync module (app/sync.js: verbatim bundle, no duplicate declarations, works standalone)')
+    print('[34/48] sync module (app/sync.js: verbatim bundle, no duplicate declarations, works standalone)')
     sm = gate_sync_module(html, js)
-    print('[35/47] session module (app/session.js: state, pure session logic and transitions, works standalone)')
+    print('[35/48] session module (app/session.js: state, pure session logic and transitions, works standalone)')
     ss = gate_session_module(html, js)
-    print('[36/47] AI modules (app/ai-validators.js one source for app + server; app/ai.js client works standalone)')
+    print('[36/48] AI modules (app/ai-validators.js one source for app + server; app/ai.js client works standalone)')
     am = gate_ai_module(html, js)
-    print('[37/47] rules module (app/rules.js: data contracts + pure training rules, works standalone)')
+    print('[37/48] rules module (app/rules.js: data contracts + pure training rules, works standalone)')
     ru = gate_rules_module(html, js)
-    print('[38/47] module files (sw.js precaches + serves app modules; lazy candidates data-only; page still inlined)')
+    print('[38/48] module files (sw.js precaches + serves app modules; lazy candidates data-only; page still inlined)')
     mf2 = gate_module_files(html, js)
-    print('[39/47] build-credit saver (Netlify ignore: skip non-site changes and non-release previews)')
+    print('[39/48] build-credit saver (Netlify ignore: skip non-site changes and non-release previews)')
     bi = gate_build_ignore()
-    print('[40/47] calendar icons show the real date (no fixed "July 17" emoji)')
+    print('[40/48] calendar icons show the real date (no fixed "July 17" emoji)')
     ci = gate_calendar_icons(html, js)
-    print('[41/47] add-on catch-up (missed add-on offered on rest days; one weekly count)')
+    print('[41/48] add-on catch-up (missed add-on offered on rest days; one weekly count)')
     ac = gate_addon_catchup(html, js)
-    print('[42/47] themes share one look (palettes only, one tonal ladder, clean switching)')
+    print('[42/48] themes share one look (palettes only, one tonal ladder, clean switching)')
     th = gate_themes(html, js)
-    print('[43/47] Today after the session (one done card, highlights, week sets, next up; without a Path, the list is what was logged)')
+    print('[43/48] Today after the session (one done card, highlights, week sets, next up; without a Path, the list is what was logged)')
     ta = gate_today_after(html, js)
-    print('[44/47] a workout in progress is never lost (kept across restarts, asked before replacing, no mid-workout update, swaps keep logged sets)')
+    print('[44/48] a workout in progress is never lost (kept across restarts, asked before replacing, no mid-workout update, swaps keep logged sets)')
     wk = gate_workout_kept(html, js)
-    print('[45/47] sync audit batch B, page side (delete by reference, backdated times, local dates, full device, photo size)')
+    print('[45/48] sync audit batch B, page side (delete by reference, backdated times, local dates, full device, photo size)')
     bb = gate_batchb_page(html, js)
-    print('[46/47] privacy audit batch C (account deletion incl. login, video element, sign-out ends the session, Path/emoji cleaning, HIIT list)')
+    print('[46/48] privacy audit batch C (account deletion incl. login, video element, sign-out ends the session, Path/emoji cleaning, HIIT list)')
     pc = gate_privacy_batchc(html, js)
-    print('[47/47] numbers audit batch D (XP and streaks, achievements, Path dates and counts, core circuits, PR, swipe, locked clocks, body weight)')
+    print('[47/48] numbers audit batch D (XP and streaks, achievements, Path dates and counts, core circuits, PR, swipe, locked clocks, body weight)')
     nd = gate_numbers_batchd(html, js)
+    print('[48/48] demo name aliases (a template\'s spelling still finds its demo; names without one are listed)')
+    ma = gate_media_aliases(html, js)
     print()
-    if p and inv and vm and wi and au and sc and sr and sy and mf and ps and ca and st and nv and br and ai and cc and nl and rc and om and dc and sh and lf and rm and rs and pv and ro and tm and af and ax and oc and fo and ab and md and sm and ss and am and ru and mf2 and bi and ci and ac and th and ta and wk and bb and pc and nd:
+    if p and inv and vm and wi and au and sc and sr and sy and mf and ps and ca and st and nv and br and ai and cc and nl and rc and om and dc and sh and lf and rm and rs and pv and ro and tm and af and ax and oc and fo and ab and md and sm and ss and am and ru and mf2 and bi and ci and ac and th and ta and wk and bb and pc and nd and ma:
         print('✅ ALL CHECKS PASSED'); return 0
     print('❌ CHECKS FAILED'); return 1
 
