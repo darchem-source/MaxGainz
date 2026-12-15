@@ -11933,7 +11933,7 @@ function startSessionULF(day){
   const exs=getULFDay(day);
   sessDay=day; sessExs=applyExerciseRotation(exs, day, 'ULF');
   _resetSessionLog(); // curIdx, sets, reps, RPE, weights, timestamps, supersets, warm-ups (app/session.js)
-  sessStartTime=Date.now(); _offlineNoteSessionStart();
+  sessStartTime=Date.now(); _offlineNoteSessionStart(); acquireWakeLock();
   window._setFb=null; window._sessRestChoice=null;
   _exerciseNotes={};
   coreCircuitExs=pickCoreCircuit();
@@ -12042,11 +12042,7 @@ function _teardownActiveSession(opts){
   // Fully reset rest timer via stopRest() — clears interval, nulls restStartTime, hides UI
   stopRest();
   
-  // Release wake lock
-  if(wakeLockSentinel){
-    try{ wakeLockSentinel.release(); } catch(e){}
-    wakeLockSentinel = null;
-  }
+  releaseWakeLock();   // screen may lock again
   
   // Reset all session variables
   sessDay=null;
@@ -12144,6 +12140,7 @@ function _restoreActiveSession(){
     document.getElementById('nav-active').style.display = 'flex';
     updateSessTimer();
     updateSessUI();
+    acquireWakeLock();
     if(p.onScreen) goTab('active', document.getElementById('nav-active'));
     else {   // stays where start-up put it; that screen's nav shows the workout (Today's Resume button), as goTab does
       const shown = document.querySelector('.screen.active');
@@ -12162,38 +12159,50 @@ function _restoreActiveSession(){
 // sessStartTime — declared in app/session.js
 let wakeLockSentinel = null;
 
-async function toggleWakeLock(){
+// Screen on: switched on automatically whenever a workout starts or is
+// restored (acquireWakeLock), so the phone doesn't lock between sets. The
+// header button still turns it off for this workout. The browser drops the
+// lock whenever the page is hidden; one listener takes it back on return,
+// as long as the workout is still running and the user hasn't turned it off.
+let _wakeWanted = false;
+function _wakeLockBtnSync(){
   const btn=document.getElementById('wakeLockBtn');
-  if(wakeLockSentinel){
-    try{await wakeLockSentinel.release();}catch(e){}
-    wakeLockSentinel=null;
-    btn.textContent='🔒 Auto-lock';
-    btn.style.color='var(--text2)';
-    btn.style.borderColor='var(--border)';
-    btn.setAttribute('aria-pressed','false');
-  } else {
-    try{
-      if('wakeLock' in navigator){
-        wakeLockSentinel=await navigator.wakeLock.request('screen');
-        btn.textContent='🔓 Screen on';
-        btn.style.color='var(--accent)';
-        btn.style.borderColor='var(--accent)';
-        btn.setAttribute('aria-pressed','true');
-        // Re-acquire if page becomes visible again
-        document.addEventListener('visibilitychange',async()=>{
-          if(wakeLockSentinel!==null&&document.visibilityState==='visible'){
-            wakeLockSentinel=await navigator.wakeLock.request('screen');
-          }
-        });
-      }
-    }catch(e){btn.textContent='⚠️ Not supported';}
+  if(!btn) return;
+  const on=!!wakeLockSentinel;
+  btn.textContent=on?'🔓 Screen on':'🔒 Auto-lock';
+  btn.style.color=on?'var(--accent)':'var(--text2)';
+  btn.style.borderColor=on?'var(--accent)':'var(--border)';
+  btn.setAttribute('aria-pressed',on?'true':'false');
+}
+async function acquireWakeLock(){
+  _wakeWanted=true;
+  if(wakeLockSentinel || !('wakeLock' in navigator) || document.visibilityState!=='visible') return;
+  try{
+    const s=await navigator.wakeLock.request('screen');
+    if(!_wakeWanted){ try{s.release();}catch(e){} return; }   // turned off while the request was pending
+    wakeLockSentinel=s;
+    s.addEventListener('release',()=>{ if(wakeLockSentinel===s){ wakeLockSentinel=null; _wakeLockBtnSync(); } });
+  }catch(e){}
+  _wakeLockBtnSync();
+}
+document.addEventListener('visibilitychange',()=>{
+  if(_wakeWanted && document.visibilityState==='visible' && sessStartTime) acquireWakeLock();
+});
+
+async function toggleWakeLock(){
+  if(wakeLockSentinel || _wakeWanted){ releaseWakeLock(); return; }
+  if(!('wakeLock' in navigator)){
+    const btn=document.getElementById('wakeLockBtn');
+    if(btn) btn.textContent='⚠️ Not supported';
+    return;
   }
+  await acquireWakeLock();
 }
 
 function releaseWakeLock(){
+  _wakeWanted=false;
   if(wakeLockSentinel){try{wakeLockSentinel.release();}catch(e){}wakeLockSentinel=null;}
-  const btn=document.getElementById('wakeLockBtn');
-  if(btn){btn.textContent='🔒 Auto-lock';btn.style.color='var(--text2)';btn.setAttribute('aria-pressed','false');}
+  _wakeLockBtnSync();
 }
 // sessProgKey, supersets, warmupShown, warmupDone, setTimestamps, equipOverride, setWeights, exSetTimerInterval — declared in app/session.js
 
@@ -12330,7 +12339,7 @@ function startSession(day,prog){
   window._nextProgKey = null;
   sessDay=day; sessExs=applyExerciseRotation(prog[day].map(e=>({...e})), day, sessProgKey);
   _resetSessionLog(); // curIdx, sets, reps, RPE, weights, timestamps, supersets, warm-ups (app/session.js)
-  sessStartTime=Date.now(); _offlineNoteSessionStart();
+  sessStartTime=Date.now(); _offlineNoteSessionStart(); acquireWakeLock();
   window._setFb=null; window._sessRestChoice=null;
   supersetGroups=[]; supersetBuilder={exercises: [], sets: 3};
   _exerciseNotes={};
@@ -16732,7 +16741,7 @@ function startHIITSession(){
 
       // NOW start the session timer (0:00 counter in top right) — starts WITH the 20s work timer.
       // startTimer auto-clears any prior 'session' timer.
-      sessStartTime = Date.now(); _offlineNoteSessionStart();
+      sessStartTime = Date.now(); _offlineNoteSessionStart(); acquireWakeLock();
       sessTimeSec = 0;
       sessInterval = startTimer('session', () => {
         sessTimeSec = Math.floor((Date.now() - sessStartTime) / 1000);
@@ -19304,7 +19313,7 @@ function startNonTabataSession(){
 
     // Helper that kicks off the top session timer; called from each callback.
     const _startSessionClock = () => {
-      sessStartTime = Date.now(); _offlineNoteSessionStart();
+      sessStartTime = Date.now(); _offlineNoteSessionStart(); acquireWakeLock();
       sessTimeSec = 0;
       sessInterval = startTimer('session', () => {
         sessTimeSec = Math.floor((Date.now() - sessStartTime) / 1000);
@@ -19368,7 +19377,7 @@ function startNonTabataSession(){
     if(display) display.innerHTML = '';
 
     // NOW start the session timer — synchronised with the first work interval
-    sessStartTime = Date.now(); _offlineNoteSessionStart();
+    sessStartTime = Date.now(); _offlineNoteSessionStart(); acquireWakeLock();
     sessTimeSec = 0;
     sessInterval = startTimer('session', () => {
       sessTimeSec = Math.floor((Date.now() - sessStartTime) / 1000);
@@ -20481,7 +20490,7 @@ function startCustomSubSession(progIdx,subIdx){
   sessDay=sub.name;
   sessExs=sub.exercises.map(e=>({...e}));
   _resetSessionLog(); // curIdx, sets, reps, RPE, weights, timestamps, supersets, warm-ups (app/session.js)
-  sessStartTime=Date.now(); _offlineNoteSessionStart();
+  sessStartTime=Date.now(); _offlineNoteSessionStart(); acquireWakeLock();
   window._setFb=null; window._sessRestChoice=null;
   coreCircuitExs=pickCoreCircuit();
   // Wall-clock-based session timer; startTimer auto-clears any prior 'session' timer.

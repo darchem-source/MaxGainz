@@ -9314,6 +9314,7 @@ var synced = []; function _syncNavV2(t){ synced.push(t); }
 function startTimer(n, f){ timers[n] = f; return 1; }
 function updateSessTimer(){}
 function updateSessUI(){ uiDraws++; if(uiThrows) throw new Error('bad'); }
+var wakes = 0; function acquireWakeLock(){ wakes++; }   // screen on comes back with the workout
 var asked = [], answer = false, torn = [], resumed = 0, reloads = 0;
 function confirm(m){ asked.push(m); return answer; }
 function _teardownActiveSession(o){ torn.push(o || {}); el('nav-active').style.display = 'none'; _clearActiveSnapshot(); }
@@ -9360,7 +9361,7 @@ WORKOUT_KEPT_SCENARIOS = {
       _saveActiveSnapshot(); const k = writes === 4 && (ACTIVE_SNAP_KEY in LS);
       return a && b && c && d && e && f && g && h && i && j && k;
     """,
-    'restore: the same account gets its workout back, on the screen it was left on': r"""
+    'restore: the same account gets its workout back, on the screen it was left on, screen kept on': r"""
       start('Push A'); _markSetDone(0, 0, 5); _recordSetValues(0, 0, 8, 80); _markSetDone(0, 1, 6); curIdx = 1;
       el('s-active').classList.add('active'); window._currentSessionIsAdhoc = true; window._warmupBannerDismissed = true;
       window._prShownThisSession = new Map([['Bench Press', 80]]); _exerciseNotes = { 'Bench Press': 'pause' };
@@ -9374,7 +9375,7 @@ WORKOUT_KEPT_SCENARIOS = {
         && el('nav-active').style.display === 'flex' && tabs.join() === 'active' && uiDraws > 0 && sessTimeSec > 0
         && window._sessionFinalized === false && window._currentSessionIsAdhoc === true && window._warmupBannerDismissed === true && window._warmupBannerDone === false
         && window._prShownThisSession.get('Bench Press') === 80 && _exerciseNotes['Bench Press'] === 'pause' && coreCircuitExs[0].name === 'Crunch'
-        && supersetGroups[0].exerciseIndices.join() === '0,1' && toasts.indexOf('↩️ Workout restored where you left off') >= 0;
+        && supersetGroups[0].exerciseIndices.join() === '0,1' && toasts.indexOf('↩️ Workout restored where you left off') >= 0 && wakes === 1;
       // left minimised: not opened; the screen start-up shows learns of the workout (Today's Resume button)
       el('s-active').classList.remove('active'); _saveActiveSnapshot(); wipe();
       const firstSync = synced.length === 0;   // opened via goTab, which syncs the nav itself
