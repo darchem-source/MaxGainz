@@ -3556,7 +3556,7 @@ AI_SERVER_SCENARIOS = {
   'nl + recap tasks validate their own schemas': r"""
     __modelImpl = function(p){ return msg(/lifter typed/.test(p.system) ? NOUT : ROUT); };
     var a = await handleAiRequest(REQ('nl', NF), DEPS), b = await handleAiRequest(REQ('recap', RF), DEPS);
-    return (a.body.ok && b.body.ok && a.body.prompt === 'nl-1' && b.body.prompt === 'recap-1' && __rpc.map(function(c){ return JSON.parse(c.o.body).p_kind; }).join() === 'nl,recap') || [a, b];""",
+    return (a.body.ok && b.body.ok && a.body.prompt === 'nl-1' && b.body.prompt === 'recap-2' && __rpc.map(function(c){ return JSON.parse(c.o.body).p_kind; }).join() === 'nl,recap') || [a, b];""",
 }
 
 def _ai_core_script(core):
@@ -4177,7 +4177,8 @@ ok('the under-trained share may be quoted as a %', _aiCheckOutput('recap', {head
 var FD = Object.assign(JSON.parse(JSON.stringify(F)), {trend:{dir:'down', pct:-15}});
 eq('"up 15%" when volume went down fails', _aiCheckOutput('recap', {headline:'1 of 3', body:'Volume up 15% on last week. Still early, with only 2 sessions.', mentionsSmallSample:true}, FD).reason, 'direction');
 ok('"down 15 per cent" spelled out still checked for direction', _aiCheckOutput('recap', {headline:'1 of 3', body:'Volume rose 15 per cent. Still early, with only 2 sessions.', mentionsSmallSample:true}, FD).reason === 'direction');
-ok('"down 15%" when volume went down passes', _aiCheckOutput('recap', {headline:'1 of 3', body:'Volume was 15% lower than usual. Still early, with only 2 sessions.', mentionsSmallSample:true}, FD).ok);
+ok('"down 15%" when volume went down passes', _aiCheckOutput('recap', {headline:'1 of 3', body:'Last week\'s volume was 15% lower than usual. Still early, with only 2 sessions.', mentionsSmallSample:true}, FD).ok);
+eq('the trend % presented as this week fails', _aiCheckOutput('recap', {headline:'1 of 3', body:'Your trend is down 15%. Still early, with only 2 sessions.', mentionsSmallSample:true}, FD).reason, 'trend week');
 eq('the word "only" alone does not admit a small sample', _aiCheckOutput('recap', {headline:'1 of 3', body:'Only L1 moved, to 62.5 kg.', mentionsSmallSample:true}, F1).reason, 'small sample');
 eq('"two thousand" can never be grounded', _aiCheckOutput('recap', {headline:'1 of 3', body:'Two thousand kg moved. Still early, with only 2 sessions.', mentionsSmallSample:true}, F1).reason, 'ungrounded');
 eq('a wild trend percentage is left out of the facts', _recapFacts(Object.assign({}, B2, {trend:{dir:'up', pct:5000, text:''}}), 8).trend, null);
@@ -10240,7 +10241,7 @@ D_PAGE_FNS = ['getMaxWeeklyVolume', 'calcActivityStreak', 'getUniqueExerciseCoun
               'hadBreakThenReturn', '_pathSinceMs', 'getPathCoreSessions', '_keepPathSince', 'getPathWeeksCompleted',
               'isPathActive', 'getPathCurrentWeek', '_ymdDaysBetween', '_localYMD', '_pathYMD', 'getPRsFromSessions',
               'getXPEvents', 'getTotalXP', '_sessionsOldestFirst', '_achievementDate', '_xpHistoryRows',
-              'getPathEndDate', 'checkPathWeekProgression', '_pathAdherenceSoFar', '_pathSessionCounter', '_addOnSessionMatcher',
+              'getPathEndDate', 'checkPathWeekProgression', '_pathAdherenceSoFar', '_pathSessionCounter', '_addOnSessionMatcher', '_isFinisherName',
               '_plannedPerWeek', 'getPathAdherenceThisWeek', '_briefingPlan', '_weeklyBriefing', '_weekStartMs', '_sessTime',
               '_prsInWindow', '_todayHeadline', '_todayPinClean', '_todayLiftNames', 'renderWeekKpi',
               'isCoreCircuit', '_groupSetsOf', '_volumeSets', '_groupSetsDone', '_calcMuscleGroupShare',
@@ -10406,6 +10407,24 @@ D_SCENARIOS = {
       const B0 = _weeklyBriefing(S, Object.assign({ nowMs: Date.now(), balance: null }, _briefingPlan()));   // no Path: every gym session, against 3
       return B.done === 3 && B.planned === 4 && A.completed === 3 && A.planned === 4 && H.kind === 'plan' && /^3 of /.test(H.sub)
         && B2.done === 1 && A2.completed === 1 && B0.done === 4 && B0.planned === 3 || { B: [B.done, B.planned], A, H, B2: B2.done, A2, B0: [B0.done, B0.planned] };
+    """,
+    'a finisher bolted onto the add-on is not a session of its own (the 15 Dec 2026 week)': r"""
+      // The real week from the user's backup: PPL Path, 3 core + a HIIT add-on on Tuesday.
+      userPath = { status: 'active', programme: 'PPL', startDate: '2026-11-29', coreSchedule: { daysPerWeek: 3 }, addOns: [{ type: 'HIIT', frequency: 1, preferredDays: ['Tuesday'] }] };
+      HIIT = [{ name: 'Barbell Complex – 5 Rounds' }, { name: 'Finisher · Core Crusher (6 min)' }]; PPL = { 'Pull A': [] };
+      const g = (d, day, x) => Object.assign({ date: d, day, durationMin: 45, volume: 3000, setLog: {} }, x || {});
+      const S = [g(new Date(2026, 11, 14, 12), 'Pull A'),
+                 g(new Date(2026, 11, 15, 13, 13), 'Barbell Complex – 5 Rounds', { adhoc: true, progKey: 'hiit' }),
+                 g(new Date(2026, 11, 15, 13, 25), 'Finisher · Core Crusher (6 min)', { adhoc: true, progKey: 'hiit' })];
+      completedSessions = S; __NOW = new Date(2026, 11, 15, 17).getTime();
+      const B = _weeklyBriefing(S, Object.assign({ nowMs: Date.now(), balance: null }, _briefingPlan()));
+      const A = getPathAdherenceThisWeek();
+      const fin = _addOnSessionMatcher('HIIT')(S[2]);
+      const loose = _pathSessionCounter()(Object.assign({}, S[2], { adhoc: false }));   // started from the HIIT list, unmarked
+      userPath.programme = 'HIIT';   // a HIIT Path's own rotation day still counts
+      const own = _pathSessionCounter()(Object.assign({}, S[2], { adhoc: false }));
+      userPath = null;
+      return B.done === 2 && B.planned === 4 && A.completed === 2 && !fin && !loose && own || { B: [B.done, B.planned], A, fin, loose, own };
     """,
     'core circuits count by rounds: Today\'s sets and the volume estimates': r"""
       const circ = { sets: 9, reps: [], weight: 0, bw: true, circuit: { exercises: [{ name: 'Plank' }, { name: 'Cable Crunch' }, { name: 'V-Ups' }],
