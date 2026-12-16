@@ -269,6 +269,29 @@ var inB = base({repRange:'6–8', history:[{date:days(3),weight:80,reps:[7]}], t
 eq('wk4 downgrades B increase → hold', getLiftState(Object.assign({},inB,{blockWeek:4})).action, 'hold');
 eq('wk4 keeps A increase (strong signal passes)', getLiftState(Object.assign({},inA,{blockWeek:4})).action, 'increase');
 
+// Check-in layer (fatigue from "How did it feel?"): PRE mode only, loaded lifts only
+var preA = base({repRange:'8', history:hA});                                   // PRE: last session hit the top → increase
+var FH = {action:'hold', feel:'hard', n:3}, FB = {action:'hold', feel:'brutal', n:2}, FD = {action:'deload', feel:'brutal', n:3};
+ok('fatigue null deep-equals omitted', JSON.stringify(getLiftState(Object.assign({},preA,{fatigue:null}))) === JSON.stringify(getLiftState(preA)));
+eq('no fatigue: PRE increase', getLiftState(preA).action, 'increase');
+ok('no fatigue → feelApplied false', getLiftState(preA).feelApplied === false);
+var rFH = getLiftState(Object.assign({},preA,{fatigue:FH}));
+ok('hard run holds the increase at the last weight', rFH.action === 'hold' && rFH.suggested === 80 && rFH.feelApplied === true && /3 workouts felt hard/.test(rFH.reason));
+ok('2 brutal hold too', getLiftState(Object.assign({},preA,{fatigue:FB})).action === 'hold');
+var rFD = getLiftState(Object.assign({},preA,{fatigue:FD}));
+ok('3 brutal → a lighter day ~10% off, snapped', rFD.action === 'deload' && rFD.suggested === snapToSteps(72, STEPS) && rFD.suggested < 80 && rFD.feelApplied === true && /lighter day/.test(rFD.reason));
+var preE = base({repRange:'8', history:[{date:days(3),weight:80,reps:[8,8,7]}]});
+ok('a hard run leaves a non-increase alone', JSON.stringify(getLiftState(Object.assign({},preE,{fatigue:FH}))) === JSON.stringify(getLiftState(preE)));
+eq('3 brutal lightens a hold too', getLiftState(Object.assign({},preE,{fatigue:FD})).action, 'deload');
+ok('POST mode ignores check-ins', JSON.stringify(getLiftState(Object.assign({},inA,{fatigue:FD}))) === JSON.stringify(getLiftState(inA)));
+ok('bodyweight ignores check-ins', getLiftState(base({bw:true, plannedWeight:0, history:[{date:days(3),weight:0,reps:[8,8,8]}], fatigue:FD})).feelApplied === false);
+var rGap = getLiftState(base({history:[{date:days(40),weight:80,reps:[8,8,8]}], fatigue:FD}));
+ok('a gap deload is kept as it is', rGap.rule === 'G_gapDeload' && rGap.feelApplied === false);
+var stall6 = [1,2,3,4,5,6].map(function(k){ return {date:days(30-k*4),weight:80,reps:[8,8,7]}; });
+ok('a plateau deload is kept as it is', (function(){ var r = getLiftState(base({repRange:'8', history:stall6, fatigue:FD})); return r.rule === 'C_stalled' && r.action === 'deload' && r.feelApplied === false; })());
+ok('rep-shift lightens from its own weight', (function(){ var r = getLiftState(base({plannedWeight:100, repRange:'8–12', history:[{date:days(3),weight:100,reps:[5,5,5]}], fatigue:FD})); return r.action === 'deload' && r.suggested < snapToSteps(calc1RM(100,5)/(1+10/30),STEPS); })());
+ok('junk fatigue is ignored', getLiftState(Object.assign({},preA,{fatigue:{action:'sleep', feel:'meh'}})).feelApplied === false);
+
 // ── comeback bonus (deterministic, capped, not farmable) ──
 var DAY=86400000, T0=Date.UTC(2026,0,1);
 function gd(n){ return {date:new Date(T0+n*DAY)}; }   // gym session on day n
@@ -284,7 +307,7 @@ eq('manual activities ignored', _comebackEvents([gd(0),gact(5),gd(8)]).length, 0
 eq('comeback type tagged', _comebackEvents([gd(0),gd(30)])[0].type, 'comeback');
 
 // Output shape + determinism/purity
-var KEYS=['action','suggested','current','confidence','reason','rule','diag','plateau','rpeApplied','periodization'];
+var KEYS=['action','suggested','current','confidence','reason','rule','diag','plateau','rpeApplied','feelApplied','periodization'];
 ok('output has full key set', KEYS.every(function(k){ return (k in rA); }));
 var frozen = Object.freeze(base({history:hA, thisSession:Object.freeze({reps:[8,8,8]})}));
 eq('deterministic (frozen input)', JSON.stringify(getLiftState(frozen)), JSON.stringify(getLiftState(frozen)));
@@ -2343,6 +2366,9 @@ ok('coach line shows before the first set', _coachCueShown(REP, 0) === true);
 ok('starting-weight tip ("92.5kg matches your last effort") hides after a set', _coachCueShown(REP, 2) === false);
 ok('increase tip (with Apply) hides after a set', _coachCueShown({rule:'A_topRange', action:'increase', plateau:{detected:false}}, 1) === false);
 ok('plateau tactic for this workout stays after a set', _coachCueShown(PAUSE, 1) === true);
+ok('an on-track lift shows no coach line', _coachCueShown({rule:'fallthrough', action:'hold', plateau:{detected:false}}, 0) === false);
+ok('a lighter day from check-ins shows before the first set, then hides', _coachCueShown({rule:'fallthrough', action:'deload', feelApplied:true, plateau:{detected:false}}, 0) === true
+   && _coachCueShown({rule:'fallthrough', action:'deload', feelApplied:true, plateau:{detected:false}}, 1) === false);
 ok('plateau deload (a starting weight) hides after a set', _coachCueShown({rule:'C_stalled', action:'deload', plateau:{detected:true}}, 1) === false);
 ok('first / untracked / fallthrough never show', !_coachCueShown({rule:'first'}, 0) && !_coachCueShown({rule:'untracked'}, 0) && !_coachCueShown({rule:'fallthrough'}, 0));
 
@@ -3179,7 +3205,7 @@ def _ai_beta_deps(js):
 
 AI_FIXTURES = r"""
 var CF = {ex:'{EX}', unit:'kg', last:{daysAgo:4, weight:80, reps:[8,8,8], rpe:8}, target:{sets:3, reps:'6–8'},
-  decision:{action:'increase', rule:'A_topRange', from:80, to:82.5, confidence:'medium'}, guard:{rpeCeiling:9, fallbackWeight:80}, note:null};
+  decision:{action:'increase', rule:'A_topRange', from:80, to:82.5, confidence:'medium'}, guard:{rpeCeiling:9, fallbackWeight:80}, effort:null, note:null};
 var NF = {text:'bench 80 for 8, 8, 7, RPE nine', exercises:[{id:'E1', name:'Barbell Bench Press'}, {id:'E2', name:'Squat'}], unit:'kg'};
 var RF = {done:2, planned:3, plannedSource:'plan', activities:1, daysLeft:5, trend:{dir:'up', pct:12},
   pbs:[{ref:'L1', weight:62.5, prev:60}], under:null, balanced:false, smallSample:true, sessionsLogged:2,
@@ -3258,6 +3284,9 @@ ok('coach: extra key rejected', _aiValidateFacts('coach', Object.assign(clone(CF
 ok('coach: note with markup rejected', _aiValidateFacts('coach', withF(CF, 'note', '<img src=x onerror=1>')) !== '');
 ok('coach: note mentioning pain rejected', _aiValidateFacts('coach', withF(CF, 'note', 'knee pain on rep 3')) !== '');
 ok('coach: absurd weight rejected', _aiValidateFacts('coach', withF(CF, 'decision.to', 5000)) !== '');
+eq('coach: effort brutal accepted', _aiValidateFacts('coach', withF(CF, 'effort', 'brutal')), '');
+eq('coach: unknown effort rejected', _aiValidateFacts('coach', withF(CF, 'effort', 'tired')), 'coach effort');
+ok('coach: effort key is required', _aiValidateFacts('coach', (function(){ var x = clone(CF); delete x.effort; return x; })()) !== '');
 eq('nl: pain text never sent', _aiValidateFacts('nl', withF(NF, 'text', 'squat 100x5 but my back hurts')), 'pain');
 ok('nl: 141-char text rejected', _aiValidateFacts('nl', withF(NF, 'text', 'a'.repeat(141))) !== '');
 ok('nl: exercise name with markup rejected', _aiValidateFacts('nl', withF(NF, 'exercises', [{id:'E1', name:'<b>x</b>'}])) !== '');
@@ -3386,12 +3415,12 @@ AI_CALL_SCENARIOS = {
     var r = await _aiCall('nl', withF(NF, 'text', 'bench 80x8 shoulder pain'));
     return (r.reason === 'pain' && __calls.length === 0) || r;""",
   'happy path: one POST to /api/ai with the user token, validated, audited, costed': r"""
-    __impl = function(){ return resp(200, {ok:true, out:COUT, model:'claude-haiku-5-5', prompt:'coach-1', costMicroUsd:270}); };
+    __impl = function(){ return resp(200, {ok:true, out:COUT, model:'claude-haiku-5-5', prompt:'coach-2', costMicroUsd:270}); };
     var r = await _aiCall('coach', CF);
     var c = __calls[0], a = audit();
     return (r.ok === true && r.out.text === COUT.text && __calls.length === 1 && c.url === '/api/ai' && c.opts.method === 'POST'
       && c.opts.headers.Authorization === 'Bearer jwt-token-value' && JSON.parse(c.opts.body).task === 'coach'
-      && a.length === 1 && a[0].source === 'ai' && a[0].model === 'claude-haiku-5-5' && a[0].prompt === 'coach-1' && a[0].costMicroUsd === 270
+      && a.length === 1 && a[0].source === 'ai' && a[0].model === 'claude-haiku-5-5' && a[0].prompt === 'coach-2' && a[0].costMicroUsd === 270
       && metric('ai_ok') === 1 && metric('cost_micro_usd') === 270 && metric('calls') === 1) || [r, a];""",
   'server says ok but output invents a number: client rejects it': r"""
     __impl = function(){ return resp(200, {ok:true, out:{text:'Go for 100 kg on {EX}.'}, costMicroUsd:200}); };
@@ -3526,7 +3555,7 @@ AI_SERVER_SCENARIOS = {
   'allowed: limit RPC with the user JWT, then one Haiku call with a JSON schema': r"""
     var r = await handleAiRequest(REQ('coach', CF), DEPS);
     var p = __model[0], c = __rpc[0];
-    return (r.status === 200 && r.body.ok === true && r.body.out.text === COUT.text && r.body.model === 'claude-haiku-5-5' && r.body.prompt === 'coach-1'
+    return (r.status === 200 && r.body.ok === true && r.body.out.text === COUT.text && r.body.model === 'claude-haiku-5-5' && r.body.prompt === 'coach-2'
       && r.body.costMicroUsd === 240 && __rpc.length === 1 && /\/rest\/v1\/rpc\/ai_reserve$/.test(c.u) && c.o.headers.Authorization === 'Bearer ' + 'j'.repeat(40)
       && JSON.parse(c.o.body).p_kind === 'coach' && __model.length === 1 && p.model === 'claude-haiku-5-5' && p.max_tokens <= 1024
       && p.output_config.format.type === 'json_schema' && p.output_config.format.schema.additionalProperties === false
@@ -3784,6 +3813,27 @@ eq('pain → no facts (nothing sent)', _coachFacts(Object.assign({}, inc, { pain
 eq('a note with markup is dropped, facts still sent', _coachFacts(Object.assign({}, inc, { note:'<b>easy</b>' })).note, null);
 eq('a plain note is carried (consent decides later)', _coachFacts(Object.assign({}, inc, { note:'felt easy' })).note, 'felt easy');
 eq('untrackable rep scheme → no facts', _coachFacts(Object.assign({}, inc, { reps:'AMRAP' })), null);
+eq('no check-in effect → effort null', F.effort, null);
+// check-ins: a brutal run lightens the day; the AI is told why, the card ranks first
+function felt(fat){
+  var c = cand(1, 'Squat', 100, '5', [{date:days(3), weight:100, reps:[5,5,5]}]);
+  c.st = getLiftState({ plannedWeight:100, repRange:'5', bw:false, timed:false, steps:STEPS, nowMs:NOW, history:[{date:days(3), weight:100, reps:[5,5,5]}], thisSession:null, rpeThisSession:null, blockWeek:null, fatigue:fat });
+  c.feel = c.st.feelApplied ? fat.feel : null;
+  return c;
+}
+var brutal = felt({action:'deload', feel:'brutal', n:3}), hardRun = felt({action:'hold', feel:'hard', n:3});
+var FB = _coachFacts(brutal), FHr = _coachFacts(hardRun);
+ok('brutal run → lighter day, facts say why', brutal.st.action === 'deload' && brutal.st.suggested === 90 && FB && _aiValidateFacts('coach', FB) === '' && FB.effort === 'brutal' && FB.decision.action === 'deload');
+ok('hard run → increase held, facts say why', hardRun.st.action === 'hold' && FHr && FHr.effort === 'hard' && FHr.guard.rpeCeiling === null);
+eq('a lighter day from check-ins ranks first', _coachPick([inc, stall, brutal]).name, 'Squat');
+ok('Accept sets the lighter weight', _coachChangesWeight(brutal) === true);
+var onTrackB = cand(0, 'Press', 80, '4–6', [{date:days(3), weight:80, reps:[5,5,5]}]);
+onTrackB.st = getLiftState({ plannedWeight:80, repRange:'4–6', bw:false, timed:false, steps:STEPS, nowMs:NOW, history:[{date:days(3), weight:80, reps:[5,5,5]}], thisSession:null, rpeThisSession:null, blockWeek:null, fatigue:{action:'deload', feel:'brutal', n:3} });
+ok('an on-track lift made lighter by check-ins gets the card', onTrackB.st.rule === 'fallthrough' && onTrackB.st.action === 'deload' && onTrackB.st.suggested === 72.5 && _coachPick([onTrackB]) === onTrackB);
+var floor = getLiftState({ plannedWeight:60, repRange:'4–6', bw:false, timed:false, steps:STEPS, nowMs:NOW, history:[{date:days(3), weight:60, reps:[5,5,5]}], thisSession:null, rpeThisSession:null, blockWeek:null, fatigue:{action:'deload', feel:'brutal', n:3} });
+ok('already at the lightest step → no lighter day, no card', floor.action === 'hold' && floor.feelApplied === false);
+eq('an on-track lift without check-ins still gets none', _coachPick([onTrack]), null);
+ok('why names the check-ins instead of the rep rule', _coachWhyLines(brutal).some(function(l){ return /rated your recent workouts brutal/.test(l); }) && !_coachWhyLines(brutal).some(function(l){ return /reps were there|is due/.test(l); }));
 
 // deterministic text + why
 var T = _coachText(inc);
@@ -8215,7 +8265,7 @@ def gate_session_module(html, js, root=None):
 # earlier-module dependency), the validators, and hand-written stubs.
 AI_COACH_FACTS_JS = r"""
 var COACH = { ex:'{EX}', unit:'kg', last:{ daysAgo:3, weight:80, reps:[8,8,8], rpe:null }, target:{ sets:3, reps:'8–10' },
-  decision:{ action:'increase', rule:'double_prog', from:80, to:82.5, confidence:'high' }, guard:{ rpeCeiling:null, fallbackWeight:null }, note:null };
+  decision:{ action:'increase', rule:'double_prog', from:80, to:82.5, confidence:'high' }, guard:{ rpeCeiling:null, fallbackWeight:null }, effort:null, note:null };
 var NL = { text:'bench 80 kg x 5', exercises:[{ id:'E1', name:'Bench Press' }], unit:'kg' };
 function clone(o){ return JSON.parse(JSON.stringify(o)); }
 """
@@ -8275,7 +8325,7 @@ var authToken = 'tok';
 var __refreshed = 0;
 async function refreshAuthToken(){ __refreshed++; return true; }
 var __posts = [];
-var __reply = n => ({ status: 200, body: { ok: true, out: { text: 'Try {EX} at 82.5 kg for 3 sets of 8.' }, model: 'claude-haiku-5-5', prompt: 'coach-1', costMicroUsd: 40 } });
+var __reply = n => ({ status: 200, body: { ok: true, out: { text: 'Try {EX} at 82.5 kg for 3 sets of 8.' }, model: 'claude-haiku-5-5', prompt: 'coach-2', costMicroUsd: 40 } });
 async function fetch(url, o){ __posts.push({ url: url, auth: o.headers.Authorization, body: JSON.parse(o.body) }); const r = __reply(__posts.length);
   return { ok: r.status >= 200 && r.status < 300, status: r.status, json: async () => r.body }; }
 var __sb = [];
@@ -9193,6 +9243,20 @@ eq('effort strip: 7 days, oldest first, hardest of the day', ED.map(function(x){
 eq('hard days in a row', _hardStreak(ED), 2);
 eq('today not logged yet still counts the run up to yesterday', _hardStreak(ED.slice(1).concat([{ dow:1, level:null }])), 2);
 eq('a rest day breaks the run', _hardStreak([{ level:'hard' }, { level:null }, { level:'hard' }]), 1);
+// check-ins → the weight rules' fatigue (gym workouts only, newest first, 14 days)
+var G = function(day, name){ return { date:d(day), day:name }; };
+var FF = { 'L1':'brutal', 'L2':'brutal', 'L3':'brutal', 'H1':'hard', 'H2':'hard', 'E1':'easy' };
+var ff = function(s){ return FF[s.day] || null; };
+var FAT = function(list, day){ return _feelFatigue(list, d(day || 14, 20).getTime(), ff); };
+eq('3 brutal in a row → a lighter day', FAT([G(10,'L1'), G(12,'L2'), G(13,'L3')]), { action:'deload', feel:'brutal', n:3 });
+eq('2 brutal → hold', FAT([G(12,'L1'), G(13,'L2')]), { action:'hold', feel:'brutal', n:2 });
+eq('3 hard-or-brutal → hold (hard)', FAT([G(10,'H1'), G(12,'L1'), G(13,'H2')]), { action:'hold', feel:'hard', n:3 });
+eq('2 hard → nothing', FAT([G(12,'H1'), G(13,'H2')]), null);
+eq('an easy one ends the run', FAT([G(10,'L1'), G(11,'L2'), G(13,'E1')]), null);
+eq('an unrated workout ends the run', FAT([G(10,'L1'), G(11,'L2'), G(13,'X')]), null);
+eq('activities are not workouts', FAT([G(10,'L1'), G(12,'L2'), { date:d(13), day:'L3', manualActivity:true }, G(13, 'H1')]), { action:'hold', feel:'hard', n:3 });
+eq('older than 14 days is forgotten', FAT([G(1,'L1'), G(12,'L2'), G(13,'L3')], 16), { action:'hold', feel:'brutal', n:2 });
+eq('no sessions → nothing', FAT([]), null);
 var A1 = { date:d(1), day:'Blitz' }, A2 = { date:d(3), day:'Blitz' }, A3 = { date:d(5), day:'Blitz' }, R1 = { date:d(6), day:'Run', manualActivity:true };
 eq('same workout in a row (activities aside)', _repeatRun([A1, A2, R1, A3]), { name:'Blitz', n:3 });
 var W = [{ name:'Blitz', duration:20 }, { name:'Pump', duration:12 }, { name:'Endure', duration:25 }, { name:'Tabata', duration:16 }];
@@ -9216,7 +9280,7 @@ def gate_today_after(html, js):
     names = ['_lastSetsFromLog', 'calc1RM', '_loadedSets', '_sessionHighlights', 'isCoreCircuit', '_groupSetsOf', '_groupSetsDone', '_groupSetsPlanned',
              '_groupHoursSince', '_daysToNextCoreDay', '_nextLiftLine', '_todayNoteFacts',
              '_countedMoves', '_hiitHighlights', '_activeMinutes', '_sessionAreas', '_areasCovered', '_effortDays',
-             '_hardStreak', '_repeatRun', '_hiitPicks', '_moveTarget', '_hiitNoteFacts']
+             '_hardStreak', '_feelFatigue', '_repeatRun', '_hiitPicks', '_moveTarget', '_hiitNoteFacts']
     pieces = [extract_decl(js, n) for n in names] + [extract_const_line(js, 'TODAY_AREAS'), extract_const_line(js, '_AREA_OF_TAG')]
     if not all(pieces): problems.append('could not extract: ' + ', '.join(n for n, p in zip(names + ['TODAY_AREAS', '_AREA_OF_TAG'], pieces) if not p))
     else:
@@ -9245,6 +9309,9 @@ def gate_today_after(html, js):
     if "if(prog === 'HIIT') return _todayHiitLookAheadHtml(nextDay, when);" not in la: problems.append('a HIIT path must get the HIIT look-ahead (active minutes, areas, next/picks)')
     if 'const highlights = hdef ? _hiitDoneHighlightsHtml(s, completion.dayName)' not in dc: problems.append('a HIIT session must get HIIT highlights in the done card')
     if "_rp === 'HIIT' ? _todayHiitRestHtml(" not in tw: problems.append('a HIIT rest day must show the effort strip')
+    if '${_todayEffortHtml()}' not in (extract_decl(js, '_todayRecoveryHtml') or ''): problems.append('a strength rest day must show the effort strip too')
+    if 'fatigue: (typeof _currentFeelFatigue === \'function\') ? _currentFeelFatigue() : null' not in js or 'blockWeek: _currentBlockWeek(), fatigue' not in (extract_decl(js, '_coachCandidates') or ''):
+        problems.append('the in-session cue and the coach card must both pass the check-ins to getLiftState')
     hc = extract_decl(js, 'hasCorePathWorkoutBeenCompletedToday') or ''
     if "if(programme === 'HIIT') return typeof HIIT !== 'undefined' && HIIT.some(h => h && h.name === s.day);" not in hc:
         problems.append('a freestyle HIIT path must count any HIIT workout as today\'s session')

@@ -326,6 +326,9 @@ function getLiftState(input){
   const thisSession = I.thisSession || null;                     // null ⇒ PRE/cue mode
   const rpe = (typeof I.rpeThisSession === 'number') ? I.rpeThisSession : null;
   const blockWeek = (typeof I.blockWeek === 'number') ? I.blockWeek : null;
+  // How the last rated workouts felt (from _feelFatigue): {action:'hold'|'deload', feel:'hard'|'brutal', n}.
+  const fatigue = (I.fatigue && (I.fatigue.action === 'hold' || I.fatigue.action === 'deload')
+    && (I.fatigue.feel === 'hard' || I.fatigue.feel === 'brutal')) ? I.fatigue : null;
 
   // Every return path carries this full key set so surface mappers never read undefined.
   const out = {
@@ -334,7 +337,7 @@ function getLiftState(input){
     diag:{ daysSince:null, weeksAway:null, avgPriorReps:null, avgThisReps:null,
            repAdjustedWeight:null, lastSameWeight:false, sessionsAtWeight:0 },
     plateau:{ detected:false, sessionsStuck:0, tactic:null, detail:null },
-    rpeApplied:false,
+    rpeApplied:false, feelApplied:false,
     periodization:{ week: blockWeek, lean:_leanFor(blockWeek), applied:false }
   };
 
@@ -355,6 +358,29 @@ function getLiftState(input){
   out.current = baseline;
   const stepUp   = steps.length ? stepWeight(baseline, 1, steps) : baseline;
   const stepDown = steps.length ? stepWeight(baseline,-1, steps) : baseline;
+
+  // 8. Check-in layer (PRE only, loaded lifts): how the last rated workouts felt.
+  // A run of brutal ones → one lighter day (~10% off); a run of hard ones → no
+  // weight increase. Never touches a deload the rules already chose. Applied
+  // last, on every path below that can end in a recommendation.
+  const felt = (o) => {
+    if(!fatigue || thisSession !== null || bw || o.action === 'deload') return o;
+    if(fatigue.action === 'deload'){
+      const ref = (o.rule === 'H_repShift' && o.suggested > 0) ? Math.min(o.suggested, baseline) : baseline;
+      let lw = steps.length ? snapToSteps(ref * 0.9, steps) : Math.round(ref * 0.9 * 10) / 10;
+      if(!(lw < ref) && steps.length) lw = stepWeight(ref, -1, steps);
+      if(lw > 0 && lw < ref){
+        o.action = 'deload'; o.suggested = lw; o.confidence = 'low'; o.feelApplied = true;
+        o.reason = `Your last ${fatigue.n} workouts felt brutal — take a lighter day at ${lw}kg, then build back up.`;
+        return o;
+      }
+    }
+    if(o.action === 'increase'){
+      o.action = 'hold'; o.suggested = baseline; o.confidence = 'medium'; o.feelApplied = true;
+      o.reason = `Your last ${fatigue.n} workouts felt ${fatigue.feel} — hold ${baseline}kg until it feels more manageable.`;
+    }
+    return o;
+  };
 
   // Rep-range bounds.
   const repsSpec = String(I.repRange||'8').split('–');
@@ -412,7 +438,7 @@ function getLiftState(input){
       out.suggested = adj;
       out.reason = `Rep target is now ${target} — ${adj}kg matches your last effort.`;
     }
-    return out; // rep-shift ignores RPE & periodization
+    return felt(out); // rep-shift ignores RPE & periodization
   }
 
   // 4. Performance rules off the sample (this session if POST, else last session).
@@ -461,7 +487,7 @@ function getLiftState(input){
       out.plateau.detail = `Hold ${baseline}kg and beat your top-set rep count before adding load.`;
       out.reason = `Stuck ${sessionsAtWeight} sessions — ` + out.plateau.detail;
     }
-    return out; // stall ignores RPE & periodization
+    return felt(out); // stall ignores RPE & periodization
   } else if(maxSet >= hi && minSet < lo){
     out.rule='D_mixed'; out.action='reps'; out.confidence='medium';
     out.reason = `Chase ${hi}+ on every set before adding weight.`;
@@ -513,7 +539,7 @@ function getLiftState(input){
     out.reason = `${Math.round(weeksAway)}w since last time — hold at ${baseline}kg first; add weight once you've re-grooved.`;
   }
 
-  return out;
+  return felt(out);
 }
 
 // ═══ Exercise rotation ═══

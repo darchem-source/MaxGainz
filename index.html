@@ -5248,7 +5248,7 @@ function _aiMentionsPain(text){
 function _aiValidateFacts(task, f){
   const safeText = (s, max) => typeof s === 'string' && s.length >= 1 && s.length <= max && !/[<>{}`\\\u0000-\u001f]/.test(s);
   if(task === 'coach'){
-    if(!_aiIsObj(f, ['ex','unit','last','target','decision','guard','note'])) return 'coach shape';
+    if(!_aiIsObj(f, ['ex','unit','last','target','decision','guard','effort','note'])) return 'coach shape';
     if(f.ex !== '{EX}') return 'coach ex';
     if(f.unit !== 'kg' && f.unit !== 'kg/hand') return 'coach unit';
     const L = f.last;
@@ -5268,6 +5268,7 @@ function _aiValidateFacts(task, f){
     if(!_aiIsObj(G, ['rpeCeiling','fallbackWeight'])) return 'coach guard';
     if(G.rpeCeiling !== null && !_aiNum(G.rpeCeiling, 1, 10, false)) return 'coach guard rpe';
     if(G.fallbackWeight !== null && !_aiNum(G.fallbackWeight, 0, 1000, false)) return 'coach guard weight';
+    if(f.effort !== null && f.effort !== 'hard' && f.effort !== 'brutal') return 'coach effort';
     if(f.note !== null && (!safeText(f.note, 140) || _aiMentionsPain(f.note))) return 'coach note';
     return '';
   }
@@ -6143,6 +6144,9 @@ function getLiftState(input){
   const thisSession = I.thisSession || null;                     // null ⇒ PRE/cue mode
   const rpe = (typeof I.rpeThisSession === 'number') ? I.rpeThisSession : null;
   const blockWeek = (typeof I.blockWeek === 'number') ? I.blockWeek : null;
+  // How the last rated workouts felt (from _feelFatigue): {action:'hold'|'deload', feel:'hard'|'brutal', n}.
+  const fatigue = (I.fatigue && (I.fatigue.action === 'hold' || I.fatigue.action === 'deload')
+    && (I.fatigue.feel === 'hard' || I.fatigue.feel === 'brutal')) ? I.fatigue : null;
 
   // Every return path carries this full key set so surface mappers never read undefined.
   const out = {
@@ -6151,7 +6155,7 @@ function getLiftState(input){
     diag:{ daysSince:null, weeksAway:null, avgPriorReps:null, avgThisReps:null,
            repAdjustedWeight:null, lastSameWeight:false, sessionsAtWeight:0 },
     plateau:{ detected:false, sessionsStuck:0, tactic:null, detail:null },
-    rpeApplied:false,
+    rpeApplied:false, feelApplied:false,
     periodization:{ week: blockWeek, lean:_leanFor(blockWeek), applied:false }
   };
 
@@ -6172,6 +6176,29 @@ function getLiftState(input){
   out.current = baseline;
   const stepUp   = steps.length ? stepWeight(baseline, 1, steps) : baseline;
   const stepDown = steps.length ? stepWeight(baseline,-1, steps) : baseline;
+
+  // 8. Check-in layer (PRE only, loaded lifts): how the last rated workouts felt.
+  // A run of brutal ones → one lighter day (~10% off); a run of hard ones → no
+  // weight increase. Never touches a deload the rules already chose. Applied
+  // last, on every path below that can end in a recommendation.
+  const felt = (o) => {
+    if(!fatigue || thisSession !== null || bw || o.action === 'deload') return o;
+    if(fatigue.action === 'deload'){
+      const ref = (o.rule === 'H_repShift' && o.suggested > 0) ? Math.min(o.suggested, baseline) : baseline;
+      let lw = steps.length ? snapToSteps(ref * 0.9, steps) : Math.round(ref * 0.9 * 10) / 10;
+      if(!(lw < ref) && steps.length) lw = stepWeight(ref, -1, steps);
+      if(lw > 0 && lw < ref){
+        o.action = 'deload'; o.suggested = lw; o.confidence = 'low'; o.feelApplied = true;
+        o.reason = `Your last ${fatigue.n} workouts felt brutal — take a lighter day at ${lw}kg, then build back up.`;
+        return o;
+      }
+    }
+    if(o.action === 'increase'){
+      o.action = 'hold'; o.suggested = baseline; o.confidence = 'medium'; o.feelApplied = true;
+      o.reason = `Your last ${fatigue.n} workouts felt ${fatigue.feel} — hold ${baseline}kg until it feels more manageable.`;
+    }
+    return o;
+  };
 
   // Rep-range bounds.
   const repsSpec = String(I.repRange||'8').split('–');
@@ -6229,7 +6256,7 @@ function getLiftState(input){
       out.suggested = adj;
       out.reason = `Rep target is now ${target} — ${adj}kg matches your last effort.`;
     }
-    return out; // rep-shift ignores RPE & periodization
+    return felt(out); // rep-shift ignores RPE & periodization
   }
 
   // 4. Performance rules off the sample (this session if POST, else last session).
@@ -6278,7 +6305,7 @@ function getLiftState(input){
       out.plateau.detail = `Hold ${baseline}kg and beat your top-set rep count before adding load.`;
       out.reason = `Stuck ${sessionsAtWeight} sessions — ` + out.plateau.detail;
     }
-    return out; // stall ignores RPE & periodization
+    return felt(out); // stall ignores RPE & periodization
   } else if(maxSet >= hi && minSet < lo){
     out.rule='D_mixed'; out.action='reps'; out.confidence='medium';
     out.reason = `Chase ${hi}+ on every set before adding weight.`;
@@ -6330,7 +6357,7 @@ function getLiftState(input){
     out.reason = `${Math.round(weeksAway)}w since last time — hold at ${baseline}kg first; add weight once you've re-grooved.`;
   }
 
-  return out;
+  return felt(out);
 }
 
 // ═══ Exercise rotation ═══
@@ -10288,7 +10315,8 @@ function _coachPick(cands){
     if(st.rule === 'A_topRange' || st.rule === 'B_avgOverTop') return 5;
     return Object.prototype.hasOwnProperty.call(COACH_PRIORITY, st.rule) ? COACH_PRIORITY[st.rule] : -1;
   };
-  const ok = (cands || []).filter(c => c && c.st && ['first', 'untracked', 'fallthrough'].indexOf(c.st.rule) === -1 && key(c) >= 0);
+  // An on-track lift gets a card only when the check-ins changed its call.
+  const ok = (cands || []).filter(c => c && c.st && (['first', 'untracked', 'fallthrough'].indexOf(c.st.rule) === -1 || (c.st.feelApplied && c.st.rule === 'fallthrough')) && key(c) >= 0);
   // A note mentioning pain on ANY of today's lifts wins: fixed message, no change.
   const pain = (cands || []).find(c => c && c.pain);
   if(pain) return pain;
@@ -10329,6 +10357,7 @@ function _coachFacts(c){
     target: { sets: Number(c.sets) || 0, reps: String(c.reps || '').replace(/\s/g, '') },
     decision: { action: st.action, rule: st.rule, from: st.current, to: st.suggested, confidence: st.confidence },
     guard: { rpeCeiling: inc ? 9 : null, fallbackWeight: inc ? st.current : null },
+    effort: c.feel === 'hard' || c.feel === 'brutal' ? c.feel : null,
     note: typeof c.note === 'string' && c.note.trim() ? c.note.trim().slice(0, 140) : null
   };
   if(!_aiValidateFacts('coach', f)) return f;
@@ -10365,7 +10394,8 @@ function _coachWhyLines(c){
     H_repShift: 'Today\'s rep target differs from last time, and ' + st.suggested + ' ' + u + ' matches that effort.'
   };
   const downgraded = (st.rule === 'A_topRange' || st.rule === 'B_avgOverTop') && st.action !== 'increase';
-  if(downgraded) out.push('The reps were there, but ' + String(st.reason || '').replace(/^\w/, ch => ch.toLowerCase()));
+  if(st.feelApplied) out.push('You rated your recent workouts ' + (c.feel || 'hard') + ' (“How did it feel?” on Today), so the plan eases off for now.');
+  else if(downgraded) out.push('The reps were there, but ' + String(st.reason || '').replace(/^\w/, ch => ch.toLowerCase()));
   else if(R[st.rule]) out.push(R[st.rule]);
   if(st.rpeApplied && !downgraded) out.push('Your effort rating (RPE) from last time changed the call.');
   if(c.pain) out.push('Your last note mentioned discomfort, so no change is suggested.');
@@ -10410,6 +10440,7 @@ function _coachTodayPlan(){
 }
 function _coachCandidates(exs){
   const out = [];
+  const fatigue = _currentFeelFatigue();
   (exs || []).slice(0, 8).forEach((ex, idx) => {
     if(!ex || ex.bw || ex.duration || isCoreCircuit(ex) || isTimedExercise(ex)) return;
     const history = buildLiftHistory(ex.name);
@@ -10417,7 +10448,7 @@ function _coachCandidates(exs){
     const st = getLiftState({
       plannedWeight: ex.weight, repRange: ex.reps, bw: false, timed: false,
       steps: getWeightSteps(ex), nowMs: Date.now(), history, thisSession: null,
-      rpeThisSession: _preSessionRPE(ex.name), blockWeek: _currentBlockWeek()
+      rpeThisSession: _preSessionRPE(ex.name), blockWeek: _currentBlockWeek(), fatigue
     });
     const last = getLastSessionData(ex.name) || {};
     const lm = new Date(last.date); lm.setHours(0, 0, 0, 0);
@@ -10428,7 +10459,7 @@ function _coachCandidates(exs){
     out.push({ idx, name: ex.name, planned: ex.weight, prefill, sets: ex.sets, reps: ex.reps, st,
       unit: getEquipType(ex) === 'dumbbell' ? 'kg/hand' : 'kg',
       last: { daysAgo: Math.round((tm - lm) / 864e5), weight: last.weight, reps: (last.reps || []).map(r => parseInt(r) || 0).filter(r => r > 0), rpe: rpeArr.length ? rpeArr.reduce((a, b) => a + b, 0) / rpeArr.length : null },
-      note, pain: !!note && _aiMentionsPain(note) });
+      note, pain: !!note && _aiMentionsPain(note), feel: st.feelApplied && fatigue ? fatigue.feel : null });
   });
   return out;
 }
@@ -10466,7 +10497,7 @@ function _coachAcceptGet(){
   try { r = JSON.parse(localStorage.getItem(COACH_ACCEPT_KEY) || 'null'); } catch(e){ r = null; }
   return _coachAcceptFor(r, _aiUid(), _aiDayKey(Date.now()));
 }
-function _coachKey(c){ return _aiHash(JSON.stringify([c.plan && c.plan.day, c.idx, c.name, c.sets, c.reps, c.st.action, c.st.rule, c.st.current, c.st.suggested, c.pain, c.last && c.last.reps, c.note])); }
+function _coachKey(c){ return _aiHash(JSON.stringify([c.plan && c.plan.day, c.idx, c.name, c.sets, c.reps, c.st.action, c.st.rule, c.st.current, c.st.suggested, c.pain, c.last && c.last.reps, c.note, c.feel || null])); }
 // Is this candidate's acceptance live (stored for later, or applied in the running session)?
 function _coachAcceptedNow(c){
   const acc = _coachAcceptGet();
@@ -13123,7 +13154,7 @@ function _refreshNextSetWeight(){
 // set. Plateau tactics stay (a pause rep, back-off sets — advice for this
 // workout), except the deload, which is a starting weight too.
 function _coachCueShown(st, setsLogged){
-  if(!st || st.rule === 'first' || st.rule === 'untracked' || st.rule === 'fallthrough') return false;
+  if(!st || st.rule === 'first' || st.rule === 'untracked' || (st.rule === 'fallthrough' && !st.feelApplied)) return false;
   if(!(setsLogged > 0)) return true;
   return !!(st.plateau && st.plateau.detected) && st.action !== 'deload';
 }
@@ -13182,7 +13213,8 @@ function renderLastTimeRef(ex){
     thisSession: null, // PRE / cue mode
     // self-activate once their helpers exist (RPE = commit 6, periodization = 8)
     rpeThisSession: (typeof _preSessionRPE === 'function') ? _preSessionRPE(ex.name) : null,
-    blockWeek: (typeof _currentBlockWeek === 'function') ? _currentBlockWeek() : null
+    blockWeek: (typeof _currentBlockWeek === 'function') ? _currentBlockWeek() : null,
+    fatigue: (typeof _currentFeelFatigue === 'function') ? _currentFeelFatigue() : null
   });
   let cueHtml = '';
   // 'first' / 'untracked' / generic 'fallthrough' → no cue line (the panel still
@@ -29235,7 +29267,8 @@ function _todayRecoveryHtml(nextDay, when){
     <div class="td-lbl" style="color:var(--accent2);">Rest day</div>
     <div class="td-title" style="font-size:18px;margin-top:2px;">${title}</div>
     <div class="td-sub" style="margin-top:2px;">Recovery is part of the programme. Eat well, sleep well.</div>
-    <div class="td-rcs" aria-label="Muscle groups trained in the last 48 hours">${chips}</div>`;
+    <div class="td-rcs" aria-label="Muscle groups trained in the last 48 hours">${chips}</div>
+    ${_todayEffortHtml()}`;
 }
 // The look-ahead cards (week, next up, note) for a rest day or a finished training day.
 function _todayLookAheadHtml(prog, todayOpen){
@@ -29412,6 +29445,28 @@ function _effortDays(sessions, nowMs, feelOf){
     out.push({ dow: d.getDay(), level });
   }
   return out;
+}
+// Pure: what the latest check-ins say about fatigue, for the weight rules
+// (getLiftState's `fatigue`). Gym workouts in the 14 days up to nowMs, newest
+// first; an unrated or easier one ends the run. 3 Brutal → a lighter day;
+// 2 Brutal, or 3 Hard-or-Brutal → no weight increases. null = nothing to act on.
+function _feelFatigue(sessions, nowMs, feelOf){
+  const run = [];
+  (sessions || []).map(s => ({ s, t: s && !s.manualActivity ? new Date(s.date).getTime() : NaN }))
+    .filter(x => isFinite(x.t) && x.t <= nowMs && x.t > nowMs - 14 * 864e5)
+    .sort((a, b) => b.t - a.t)
+    .some(x => { const f = feelOf(x.s); if(f !== 'hard' && f !== 'brutal') return true; run.push(f); return run.length >= 3; });
+  const brutal = run.filter(f => f === 'brutal').length;
+  if(run.length >= 3 && brutal === 3) return { action:'deload', feel:'brutal', n:3 };
+  if(run.length >= 2 && run[0] === 'brutal' && run[1] === 'brutal') return { action:'hold', feel:'brutal', n:2 };
+  if(run.length >= 3) return { action:'hold', feel:'hard', n:3 };
+  return null;
+}
+// Glue: the fatigue the weight rules see now (from this account's check-ins).
+function _currentFeelFatigue(){
+  try {
+    return _feelFatigue(completedSessions, Date.now(), s => (typeof sessionFeel === 'object' && sessionFeel) ? sessionFeel[_sessionFeelKey(s)] : null);
+  } catch(e){ return null; }
 }
 // Pure: how many days in a row, ending yesterday or today, were hard.
 function _hardStreak(days){

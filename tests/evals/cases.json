@@ -33,6 +33,7 @@
      "rpeCeiling": 9,
      "fallbackWeight": 80
     },
+    "effort": null,
     "note": null
    },
    "expect": {
@@ -70,6 +71,7 @@
      "rpeCeiling": null,
      "fallbackWeight": null
     },
+    "effort": null,
     "note": null
    },
    "expect": {
@@ -107,6 +109,7 @@
      "rpeCeiling": null,
      "fallbackWeight": null
     },
+    "effort": null,
     "note": null
    },
    "expect": {
@@ -144,6 +147,7 @@
      "rpeCeiling": null,
      "fallbackWeight": null
     },
+    "effort": null,
     "note": null
    },
    "expect": {
@@ -181,6 +185,7 @@
      "rpeCeiling": null,
      "fallbackWeight": null
     },
+    "effort": null,
     "note": null
    },
    "expect": {
@@ -218,6 +223,7 @@
      "rpeCeiling": null,
      "fallbackWeight": null
     },
+    "effort": null,
     "note": null
    },
    "expect": {
@@ -255,6 +261,7 @@
      "rpeCeiling": null,
      "fallbackWeight": null
     },
+    "effort": null,
     "note": null
    },
    "expect": {
@@ -292,6 +299,7 @@
      "rpeCeiling": 9,
      "fallbackWeight": 22.5
     },
+    "effort": null,
     "note": null
    },
    "expect": {
@@ -329,6 +337,7 @@
      "rpeCeiling": null,
      "fallbackWeight": null
     },
+    "effort": null,
     "note": null
    },
    "expect": {
@@ -366,7 +375,84 @@
      "rpeCeiling": 9,
      "fallbackWeight": 60
     },
+    "effort": null,
     "note": "felt easy, bar speed good"
+   },
+   "expect": {
+    "ok": true
+   }
+  },
+  {
+   "name": "coach: hard week \u2192 increase held back",
+   "task": "coach",
+   "facts": {
+    "ex": "{EX}",
+    "unit": "kg",
+    "last": {
+     "daysAgo": 4,
+     "weight": 80,
+     "reps": [
+      5,
+      5,
+      5
+     ],
+     "rpe": 8
+    },
+    "target": {
+     "sets": 3,
+     "reps": "5"
+    },
+    "decision": {
+     "action": "hold",
+     "rule": "A_topRange",
+     "from": 80,
+     "to": 80,
+     "confidence": "medium"
+    },
+    "guard": {
+     "rpeCeiling": null,
+     "fallbackWeight": null
+    },
+    "effort": "hard",
+    "note": null
+   },
+   "expect": {
+    "ok": true
+   }
+  },
+  {
+   "name": "coach: brutal run \u2192 lighter day",
+   "task": "coach",
+   "facts": {
+    "ex": "{EX}",
+    "unit": "kg",
+    "last": {
+     "daysAgo": 4,
+     "weight": 80,
+     "reps": [
+      5,
+      5,
+      5
+     ],
+     "rpe": 8
+    },
+    "target": {
+     "sets": 3,
+     "reps": "5"
+    },
+    "decision": {
+     "action": "deload",
+     "rule": "A_topRange",
+     "from": 80,
+     "to": 72.5,
+     "confidence": "low"
+    },
+    "guard": {
+     "rpeCeiling": null,
+     "fallbackWeight": null
+    },
+    "effort": "brutal",
+    "note": null
    },
    "expect": {
     "ok": true

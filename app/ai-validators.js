@@ -73,7 +73,7 @@ function _aiMentionsPain(text){
 function _aiValidateFacts(task, f){
   const safeText = (s, max) => typeof s === 'string' && s.length >= 1 && s.length <= max && !/[<>{}`\\\u0000-\u001f]/.test(s);
   if(task === 'coach'){
-    if(!_aiIsObj(f, ['ex','unit','last','target','decision','guard','note'])) return 'coach shape';
+    if(!_aiIsObj(f, ['ex','unit','last','target','decision','guard','effort','note'])) return 'coach shape';
     if(f.ex !== '{EX}') return 'coach ex';
     if(f.unit !== 'kg' && f.unit !== 'kg/hand') return 'coach unit';
     const L = f.last;
@@ -93,6 +93,7 @@ function _aiValidateFacts(task, f){
     if(!_aiIsObj(G, ['rpeCeiling','fallbackWeight'])) return 'coach guard';
     if(G.rpeCeiling !== null && !_aiNum(G.rpeCeiling, 1, 10, false)) return 'coach guard rpe';
     if(G.fallbackWeight !== null && !_aiNum(G.fallbackWeight, 0, 1000, false)) return 'coach guard weight';
+    if(f.effort !== null && f.effort !== 'hard' && f.effort !== 'brutal') return 'coach effort';
     if(f.note !== null && (!safeText(f.note, 140) || _aiMentionsPain(f.note))) return 'coach note';
     return '';
   }
