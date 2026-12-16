@@ -10241,7 +10241,7 @@ D_PAGE_FNS = ['getMaxWeeklyVolume', 'calcActivityStreak', 'getUniqueExerciseCoun
               'hadBreakThenReturn', '_pathSinceMs', 'getPathCoreSessions', '_keepPathSince', 'getPathWeeksCompleted',
               'isPathActive', 'getPathCurrentWeek', '_ymdDaysBetween', '_localYMD', '_pathYMD', 'getPRsFromSessions',
               'getXPEvents', 'getTotalXP', '_sessionsOldestFirst', '_achievementDate', '_xpHistoryRows',
-              'getPathEndDate', 'checkPathWeekProgression', '_pathAdherenceSoFar', '_pathSessionCounter', '_addOnSessionMatcher', '_isFinisherName',
+              'getPathEndDate', 'checkPathWeekProgression', '_pathAdherenceSoFar', '_pathSessionCounter', '_addOnSessionMatcher', '_isFinisherName', '_hiitLoggedSetBySet', '_sessionElapsedSec',
               '_plannedPerWeek', 'getPathAdherenceThisWeek', '_briefingPlan', '_weeklyBriefing', '_weekStartMs', '_sessTime',
               '_prsInWindow', '_todayHeadline', '_todayPinClean', '_todayLiftNames', 'renderWeekKpi',
               'isCoreCircuit', '_groupSetsOf', '_volumeSets', '_groupSetsDone', '_calcMuscleGroupShare',
@@ -10426,6 +10426,19 @@ D_SCENARIOS = {
       userPath = null;
       return B.done === 2 && B.planned === 4 && A.completed === 2 && !fin && !loose && own || { B: [B.done, B.planned], A, fin, loose, own };
     """,
+    'a Complex workout keeps its time (the 15 Dec 2026 Barbell Complex saved 28 min of sets as 1 min)': r"""
+      const sbs = w => _hiitLoggedSetBySet(w, false);
+      const kinds = sbs({ format: 'Complex' }) && sbs({ format: 'Custom' }) && !_hiitLoggedSetBySet({ format: 'Tabata' }, true)
+        && !sbs({ format: 'AMRAP', amrapMinutes: 8 }) && !sbs({ format: 'EMOM', emomMinutes: 20 }) && !sbs({ format: 'Core/Timed' })
+        && !sbs({ format: "Garry's Style", blocks: [] });
+      // The real record: 6 exercises × 5 sets from 12:45 to 13:13, clock never ran.
+      const t0 = new Date(2026, 11, 15, 12, 45).getTime(), ts = {};
+      for(let e = 0; e < 6; e++){ ts[e] = {}; for(let k = 0; k < 5; k++) ts[e][k] = t0 + (e * 5 + k) * 56000; }
+      const end = new Date(2026, 11, 15, 13, 13, 44).getTime();
+      const lost = _sessionElapsedSec(0, ts, end), ran = _sessionElapsedSec(1800, ts, end), none = _sessionElapsedSec(1200, {}, end),
+            overnight = _sessionElapsedSec(300, ts, end + 86400000);
+      return kinds && Math.round(lost / 60) === 29 && ran === 1800 && none === 1200 && overnight === 300 || { kinds, lost, ran, none, overnight };
+    """,
     'core circuits count by rounds: Today\'s sets and the volume estimates': r"""
       const circ = { sets: 9, reps: [], weight: 0, bw: true, circuit: { exercises: [{ name: 'Plank' }, { name: 'Cable Crunch' }, { name: 'V-Ups' }],
         rounds: [['completed', 'completed', 'completed'], ['completed', 'failed', 'completed'], ['completed', 'completed', 'completed']] } };
@@ -10547,6 +10560,11 @@ def gate_numbers_batchd(html, js, root=None):
     if len(re.findall(r'_weeklyBriefing\(completedSessions, Object\.assign\(\{[^}]*\}, _briefingPlan\(\)\)\)', js)) != 3:
         problems.append("every weekly briefing must take the plan's count from _briefingPlan() (3 call sites)")
     if 'counts:_pathSessionCounter()' not in body('_todayPlanCtx'): problems.append("Today's plan adherence must count the Path's sessions (_todayPlanCtx → counts:_pathSessionCounter())")
+    sh = body('startHIIT')
+    if '_hiitLoggedSetBySet(w,' not in sh or "startTimer('session'" not in sh or sh.find('_hiitLoggedSetBySet(w,') < sh.find('initHIITSession()'):
+        problems.append('startHIIT() must start the clock of a set-by-set HIIT (Complex) after initHIITSession(): it shows no Start button')
+    if 'sessTimeSec = _sessionElapsedSec(sessTimeSec, setTimestamps, Date.now());' not in body('finishSession'):
+        problems.append('finishSession() must never save less time than the logged sets span (_sessionElapsedSec)')
     if len(re.findall(r'^function _weekStartMs\(', js, re.M)) != 1: problems.append('_weekStartMs must be declared once (a second copy ignoring nowMs replaced it)')
     if '_pathAdherenceSoFar(userPath.startDate,' not in body('_renderPathTabActive') or "adherencePct === null ? '–'" not in body('_renderPathTabActive'):
         problems.append("the Path tab's Adherence must come from _pathAdherenceSoFar and show '–' before a week has finished")
