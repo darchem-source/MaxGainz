@@ -18319,6 +18319,7 @@ function finishSession(){
   try{
   // console.log('finishSession: step 1 - cleanup');
   clearInterval(sessInterval);stopRest();dismissCelebrate();releaseWakeLock();stopAmrapEmomTimers();
+  sessTimeSec = _sessionElapsedSec(sessTimeSec, setTimestamps, Date.now());   // never less than the sets show
   // Drop the finished session's HIIT display (AMRAP confirm card, timers) so
   // it can't resurface under the next session.
   { const _hd = document.getElementById('hiitDisplay'); if(_hd){ _hd.innerHTML=''; _hd.style.display='none'; } _hiitDisplayEl = null; }
@@ -19267,6 +19268,17 @@ function startHIIT(idx){
     hiitStartBtn.style.display = 'block';
   }
   window._nonTabataSessionStarted = false;
+  // Logged set by set (Complex): no Start button is shown, so start the clock
+  // now, as a strength session does — it used to never start (saved as 1 min).
+  if(_hiitLoggedSetBySet(w, isTabata || !!hiitState)){
+    window._nonTabataSessionStarted = true;
+    sessStartTime = Date.now(); _offlineNoteSessionStart(); acquireWakeLock();
+    sessTimeSec = 0;
+    sessInterval = startTimer('session', () => {
+      sessTimeSec = Math.floor((Date.now() - sessStartTime) / 1000);
+      updateSessTimer();
+    }, 1000);
+  }
   
   updateSessUI();
   setTimeout(() => {
@@ -19287,6 +19299,30 @@ function handleHIITStart(){
   }
 }
 
+// Pure: is HIIT workout w logged set by set, like a strength session? These
+// (the Complex workouts, most custom HIITs) get updateSessUI's normal layout,
+// which has no Start button, so their clock has to start when they open.
+// The others (Tabata, Garry's blocks, AMRAP, EMOM, Core/Timed) start it from
+// the Start button, in sync with their work timers. Keep in step with
+// updateSessUI's branches.
+function _hiitLoggedSetBySet(w, tabata){
+  return !!w && !tabata && !w.blocks && !w.amrapMinutes && !w.emomMinutes && w.format !== 'Core/Timed';
+}
+// Pure: the workout's length in seconds for the saved record. The clock's
+// count, but never less than the time from the first logged set to now: a
+// clock that never ran (a Complex before build 2026.12.16.1 saved 28 minutes
+// of sets as "1 min") can't shrink a session that the set times show. A span
+// over 6 hours (a workout left open overnight) is not trusted.
+function _sessionElapsedSec(clockSec, setTimes, nowMs){
+  const c = Math.max(0, Math.floor(Number(clockSec) || 0));
+  let first = Infinity;
+  Object.values(setTimes || {}).forEach(byIdx => Object.values(byIdx || {}).forEach(t => {
+    const n = Number(t); if(isFinite(n) && n > 0 && n < first) first = n;
+  }));
+  if(!isFinite(first)) return c;
+  const span = Math.floor((Number(nowMs) - first) / 1000);
+  return (span > c && span <= 6 * 3600) ? span : c;
+}
 function startNonTabataSession(){
   // console.log('[BARRY] startNonTabataSession called');
   // console.log('[BARRY] _nonTabataSessionStarted:', window._nonTabataSessionStarted);
