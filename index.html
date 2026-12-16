@@ -12383,6 +12383,9 @@ function updateSessUI(){
   const isAMRAPWorkout = HIIT.some(h => h.name === sessDay && h.amrapMinutes);
   const isEMOMWorkout = HIIT.some(h => h.name === sessDay && h.emomMinutes);
   const isCoreTimedWorkout = HIIT.some(h => h.name === sessDay && h.format === 'Core/Timed');
+  // A set-by-set HIIT (Complex) before its Start tap: the first exercise shows,
+  // but nothing can be logged or finished until the clock starts.
+  const _preStartSBS = !hiitState && !window._nonTabataSessionStarted && _hiitLoggedSetBySet(HIIT.find(h => h.name === sessDay), false);
   const isAutoTimerWorkout = isBarrysWorkout || isAMRAPWorkout || isEMOMWorkout || isCoreTimedWorkout;
   
   // For HIIT, show block number; for AMRAP show rounds; for regular sessions show exercise number
@@ -12758,12 +12761,12 @@ function updateSessUI(){
     // card, whose button would otherwise finish THIS session).
     const _staleHiit = document.getElementById('hiitDisplay');
     if(_staleHiit && _staleHiit.innerHTML){ _staleHiit.innerHTML=''; _staleHiit.style.display='none'; }
-    if(actRow) actRow.style.display='flex';
+    if(actRow) actRow.style.display = _preStartSBS ? 'none' : 'flex';
     if(currCard) currCard.style.display='block';
     if(queueWrap) queueWrap.style.display='block';
-    if(hiitStartBtn) hiitStartBtn.style.display = 'none';
+    if(hiitStartBtn) hiitStartBtn.style.display = _preStartSBS ? 'block' : 'none';
     if(hiitPreBar) hiitPreBar.style.display = 'none';
-    if(finishBtn) finishBtn.style.display = 'block';
+    if(finishBtn) finishBtn.style.display = _preStartSBS ? 'none' : 'block';
     if(cancelBtn) cancelBtn.style.display = 'block';
   }
 
@@ -12771,7 +12774,7 @@ function updateSessUI(){
   // now; it follows the card's visibility so auto-timer formats (Tabata, AMRAP,
   // EMOM, Core/Timed, Garry's) keep their own full-screen displays.
   const _actBar = document.getElementById('sessActionBar');
-  if(_actBar) _actBar.style.display = (currCard && currCard.style.display === 'none') ? 'none' : '';
+  if(_actBar) _actBar.style.display = ((currCard && currCard.style.display === 'none') || _preStartSBS) ? 'none' : '';
 
   // Sticky exercise-name reveal: tie its visibility to currCard. When
   // currCard is hidden (every HIIT mode — Tabata/AMRAP/EMOM/Core-Timed/
@@ -16221,6 +16224,8 @@ function confirmReps(){
 
 function markSet(i){
   haptic(30); // short tap — confirms set was logged
+  // A set logged before a Complex's Start tap (any other route) starts its clock.
+  if(!sessStartTime && !hiitState && !window._nonTabataSessionStarted && _hiitLoggedSetBySet(HIIT.find(h => h.name === sessDay), false)) startNonTabataSession();
   // Done-set list, set count and completion timestamp (Rest Time Analysis) — app/session.js
   const isNew=_markSetDone(curIdx, i, Date.now());
   if(isNew){
@@ -19268,17 +19273,6 @@ function startHIIT(idx){
     hiitStartBtn.style.display = 'block';
   }
   window._nonTabataSessionStarted = false;
-  // Logged set by set (Complex): no Start button is shown, so start the clock
-  // now, as a strength session does — it used to never start (saved as 1 min).
-  if(_hiitLoggedSetBySet(w, isTabata || !!hiitState)){
-    window._nonTabataSessionStarted = true;
-    sessStartTime = Date.now(); _offlineNoteSessionStart(); acquireWakeLock();
-    sessTimeSec = 0;
-    sessInterval = startTimer('session', () => {
-      sessTimeSec = Math.floor((Date.now() - sessStartTime) / 1000);
-      updateSessTimer();
-    }, 1000);
-  }
   
   updateSessUI();
   setTimeout(() => {
@@ -19300,11 +19294,11 @@ function handleHIITStart(){
 }
 
 // Pure: is HIIT workout w logged set by set, like a strength session? These
-// (the Complex workouts, most custom HIITs) get updateSessUI's normal layout,
-// which has no Start button, so their clock has to start when they open.
-// The others (Tabata, Garry's blocks, AMRAP, EMOM, Core/Timed) start it from
-// the Start button, in sync with their work timers. Keep in step with
-// updateSessUI's branches.
+// (the Complex workouts, most custom HIITs) get updateSessUI's normal layout.
+// Like every HIIT they open with "Start Session" and the clock at 0:00; the
+// layout used to hide that button, so their clock never started (saved as
+// 1 min). The others (Tabata, Garry's blocks, AMRAP, EMOM, Core/Timed) have
+// their own branches. Keep in step with updateSessUI's branches.
 function _hiitLoggedSetBySet(w, tabata){
   return !!w && !tabata && !w.blocks && !w.amrapMinutes && !w.emomMinutes && w.format !== 'Core/Timed';
 }

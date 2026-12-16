@@ -10560,9 +10560,11 @@ def gate_numbers_batchd(html, js, root=None):
     if len(re.findall(r'_weeklyBriefing\(completedSessions, Object\.assign\(\{[^}]*\}, _briefingPlan\(\)\)\)', js)) != 3:
         problems.append("every weekly briefing must take the plan's count from _briefingPlan() (3 call sites)")
     if 'counts:_pathSessionCounter()' not in body('_todayPlanCtx'): problems.append("Today's plan adherence must count the Path's sessions (_todayPlanCtx → counts:_pathSessionCounter())")
-    sh = body('startHIIT')
-    if '_hiitLoggedSetBySet(w,' not in sh or "startTimer('session'" not in sh or sh.find('_hiitLoggedSetBySet(w,') < sh.find('initHIITSession()'):
-        problems.append('startHIIT() must start the clock of a set-by-set HIIT (Complex) after initHIITSession(): it shows no Start button')
+    su = body('updateSessUI')
+    if '_hiitLoggedSetBySet(' in body('startHIIT') or '_preStartSBS = !hiitState && !window._nonTabataSessionStarted && _hiitLoggedSetBySet(' not in su \
+       or "hiitStartBtn.style.display = _preStartSBS ? 'block' : 'none'" not in su or '|| _preStartSBS) ?' not in su:
+        problems.append('a set-by-set HIIT (Complex) must open with Start Session showing (clock at 0:00, nothing to log) and start its clock on the tap, not on opening')
+    if 'startNonTabataSession()' not in body('markSet'): problems.append('a set logged before a Complex\'s Start tap must start its clock (markSet)')
     if 'sessTimeSec = _sessionElapsedSec(sessTimeSec, setTimestamps, Date.now());' not in body('finishSession'):
         problems.append('finishSession() must never save less time than the logged sets span (_sessionElapsedSec)')
     if len(re.findall(r'^function _weekStartMs\(', js, re.M)) != 1: problems.append('_weekStartMs must be declared once (a second copy ignoring nowMs replaced it)')
