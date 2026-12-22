@@ -10784,7 +10784,8 @@ PAUSE_FNS = ['_localYMD', '_ymdDaysBetween', '_pathToken', '_pathYMD', '_pathInt
              'checkPathWeekProgression', '_addOnWeekGaps', '_addOnWeekGapsNow', '_addOnSessionMatcher', '_isFinisherName', '_pathSessionCounter',
              '_getPathCatchUpSuggestion', '_getCorePathDayNames', '_getAddOnCatchUpSuggestion', 'changePathDuration', '_plannedPerWeek', '_briefingPlan',
              '_weeklyBriefing', '_weekStartMs', '_sessTime', '_prsInWindow', '_todayHeadline', '_todayPinClean', '_todayLiftNames', '_todayLiftKey', '_todayPlanCtx',
-             '_pushPathDays', '_pushOnBreak', '_pushEffectiveDays', '_pushDaysMask', '_pushDayLabels', '_pushLabelFor', '_pushServerPrefs']
+             '_pushPathDays', '_pushOnBreak', '_pushEffectiveDays', '_pushDaysMask', '_pushDayLabels', '_pushLabelFor', '_pushServerPrefs',
+             '_weekKey', '_weekKeyAfter', '_qualifyingWeeks', '_weekRuns', 'calcWeekStreak', 'getLongestWeekStreak', 'calcActivityStreak']
 PAUSE_STUBS = r"""
 var window = globalThis, HIIT = [{ name:'EMOM 20' }], PPL = {}, customHIITs = [], customWorkouts = [], completedSessions = [], userPath = null, pathHistory = [], todayProg = 'ULF';
 var saved = 0, cloud = 0, pushed = 0, toasts = [];
@@ -10913,6 +10914,17 @@ PAUSE_SCENARIOS = {
       const h = _sanitisePathHistory([{ id:'h1', pausedDays: X }])[0].pausedDays;
       return same && junk.every(x => x === undefined) && tidy === '[{"from":"2026-11-02","to":"2026-11-05"},{"from":"2026-11-05","to":"2026-11-08"},{"from":"2026-11-20","to":null}]'
         && _sanitisePath(o).endDate === '2026-12-30' && h === 0 || { same, junk, tidy, end: _sanitisePath(o).endDate, h };
+    """,
+    'a pause protects the Path, not the streak: only logged workouts of any kind (3 a week) keep it': r"""
+      const act = { manualActivity: true, activityType: 'pilates' }, lib = { adhoc: true };
+      const base = () => { fresh(); at(2026, 12, 13, 20);      // three weeks of three Path workouts, 23 Nov to 13 Dec
+        [[11, 23], [11, 25], [11, 27], [11, 30], [12, 2], [12, 4], [12, 7], [12, 9], [12, 11]].forEach(([m, d]) => completedSessions.push(on(2026, m, d, 'Upper'))); };
+      const run = (pause, extra) => { base(); if(pause) pausePath('2026-12-12'); completedSessions.push(...extra); at(2026, 12, 22);   // the week of 14 Dec is over
+        return [calcWeekStreak(completedSessions), getLongestWeekStreak(completedSessions), calcActivityStreak(completedSessions)].join(); };
+      const mix = () => [on(2026, 12, 14, 'Pilates', act), on(2026, 12, 16, 'EMOM 20', lib), on(2026, 12, 18, 'Upper A', lib)];
+      const got = { none: run(true, []), two: run(true, mix().slice(0, 2)), mix: run(true, mix()), acts: run(true, mix().map(x => Object.assign(x, act))),
+        noneOpen: run(false, []), mixOpen: run(false, mix()) };
+      return JSON.stringify(got) === JSON.stringify({ none:'0,3,0', two:'0,3,4', mix:'4,4,4', acts:'4,4,4', noneOpen:'0,3,0', mixOpen:'4,4,4' }) || got;
     """,
     'what the sheet and the card say': r"""
       fresh(); at(2026, 12, 22);
