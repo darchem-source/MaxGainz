@@ -8892,6 +8892,17 @@ def gate_calendar_icons(html, js):
     for line in html.split('\n'):
         if '\U0001F4C5' in line or '\U0001F4C6' in line:
             problems.append('dated calendar emoji (always "July 17"): ' + line.strip()[:100])
+    # the app's own activity icons (Pilates, Stretching): the embedded font is the generated one,
+    # its characters belong to those activities, and logs show a type's current icon
+    r = subprocess.run([sys.executable, os.path.join(ROOT, 'tools', 'make_icon_font.py'), '--check'], capture_output=True, text=True)
+    if r.returncode: problems.append((r.stderr or 'make_icon_font.py --check failed').strip()[-200:])
+    for need in ["{id:'pilates',label:'Pilates',emoji:'\U0001FA70'", "{id:'stretch',label:'Stretching',emoji:'\U0001F646'"]:
+        if need not in js: problems.append('activity icon: expected ' + need)
+    out, _ = run_jxa((extract_const_array(js, 'ACTIVITY_TYPES') or '') + '\n' + (extract_decl(js, '_actEmoji') or '') + '''
+      JSON.stringify([_actEmoji({ activityType:'stretch', activityEmoji:'\U0001F938' }, 'x'), _actEmoji({ activityType:'mobility', activityEmoji:'\U0001F9D8' }, 'x'), _actEmoji({}, 'x')])''')
+    if out.strip() != '["\U0001F646","\U0001F9D8","x"]': problems.append('_actEmoji: an old log shows its type\'s icon, an unknown type its own, else the fallback; got ' + out[:200])
+    if len(re.findall(r'activityEmoji\s*\|\|(?!\s*null)', js)) != 1:
+        problems.append("show a logged activity's icon through _actEmoji(s, fallback), not s.activityEmoji ||")
     if not problems: print('  ✓ focus card draws today\'s date (local, any day/month, bad input → today), decorative, one line-glyph look in every theme; no "July 17" emoji anywhere, badges included')
     for p in problems: print('  ✗ ' + p)
     return not problems
@@ -9105,7 +9116,7 @@ def gate_themes(html, js):
         if fn + '(' in js: problems.append(f'{fn}() is back: icons and layouts must not switch with the theme')
     if not re.search(r"\napplyTheme\(activeTheme\);\s*\n_emojiLineStart\(\);", js): problems.append('line icons must start once at load, for every theme (_emojiLineStart after applyTheme)')
     look = [l for l in html.split('\n') if l.startswith('html[data-theme] ')]
-    for need in ("html[data-theme] .btn-p {", "html[data-theme] body { font-family: 'Inter', 'Noto Emoji',"):
+    for need in ("html[data-theme] .btn-p {", "html[data-theme] body { font-family: 'Inter', 'MG Icons', 'Noto Emoji',"):
         if not any(l.startswith(need) for l in look): problems.append('shared look rule missing: ' + need)
     hard = [l[:80] for l in look if re.search(r'#[0-9a-fA-F]{3,8}\b', l.split('{', 1)[-1])]
     if hard: problems.append('the shared look must use colour tokens only; hard-coded colour in: ' + ' | '.join(hard[:3]))
@@ -9659,9 +9670,10 @@ def gate_workout_kept(html, js):
 # run here in jsc against small stubs; the rest is wiring.
 BATCHB_PAGE_FNS = ['lsGet', 'lsSet', 'lsGetRaw', 'lsSetRaw', 'lsRemove', '_lsWriteJson', '_warnStorageFull', 'saveLocalCache',
                    'saveCustomWorkoutsStore', 'savePathLocal', '_localYMD', '_sessionKey', '_sessFingerprint', '_sessRef', '_sessIndexByRef',
-                   '_sessConfirmName', 'deleteSession', 'deleteManualActivity', '_backdatedTime', '_freeSessionTime', '_photoFitSize',
+                   '_sessConfirmName', 'deleteSession', 'deleteManualActivity', '_actEmoji', '_backdatedTime', '_freeSessionTime', '_photoFitSize',
                    'openBWLog', 'saveBWEntry']
 BATCHB_PAGE_STUBS = r"""
+var ACTIVITY_TYPES = [{ id:'run', emoji:'🏃' }];
 var LS = {}, QUOTA = 1e9;
 function _used(){ let n = 0; for (const k in LS) n += k.length + LS[k].length; return n; }
 var localStorage = { getItem: k => (k in LS ? LS[k] : null), removeItem: k => { delete LS[k]; },
@@ -10307,7 +10319,7 @@ D_PAGE_FNS = ['getMaxWeeklyVolume', 'calcActivityStreak', 'getUniqueExerciseCoun
               'hasSessionUnder', 'hasSessionOver', '_sessionClock', '_trainedLate', '_trainedEarly', '_trainedWholeWeekend',
               'hadBreakThenReturn', '_pathSinceMs', 'getPathCoreSessions', '_keepPathSince', 'getPathWeeksCompleted',
               'isPathActive', 'getPathCurrentWeek', '_ymdDaysBetween', '_localYMD', '_pathYMD', 'getPRsFromSessions',
-              'getXPEvents', 'getTotalXP', '_sessionsOldestFirst', '_achievementDate', '_xpHistoryRows',
+              'getXPEvents', '_actEmoji', 'getTotalXP', '_sessionsOldestFirst', '_achievementDate', '_xpHistoryRows',
               'getPathEndDate', 'checkPathWeekProgression', '_pathAdherenceSoFar', '_pathSessionCounter', '_addOnSessionMatcher', '_isFinisherName', '_hiitLoggedSetBySet', '_sessionElapsedSec',
               '_plannedPerWeek', 'getPathAdherenceThisWeek', '_briefingPlan', '_weeklyBriefing', '_weekStartMs', '_sessTime',
               '_prsInWindow', '_todayHeadline', '_todayPinClean', '_todayLiftNames', 'renderWeekKpi',
@@ -10316,6 +10328,7 @@ D_PAGE_FNS = ['getMaxWeeklyVolume', 'calcActivityStreak', 'getUniqueExerciseCoun
               'startTimer', 'stopTimer', 'formatMMSS', 'startAmrapTimer', 'startEmomAutoTimer', '_logClockSet',
               '_currentBodyWeightKg', 'saveBWEntry']
 D_STUBS = r"""
+var ACTIVITY_TYPES = [{ id:'run', emoji:'🏃' }];
 var window = globalThis;
 var HIIT = [], PPL = {}, customWorkouts = [], customHIITs = [], userPath = null, pathHistory = [], userProfile = {},
     completedSessions = [], bodyWeightLog = [], EXDB = [];
