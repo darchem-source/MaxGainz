@@ -4,7 +4,8 @@
 --
 -- What is stored
 --   push_prefs          one row per account: reminder hour, weekdays (bitmask,
---                       Mon = 1 … Sun = 64), whether the days follow the Path, a
+--                       Mon = 1 … Sun = 64; 0 while a Path they follow is
+--                       paused), whether the days follow the Path, a
 --                       label per weekday from a fixed list, the IANA time zone.
 --   push_sent           which local dates an account was already reminded on
 --                       (per scope: 'prod', or a Deploy Preview's origin). Written
@@ -103,7 +104,7 @@ alter table public.push_prefs drop column if exists last_sent_on;
 alter table public.push_subscriptions add column if not exists fail_n smallint not null default 0;
 alter table public.push_sent drop column if exists state;
 alter table public.push_prefs drop constraint if exists push_prefs_days_check;
-alter table public.push_prefs add constraint push_prefs_days_check check (days between 1 and 127);
+alter table public.push_prefs add constraint push_prefs_days_check check (days between 0 and 127);   -- 0 = the Path is paused: none until it resumes
 
 create table if not exists public.push_sends_daily (
   day             date primary key,
@@ -186,7 +187,7 @@ begin
     return jsonb_build_object('ok', false, 'reason', 'origin');
   end if;
   if p_hour is null or p_hour < 0 or p_hour > 23 then return jsonb_build_object('ok', false, 'reason', 'hour'); end if;
-  if p_days is null or p_days < 1 or p_days > 127 then return jsonb_build_object('ok', false, 'reason', 'days'); end if;
+  if p_days is null or p_days < 0 or p_days > 127 then return jsonb_build_object('ok', false, 'reason', 'days'); end if;
   if not push_labels_ok(p_labels) then return jsonb_build_object('ok', false, 'reason', 'labels'); end if;
   if p_tz is null or char_length(p_tz) > 64 or not exists (select 1 from pg_timezone_names where name = p_tz) then
     return jsonb_build_object('ok', false, 'reason', 'tz');
@@ -222,7 +223,7 @@ declare
 begin
   if uid is null then return jsonb_build_object('ok', false, 'reason', 'auth'); end if;
   if p_hour is null or p_hour < 0 or p_hour > 23 then return jsonb_build_object('ok', false, 'reason', 'hour'); end if;
-  if p_days is null or p_days < 1 or p_days > 127 then return jsonb_build_object('ok', false, 'reason', 'days'); end if;
+  if p_days is null or p_days < 0 or p_days > 127 then return jsonb_build_object('ok', false, 'reason', 'days'); end if;
   if not push_labels_ok(p_labels) then return jsonb_build_object('ok', false, 'reason', 'labels'); end if;
   if p_tz is null or char_length(p_tz) > 64 or not exists (select 1 from pg_timezone_names where name = p_tz) then
     return jsonb_build_object('ok', false, 'reason', 'tz');

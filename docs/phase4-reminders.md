@@ -15,6 +15,7 @@ Status: built behind the `?p4=reminders` flag (device-level, reversible with `?p
 - **One schedule per account.** The account's schedule on the server is the source of truth: hour, days, "follow my Path" and time zone.
   - A device that turns reminders on while another device already has them adopts the account's settings, and says so.
   - Changes made on a device are pushed first. Other devices pick them up on their next sync, at most 30 minutes later.
+  - While the Path is paused, reminders that follow it are sent as 0 days, so none go out until it is resumed. Days the user picked are not affected. This needs the December 2026 version of `push_reminders.sql` (0 days allowed); until it is run, the server refuses the change and the reminders keep coming.
   - The time zone changes only when someone taps "Use this device's time zone", so a laptop in another zone never moves the phone's reminder.
 - **"At about this time".** An hourly run at :00 UTC. The reminder arrives within the chosen hour: at :00, or at :30 or :45 in half-hour and 45-minute zones (India, Nepal, parts of Australia).
   - A run that is missed, or fails temporarily, retries for up to 3 hours, but never past local midnight.

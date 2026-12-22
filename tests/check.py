@@ -5570,7 +5570,7 @@ def gate_leftovers(html, js, sw=None, vendor=None):
 # ─────────────────────────────────────────────────────────────────────────────
 P4_CONSTS = ['P4_FLAG_KEYS', 'PUSH_PREFS_KEY', 'PUSH_DEFAULT_HOUR', 'PUSH_WEEKDAYS', 'PUSH_LABELS', 'PUSH_LABEL_TEXT']
 P4_PURE = ['_p4FlagsFromQuery', '_pushPrefsNormalize', '_pushPathDays', '_pushEffectiveDays', '_pushLabelFor', '_pushCapability',
-           '_pushMetricsSummary', '_pushMetricsText', '_pushHourLabel', '_pushDaysText', '_pushCardHtml', 'esc']
+           '_pushMetricsSummary', '_pushMetricsText', '_pushHourLabel', '_pushDaysText', '_pushCardHtml', 'esc', '_pushOnBreak', '_openPause', '_pathPauses']
 
 P4_DOM_ASSERTIONS = r"""
 var fails = [];
@@ -6495,7 +6495,7 @@ def gate_reminders_server(html, js, sql=None, core_src=None, api=None, sched=Non
                '_pushB64ToBytes', '_pushSameKey', '_pushCurrentSub', '_pushRpc', '_pushStatus', 'pushDisableReminders',
                'pushDisableAllDevices', '_authEndSession', '_pushSignOutCleanup', '_pushFlushForget', '_pushTurnedOffHere', '_pushSyncPrefs', '_pushSubscribe',
                '_pushPostTest', 'pushSendTest', '_pushEndpointOk', '_pushExclusive', '_pushDisableRemindersNow', '_pushDisableAllDevicesNow',
-               '_pushSendTestNow', '_pushSyncPrefsNow', '_pushScheduleSync', 'pushUseDeviceTz', '_pushPrefsChanged']:
+               '_pushSendTestNow', '_pushSyncPrefsNow', '_pushScheduleSync', 'pushUseDeviceTz', '_pushPrefsChanged', '_pushOnBreak', '_openPause', '_pathPauses']:
         src = _decl_keep_async(js, fn)
         if not src: problems.append(f'function {fn} not found')
         else: pieces.append(src)
@@ -9307,7 +9307,7 @@ def gate_today_after(html, js):
     tw = extract_decl(js, 'renderTodayWithPath') or ''
     if 'html += _todayDoneCardHtml(completion, getNextPathDay(prog));' not in tw or ' Done!</div>' in tw:
         problems.append('a finished path session must be one done card (_todayDoneCardHtml), not the old badge')
-    if 'if(!_coreOpen) html += _todayLookAheadHtml(' not in tw: problems.append('the look-ahead cards must show on rest days and once the session is done')
+    if 'if(!_coreOpen && !paused) html += _todayLookAheadHtml(' not in tw: problems.append('the look-ahead cards must show on rest days and once the session is done (not while the Path is paused)')
     if '_loggedExtra.map(' not in tw or 's === _coreDoneEarly.session' not in tw:
         problems.append('"Logged today" must leave out the session that already has the done card')
     fc = extract_decl(js, '_renderDailyFocusCardInner') or ''
@@ -10270,6 +10270,7 @@ def gate_privacy_batchc(html, js):
             path_base = (JSC_CONSOLE + BATCHC_PATH_STUBS + 'var BOOT_SRC = ' + json.dumps(boot_src) + ';\n'
                          + (extract_const_line(js, '_PATH_WEEKDAYS') or '') + '\n'
                          + fns(['_cleanText', '_localYMD', 'getPathEndDate', '_pathToken', '_pathYMD', '_pathInt', '_pathNum', '_pathDays', '_isPathObj',
+                                '_cleanPathPauses', '_pathPauses', '_ymdDaysBetween', '_pathDateAfter', '_pathEndDate',
                                 '_sanitisePath', '_sanitisePathHistory', '_isPlainObj', '_applyProfileBlob', '_validateSession']))
             problems += _run_jsc_scenarios(path_base, BATCHC_PATH_SCENARIOS)
     # _httpsUrl against the real WHATWG URL parser
@@ -10320,6 +10321,7 @@ D_PAGE_FNS = ['getMaxWeeklyVolume', 'calcActivityStreak', 'getUniqueExerciseCoun
               'hadBreakThenReturn', '_pathSinceMs', 'getPathCoreSessions', '_keepPathSince', 'getPathWeeksCompleted',
               'isPathActive', 'getPathCurrentWeek', '_ymdDaysBetween', '_localYMD', '_pathYMD', 'getPRsFromSessions',
               'getXPEvents', '_actEmoji', 'getTotalXP', '_sessionsOldestFirst', '_achievementDate', '_xpHistoryRows',
+              '_pathPauses', '_openPause', 'isPathPaused', '_isPausedDay', '_pausedDaysIn', '_pathDaysDone', '_pathDateAfter', '_pathEndDate', '_pathDueInWeek',
               'getPathEndDate', 'checkPathWeekProgression', '_pathAdherenceSoFar', '_pathSessionCounter', '_addOnSessionMatcher', '_isFinisherName', '_hiitLoggedSetBySet', '_sessionElapsedSec',
               '_plannedPerWeek', 'getPathAdherenceThisWeek', '_briefingPlan', '_weeklyBriefing', '_weekStartMs', '_sessTime',
               '_prsInWindow', '_todayHeadline', '_todayPinClean', '_todayLiftNames', 'renderWeekKpi',
@@ -10769,110 +10771,298 @@ def gate_media_aliases(html, js):
     return not problems
 
 
+# Gate 49 — pausing a Path (holiday, work: no gym for a while)
+# A pause takes days out of the Path: nothing is due on them, and its week, plan
+# and end date wait. It can be backdated, never takes credit away, and follows
+# calendar dates. The page functions run here in jsc on a fake clock, in two
+# time zones; the rest is wiring.
+PAUSE_FNS = ['_localYMD', '_ymdDaysBetween', '_pathToken', '_pathYMD', '_pathInt', '_pathNum', '_pathDays', '_isPathObj', '_cleanPathPauses',
+             '_sanitisePath', '_sanitisePathHistory', '_cleanText', 'getPathEndDate',
+             'isPathActive', '_pathPauses', '_openPause', 'isPathPaused', '_isPausedDay', '_pausedDaysIn', '_pathDaysDone', '_pathDateAfter', '_pathEndDate',
+             '_pathDueInWeek', '_pauseEarliest', '_pauseFromError', '_shortDate', 'pausePath', 'resumePath', '_pathPauseChanged', '_pauseSummary',
+             '_pathPausedCardHtml', '_buildPathSummary', 'getPathCurrentWeek', 'getTodayPathWorkout', '_pathAdherenceSoFar', 'getPathAdherenceThisWeek',
+             'checkPathWeekProgression', '_addOnWeekGaps', '_addOnWeekGapsNow', '_addOnSessionMatcher', '_isFinisherName', '_pathSessionCounter',
+             '_getPathCatchUpSuggestion', '_getCorePathDayNames', '_getAddOnCatchUpSuggestion', 'changePathDuration', '_plannedPerWeek', '_briefingPlan',
+             '_weeklyBriefing', '_weekStartMs', '_sessTime', '_prsInWindow', '_todayHeadline', '_todayPinClean', '_todayLiftNames', '_todayLiftKey', '_todayPlanCtx',
+             '_pushPathDays', '_pushOnBreak', '_pushEffectiveDays', '_pushDaysMask', '_pushDayLabels', '_pushLabelFor', '_pushServerPrefs']
+PAUSE_STUBS = r"""
+var window = globalThis, HIIT = [{ name:'EMOM 20' }], PPL = {}, customHIITs = [], customWorkouts = [], completedSessions = [], userPath = null, pathHistory = [], todayProg = 'ULF';
+var saved = 0, cloud = 0, pushed = 0, toasts = [];
+function savePathLocal(){ saved++; } function cloudSaveProfile(){ cloud++; } function _pushPathPauseChanged(){ pushed++; }
+function renderToday(){} function renderPathTab(){} function showToast(m){ toasts.push(m); } function esc(v){ return String(v); }
+function getPathDisplayName(p){ return p.programme; } function _archiveCompletedPathIfNeeded(){} function isLibraryProgramme(){ return false; }
+function getNextPathDay(){ return 'Upper'; } function getExercisesForPathDay(){ return []; } function _addOnCatchUpSkipped(){ return false; }
+function hasCorePathWorkoutBeenCompletedToday(){ return null; } function hasAddOnBeenCompletedToday(){ return false; }
+function _addOnRecInputs(){ return { balance: {}, recent: new Set() }; } function getAddOnRecommendations(){ return [{ name:'EMOM 20' }]; }
+var __NOW = 0;
+class __FD extends Date { constructor(...a){ if(a.length) super(...a); else super(__NOW); } static now(){ return __NOW; } }
+Date = __FD;
+function at(y, m, d, h){ __NOW = new Date(y, m - 1, d, h == null ? 10 : h, 30).getTime(); }
+function on(y, m, d, day, x){ return Object.assign({ date: new Date(y, m - 1, d, 18), day, durationMin: 45, volume: 3000, setLog: {} }, x || {}); }
+// ULF from Monday 2 Nov 2026, 8 weeks: Mon/Wed/Fri + HIIT on Tuesday. Ends Mon 28 Dec.
+function fresh(){ completedSessions = []; userPath = { id:'p1', programme:'ULF', duration:8, startDate:'2026-11-02', endDate:'2026-12-28', currentWeek:1, status:'active',
+  coreSchedule:{ daysPerWeek:3, preferredDays:['Monday','Wednesday','Friday'] }, addOns:[{ type:'HIIT', frequency:1, preferredDays:['Tuesday'] }] }; }
+"""
+PAUSE_SCENARIOS = {
+    'a backdated pause winds the week back, and the end waits until the user is back': r"""
+      fresh(); at(2026, 12, 22);
+      const before = getPathCurrentWeek();
+      const ok = pausePath('2026-12-14');
+      const p = [userPath.currentWeek, userPath.endDate, JSON.stringify(userPath.pauses), saved, cloud, pushed];
+      at(2027, 1, 10); checkPathWeekProgression();       // past the old end AND the end as it stood on the day of the pause
+      const waiting = [userPath.status, getPathCurrentWeek(), _pathEndDate(userPath)];
+      resumePath();
+      const back = [userPath.endDate, userPath.currentWeek, JSON.stringify(userPath.pauses), isPathPaused()];
+      at(2027, 1, 23, 23); checkPathWeekProgression(); const last = [userPath.status, userPath.currentWeek];
+      at(2027, 1, 24, 0); checkPathWeekProgression();
+      const sum = _buildPathSummary(userPath);
+      return before === 8 && ok && p.join('|') === '7|2027-01-05|[{"from":"2026-12-14","to":null}]|1|1|1' && waiting.join() === 'active,7,2027-01-24'
+        && back.join('|') === '2027-01-24|7|[{"from":"2026-12-14","to":"2027-01-10"}]|false' && last.join() === 'active,8' && userPath.status === 'completed'
+        && sum.pausedDays === 27 && sum.duration === 8 && sum.plannedSessions === 32 || { before, ok, p, waiting, back, last, st: userPath.status, sum };
+    """,
+    'nothing is due while paused; the day of the return is due again': r"""
+      fresh(); at(2026, 12, 16);     // a Wednesday
+      const due = getTodayPathWorkout();
+      pausePath('2026-12-16'); const off = getTodayPathWorkout();
+      at(2026, 12, 21); resumePath(); const back = getTodayPathWorkout();
+      at(2026, 12, 18); const past = getTodayPathWorkout();   // a day inside the finished pause
+      return due.coreWorkout === 'ULF' && off.isRestDay && !off.coreWorkout && !off.addOnWorkout && back.coreWorkout === 'ULF' && past.isRestDay || { due, off, back, past };
+    """,
+    'days off are never missed sessions, and the week asks only for what is left of it': r"""
+      fresh(); at(2026, 12, 17);     // Thursday; Mon, Tue and Wed went by with nothing logged
+      const missed = (_getPathCatchUpSuggestion() || {}).missed, target = getPathAdherenceThisWeek().planned, gaps = _addOnWeekGapsNow().length;
+      pausePath('2026-12-14');
+      const whilePaused = [_getPathCatchUpSuggestion(), _getAddOnCatchUpSuggestion(), _addOnWeekGapsNow().length, getPathAdherenceThisWeek().planned];
+      resumePath();
+      const after = [_getPathCatchUpSuggestion(), _addOnWeekGapsNow().length, getPathAdherenceThisWeek().planned];
+      userPath.pauses = [{ from:'2026-12-15', to:'2026-12-17' }];   // Monday was not a day off: still missed
+      const partly = [(_getPathCatchUpSuggestion() || {}).missed, getPathAdherenceThisWeek().planned];
+      return missed === 2 && target === 4 && gaps === 1 && JSON.stringify(whilePaused) === '[null,null,0,0]' && JSON.stringify(after) === '[null,0,1]' && JSON.stringify(partly) === '[1,2]'
+        || { missed, target, gaps, whilePaused, after, partly };
+    """,
+    'a pause can start any day from the Path\'s first to today, never inside an earlier one': r"""
+      fresh(); at(2026, 12, 22);
+      const no = ['2026-11-01', '2026-12-23', '', 'x', null].map(d => pausePath(d));
+      const untouched = !('pauses' in userPath) && saved === 0;
+      const first = _pauseFromError(userPath, '2026-11-02', '2026-12-22');
+      userPath.pauses = [{ from:'2026-12-01', to:'2026-12-08' }];
+      const inside = pausePath('2026-12-07'), why = _pauseFromError(userPath, '2026-12-07', '2026-12-22'), onReturn = pausePath('2026-12-08');
+      const moved = pausePath('2026-12-20');      // correcting the start replaces it, it doesn't add another
+      const n = JSON.stringify(userPath.pauses);
+      return no.every(x => x === false) && untouched && first === null && !inside && /came back.*8 Dec/.test(why) && onReturn && moved
+        && n === '[{"from":"2026-12-01","to":"2026-12-08"},{"from":"2026-12-20","to":null}]' || { no, untouched, first, inside, why, onReturn, moved, n };
+    """,
+    'paused and resumed on one day leaves no trace; two breaks add up': r"""
+      fresh(); at(2026, 12, 10); const was = JSON.stringify(userPath);
+      pausePath('2026-12-10'); resumePath();
+      const same = !('pauses' in userPath) && userPath.endDate === '2026-12-28';
+      pausePath('2026-12-08'); resumePath();                 // 2 days
+      at(2026, 12, 20); pausePath('2026-12-15'); resumePath();  // 5 days
+      const end = userPath.endDate, wk = userPath.currentWeek;
+      changePathDuration(10);
+      return same && end === '2027-01-04' && wk === 6 && userPath.endDate === '2027-01-18' && userPath.pauses.length === 2 || { was, same, end, wk, end10: userPath.endDate, p: userPath.pauses };
+    """,
+    'a pause takes no credit: a Path workout during it counts, an activity or extra does not': r"""
+      fresh(); at(2026, 12, 18);
+      completedSessions = [on(2026,12,9,'Upper'), on(2026,12,15,'Lower'), on(2026,12,16,'Pilates',{ manualActivity:true }), on(2026,12,17,'Push A',{ adhoc:true })];
+      pausePath('2026-12-14');
+      const a = getPathAdherenceThisWeek(), so = _pathAdherenceSoFar(userPath.startDate, 4, completedSessions, _pathSessionCounter(), new Date(), userPath.pauses);
+      return a.completed === 1 && a.planned === 0 && a.pct === 0 && so.sessions.length === 2 || { a, so };
+    """,
+    'adherence plans nothing for the days off': r"""
+      const S = [on(2026,11,3,'Upper'), on(2026,11,5,'Lower'), on(2026,11,20,'Upper'), on(2026,11,24,'Lower')], c = () => true;
+      // off 10–19 Nov (10 days), so week 2 is Mon 9 Nov and 20–25 Nov
+      const P = [{ from:'2026-11-10', to:'2026-11-20' }];
+      const mid = _pathAdherenceSoFar('2026-11-02', 4, S, c, new Date(2026, 10, 25, 20), P);   // 13 Path days gone: one week finished
+      const two = _pathAdherenceSoFar('2026-11-02', 4, S, c, new Date(2026, 10, 26, 20), P);   // 14: two
+      const bare = _pathAdherenceSoFar('2026-11-02', 4, S, c, new Date(2026, 10, 26, 20));
+      return mid.planned === 4 && mid.done === 2 && two.planned === 8 && two.done === 4 && two.pct === 50 && bare.planned === 12 || { mid, two, bare };
+    """,
+    'breaks are counted in calendar days across both clock changes': r"""
+      const oct = { startDate:'2026-10-05', duration:8, pauses:[{ from:'2026-10-24', to:'2026-10-26' }] }, mar = { startDate:'2026-03-02', duration:8, pauses:[{ from:'2026-03-28', to:'2026-03-30' }] };
+      const us = { startDate:'2026-10-05', duration:8, pauses:[{ from:'2026-10-31', to:'2026-11-02' }] };
+      const r = [_pathEndDate(oct, '2026-12-01'), _pathEndDate(mar, '2026-12-01'), _pathEndDate(us, '2026-12-01'), _pausedDaysIn(oct, '2026-10-05', '2026-10-25'), _pathDaysDone(oct, '2026-10-26')];
+      return r.join() === '2026-12-02,2026-04-29,2026-12-02,1,19' || r;
+    """,
+    'the weekly briefing and Today\'s number wait too': r"""
+      fresh(); at(2026, 12, 16);
+      completedSessions = [on(2026,11,23,'Upper'), on(2026,11,25,'Lower'), on(2026,11,27,'Upper'), on(2026,11,30,'Upper'), on(2026,12,2,'Lower'), on(2026,12,4,'Upper')];
+      pausePath('2026-12-07');
+      const brief = () => _weeklyBriefing(completedSessions, Object.assign({ nowMs: Date.now(), balance: null }, _briefingPlan()));
+      const B = brief(), head = () => _todayHeadline({ nowMs: Date.now(), sessions: completedSessions, isCardio: () => false, liftHistory: () => [], lookup: () => [], pin: null, goal: null, plan: _todayPlanCtx() });
+      const H = head();
+      resumePath(); const B2 = brief();
+      return B.paused && B.planned === 0 && B.plannedSource === 'plan' && B.action.kind === 'paused' && H.kind === 'plan' && /^\d+ of 11 planned · last 4 weeks$/.test(H.sub)
+        && !B2.paused && B2.planned === 2 && B2.action.kind === 'schedule' || { B, H, B2: [B2.paused, B2.planned, B2.action] };
+    """,
+    'reminders that follow the Path stop with it; days the user picked do not': r"""
+      fresh(); at(2026, 12, 22);
+      const send = m => _pushServerPrefs({ hour:7, daysMode:m, days:[2], tz:'Europe/London' }, userPath, new Date(), 'Europe/London', ['Upper'], 'Upper', { days: 23 }).p_days;
+      const run = send('path'); pausePath('2026-12-20'); const off = [send('path'), send('custom')]; resumePath();
+      return run === 23 && off.join() === '0,2' && send('path') === 23 || { run, off, back: send('path') };
+    """,
+    'a stored or imported pause is cleaned; a good one comes back unchanged': r"""
+      fresh(); const P = x => (_sanitisePath(Object.assign({}, userPath, { pauses: x })) || {}).pauses;
+      const good = [{ from:'2026-11-10', to:'2026-11-12' }, { from:'2026-11-20', to:null }];
+      const full = JSON.stringify(Object.assign({}, userPath, { pauses: good }));
+      const same = JSON.stringify(_sanitisePath(JSON.parse(full))) === full;
+      const X = '"><img src=x onerror=alert(1)>';
+      const junk = [undefined, null, 'x', {}, [], [null, 1, 'a', { from: X, to: null }, { from:'2026-11-10', to: X }, { from:'2026-11-10', to:'2026-11-10' }, { from:'2026-11-12', to:'2026-11-10' }]].map(P);
+      const tidy = JSON.stringify(P([{ from:'2026-11-20', to:null, note: X }, { from:'2026-10-01', to:'2026-11-05' }, { from:'2026-11-04', to:'2026-11-08' }, { from:'2026-11-25', to:null }]));
+      const o = Object.assign({}, userPath, { pauses:[{ from:'2026-11-10', to:'2026-11-12' }] }); delete o.endDate;
+      const h = _sanitisePathHistory([{ id:'h1', pausedDays: X }])[0].pausedDays;
+      return same && junk.every(x => x === undefined) && tidy === '[{"from":"2026-11-02","to":"2026-11-05"},{"from":"2026-11-05","to":"2026-11-08"},{"from":"2026-11-20","to":null}]'
+        && _sanitisePath(o).endDate === '2026-12-30' && h === 0 || { same, junk, tidy, end: _sanitisePath(o).endDate, h };
+    """,
+    'what the sheet and the card say': r"""
+      fresh(); at(2026, 12, 22);
+      const s = _pauseSummary(userPath, '2026-12-14', '2026-12-22', 0), one = _pauseSummary(userPath, '2026-12-21', '2026-12-22', 1), now = _pauseSummary(userPath, '2026-12-22', '2026-12-22', 0);
+      const none = _pathPausedCardHtml(); pausePath('2026-12-14'); const card = _pathPausedCardHtml();
+      return s === '8 days off so far. Your Path waits at week 7 of 8.' && one === '1 day off so far. Your Path waits at week 8 of 8. The Path workout you logged since then still counts.'
+        && now === 'Your Path waits at week 8 of 8.' && none === '' && /Since Mon,? 14 Dec · 8 days off/.test(card) && card.includes('onclick="resumePath()"') && card.includes('onclick="openPausePath()"') || { s, one, now, none, card };
+    """,
+}
+
+def gate_pause_path(html, js, sql=None):
+    problems = []
+    if sql is None: sql = open(os.path.join(ROOT, 'supabase', 'push_reminders.sql'), encoding='utf-8').read()
+    fns = [extract_decl(js, n) for n in PAUSE_FNS]
+    consts = [extract_const_line(js, n) for n in ('_PATH_WEEKDAYS', 'TODAY_WINDOW_DAYS', 'PUSH_WEEKDAYS', 'PUSH_LABELS')]
+    missing = [n for n, f in zip(PAUSE_FNS + ['_PATH_WEEKDAYS', 'TODAY_WINDOW_DAYS', 'PUSH_WEEKDAYS', 'PUSH_LABELS'], fns + consts) if not f]
+    if missing: problems.append('could not extract: ' + ', '.join(missing))
+    elif not os.path.exists(JSC): problems.append(f'jsc not found at {JSC}')
+    else:
+        base = JSC_CONSOLE + PAUSE_STUBS + '\n'.join(consts) + '\n' + '\n'.join(fns) + '\n'
+        for tz in ('Europe/London', 'America/Los_Angeles'):
+            problems += [f'(TZ={tz}) ' + f for f in _run_jsc_scenarios(base, PAUSE_SCENARIOS, env={'TZ': tz})]
+    # wiring the scenarios cannot reach
+    body = lambda n: extract_decl(js, n) or ''
+    tw, tab = body('renderTodayWithPath'), body('_renderPathTabActive')
+    if 'if(paused) html += _pathPausedCardHtml();' not in tw or '${paused ? _pathPausedCardHtml() : ' not in tab: problems.append('Today and the Path tab must both show the pause card (with Resume) while paused')
+    pb = tw[tw.find('// ── PAUSED ──'):tw.find('// ── REST DAY ──')]
+    if 'openActivityLog()' not in pb or 'openAdhocModal()' not in pb: problems.append('while paused, Today must still offer an activity and a library workout')
+    if "${paused ? '' : `<button type=\"button\" onclick=\"openPausePath()\"" not in tab: problems.append('the Path settings must offer Pause Path')
+    if 'new Date(), userPath.pauses);' not in tab: problems.append("the Path tab's Adherence must leave the days off out (userPath.pauses)")
+    if 'isPathPaused()' not in body('_renderDailyFocusCardInner'): problems.append("Today's focus must not set a target while paused")
+    if 'id="pausePathMod"' not in html or not re.search(r'<label for="pausePathFrom"', html): problems.append('the pause sheet needs its date field, labelled')
+    op = body('openPausePath')
+    if 'inp.max = today' not in op or 'inp.min = _pauseEarliest(userPath)' not in op: problems.append('the date field must offer the days a pause may start on')
+    if 'pausedSince' not in body('buildDashboardSummary'): problems.append('the dashboard summary must say the Path is paused')
+    if 'days between 0 and 127' not in sql or sql.count('p_days < 0 or p_days > 127') != 2 or 'where p.days > 0' not in sql:
+        problems.append('push_reminders.sql must accept 0 days (a paused Path) and never send for it')
+    for p in problems: print('  ✗ ' + p)
+    if not problems:
+        print(f'  ✓ {len(PAUSE_SCENARIOS)} scenarios in two time zones (backdating, week and end date wait, nothing due or missed, credit kept, clock changes, '
+              'briefing, reminders, cleaning) + wiring')
+    return not problems
+
+
 def main():
     html = read_index()
     # The page loads app/media.js as a file at startup (step B) and reads its maps through
     # _media(); the running app is the inline script plus that file. Gate 38 checks the loader.
     js = inline_script(html) + '\n' + open(os.path.join(ROOT, 'app', 'media.js'), encoding='utf-8').read()
     print('Max Gainz checks:')
-    print('[1/48] parse')
+    print('[1/49] parse')
     p = gate_parse(js)
-    print('[2/48] invariants')
+    print('[2/49] invariants')
     inv = gate_invariants(js)
-    print('[3/48] video map')
+    print('[3/49] video map')
     vm = gate_videomap(js)
-    print('[4/48] inline handler wiring')
+    print('[4/49] inline handler wiring')
     wi = gate_wiring(html, js)
-    print('[5/48] auth log hygiene')
+    print('[5/49] auth log hygiene')
     au = gate_authlogs(js)
-    print('[6/48] sign-out scrub')
+    print('[6/49] sign-out scrub')
     sc = gate_logout_scrub(js)
-    print('[7/48] safe rendering of user text')
+    print('[7/49] safe rendering of user text')
     sr = gate_safe_render(html, js)
-    print('[8/48] sync honesty')
+    print('[8/49] sync honesty')
     sy = gate_sync(js)
-    print('[9/48] media fallback + reminder copy')
+    print('[9/49] media fallback + reminder copy')
     mf = gate_media_fallback(js, html)
-    print('[10/48] Phase 1 session logic (last time, repeat, feedback)')
+    print('[10/49] Phase 1 session logic (last time, repeat, feedback)')
     ps = gate_phase1_session(js)
-    print('[11/48] core-journey accessibility (session + dialogs)')
+    print('[11/49] core-journey accessibility (session + dialogs)')
     ca = gate_core_a11y(html, js)
-    print('[12/48] Start today (first-use flow) + shortened Path wizard')
+    print('[12/49] Start today (first-use flow) + shortened Path wizard')
     st = gate_start_today(html, js)
-    print('[13/48] simplified navigation (default, reversible, one-time notice)')
+    print('[13/49] simplified navigation (default, reversible, one-time notice)')
     nv = gate_nav_v2(html, js)
-    print('[14/48] Progress weekly briefing')
+    print('[14/49] Progress weekly briefing')
     br = gate_briefing(html, js)
-    print('[15/48] Phase 2 AI foundation (consent, gated calls, validation, limits)')
+    print('[15/49] Phase 2 AI foundation (consent, gated calls, validation, limits)')
     ai = gate_ai_foundation(html, js)
-    print('[16/48] Phase 2 Today coach card (engine-built, undoable)')
+    print('[16/49] Phase 2 Today coach card (engine-built, undoable)')
     cc = gate_coach_card(html, js)
-    print('[17/48] Phase 2 typed sets (preview before save)')
+    print('[17/49] Phase 2 typed sets (preview before save)')
     nl = gate_nl_log(html, js)
-    print('[18/48] Phase 2 weekly AI recap + measurement')
+    print('[18/49] Phase 2 weekly AI recap + measurement')
     rc = gate_recap(html, js)
-    print('[19/48] Phase 3 offline media (download, cache versioning, fallback order)')
+    print('[19/49] Phase 3 offline media (download, cache versioning, fallback order)')
     om = gate_offline_media(html, js)
-    print('[20/48] Phase 3 programme discovery (metadata, finder, why, switch preview)')
+    print('[20/49] Phase 3 programme discovery (metadata, finder, why, switch preview)')
     dc = gate_discovery(html, js)
-    print('[21/48] Phase 3 private sharing (whitelist, viewer isolation, links, revocation)')
+    print('[21/49] Phase 3 private sharing (whitelist, viewer isolation, links, revocation)')
     sh = gate_sharing(html, js)
-    print('[22/48] Phase 3 leftovers (self-hosted Lottie, anonymous feedback, data download before deletion)')
+    print('[22/49] Phase 3 leftovers (self-hosted Lottie, anonymous feedback, data download before deletion)')
     lf = gate_leftovers(html, js)
-    print('[23/48] Phase 4 training-day reminders (opt-in, payload privacy, capability)')
+    print('[23/49] Phase 4 training-day reminders (opt-in, payload privacy, capability)')
     rm = gate_reminders(html, js)
-    print('[24/48] Phase 4 reminders server (scheduler, payload privacy, cleanup, SQL)')
+    print('[24/49] Phase 4 reminders server (scheduler, payload privacy, cleanup, SQL)')
     rs = gate_reminders_server(html, js)
-    print('[25/48] Profile & settings information model (flagged)')
+    print('[25/49] Profile & settings information model (flagged)')
     pv = gate_profile_v2(html, js)
-    print('[26/48] rollout registry + configuration in Data health')
+    print('[26/49] rollout registry + configuration in Data health')
     ro = gate_rollout(html, js)
-    print('[27/48] Today headline metric (context-sensitive, pinnable)')
+    print('[27/49] Today headline metric (context-sensitive, pinnable)')
     tm = gate_today_metric(html, js)
-    print('[28/48] authentication forms (Enter, password managers, errors, local data kept)')
+    print('[28/49] authentication forms (Enter, password managers, errors, local data kept)')
     af = gate_auth_forms(html, js)
-    print('[29/48] product-wide accessibility (click targets, state, dialog names)')
+    print('[29/49] product-wide accessibility (click targets, state, dialog names)')
     ax = gate_a11y_product(html, js)
-    print('[30/48] offline coverage explained (what works in the gym, what removal deletes)')
+    print('[30/49] offline coverage explained (what works in the gym, what removal deletes)')
     oc = gate_offline_coverage(html, js)
-    print('[31/48] feedback operational controls (bounded payloads, safe retries, rate limits, receipt)')
+    print('[31/49] feedback operational controls (bounded payloads, safe retries, rate limits, receipt)')
     fo = gate_feedback_ops(html, js)
-    print('[32/48] controlled AI beta (cohort, explanations, outcomes, failure review)')
+    print('[32/49] controlled AI beta (cohort, explanations, outcomes, failure review)')
     ab = gate_ai_beta(html, js)
-    print('[33/48] extracted modules (app/rollout.js: verbatim bundle, works standalone, one source of truth)')
+    print('[33/49] extracted modules (app/rollout.js: verbatim bundle, works standalone, one source of truth)')
     md = gate_modules(html, js)
-    print('[34/48] sync module (app/sync.js: verbatim bundle, no duplicate declarations, works standalone)')
+    print('[34/49] sync module (app/sync.js: verbatim bundle, no duplicate declarations, works standalone)')
     sm = gate_sync_module(html, js)
-    print('[35/48] session module (app/session.js: state, pure session logic and transitions, works standalone)')
+    print('[35/49] session module (app/session.js: state, pure session logic and transitions, works standalone)')
     ss = gate_session_module(html, js)
-    print('[36/48] AI modules (app/ai-validators.js one source for app + server; app/ai.js client works standalone)')
+    print('[36/49] AI modules (app/ai-validators.js one source for app + server; app/ai.js client works standalone)')
     am = gate_ai_module(html, js)
-    print('[37/48] rules module (app/rules.js: data contracts + pure training rules, works standalone)')
+    print('[37/49] rules module (app/rules.js: data contracts + pure training rules, works standalone)')
     ru = gate_rules_module(html, js)
-    print('[38/48] module files (sw.js precaches + serves app modules; lazy candidates data-only; page still inlined)')
+    print('[38/49] module files (sw.js precaches + serves app modules; lazy candidates data-only; page still inlined)')
     mf2 = gate_module_files(html, js)
-    print('[39/48] build-credit saver (Netlify ignore: skip non-site changes and non-release previews)')
+    print('[39/49] build-credit saver (Netlify ignore: skip non-site changes and non-release previews)')
     bi = gate_build_ignore()
-    print('[40/48] calendar icons show the real date (no fixed "July 17" emoji)')
+    print('[40/49] calendar icons show the real date (no fixed "July 17" emoji)')
     ci = gate_calendar_icons(html, js)
-    print('[41/48] add-on catch-up (missed add-on offered on rest days; one weekly count)')
+    print('[41/49] add-on catch-up (missed add-on offered on rest days; one weekly count)')
     ac = gate_addon_catchup(html, js)
-    print('[42/48] themes share one look (palettes only, one tonal ladder, clean switching)')
+    print('[42/49] themes share one look (palettes only, one tonal ladder, clean switching)')
     th = gate_themes(html, js)
-    print('[43/48] Today after the session (one done card, highlights, week sets, next up; without a Path, the list is what was logged)')
+    print('[43/49] Today after the session (one done card, highlights, week sets, next up; without a Path, the list is what was logged)')
     ta = gate_today_after(html, js)
-    print('[44/48] a workout in progress is never lost (kept across restarts, asked before replacing, no mid-workout update, swaps keep logged sets)')
+    print('[44/49] a workout in progress is never lost (kept across restarts, asked before replacing, no mid-workout update, swaps keep logged sets)')
     wk = gate_workout_kept(html, js)
-    print('[45/48] sync audit batch B, page side (delete by reference, backdated times, local dates, full device, photo size)')
+    print('[45/49] sync audit batch B, page side (delete by reference, backdated times, local dates, full device, photo size)')
     bb = gate_batchb_page(html, js)
-    print('[46/48] privacy audit batch C (account deletion incl. login, video element, sign-out ends the session, Path/emoji cleaning, HIIT list)')
+    print('[46/49] privacy audit batch C (account deletion incl. login, video element, sign-out ends the session, Path/emoji cleaning, HIIT list)')
     pc = gate_privacy_batchc(html, js)
-    print('[47/48] numbers audit batch D (XP and streaks, achievements, Path dates and counts, core circuits, PR, swipe, locked clocks, body weight)')
+    print('[47/49] numbers audit batch D (XP and streaks, achievements, Path dates and counts, core circuits, PR, swipe, locked clocks, body weight)')
     nd = gate_numbers_batchd(html, js)
-    print('[48/48] demo name aliases (a template\'s spelling still finds its demo; names without one are listed)')
+    print('[48/49] demo name aliases (a template\'s spelling still finds its demo; names without one are listed)')
     ma = gate_media_aliases(html, js)
+    print('[49/49] pausing a Path (backdated start, everything waits, nothing owed, other workouts still logged)')
+    pp = gate_pause_path(html, js)
     print()
-    if p and inv and vm and wi and au and sc and sr and sy and mf and ps and ca and st and nv and br and ai and cc and nl and rc and om and dc and sh and lf and rm and rs and pv and ro and tm and af and ax and oc and fo and ab and md and sm and ss and am and ru and mf2 and bi and ci and ac and th and ta and wk and bb and pc and nd and ma:
+    if p and inv and vm and wi and au and sc and sr and sy and mf and ps and ca and st and nv and br and ai and cc and nl and rc and om and dc and sh and lf and rm and rs and pv and ro and tm and af and ax and oc and fo and ab and md and sm and ss and am and ru and mf2 and bi and ci and ac and th and ta and wk and bb and pc and nd and ma and pp:
         print('✅ ALL CHECKS PASSED'); return 0
     print('❌ CHECKS FAILED'); return 1
 
