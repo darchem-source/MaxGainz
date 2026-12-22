@@ -542,6 +542,7 @@ html[data-theme] .pth-sub { font-size:13px; color:var(--text2); margin-top:4px; 
 .pth-day.done .pth-l { color:var(--green); }
 .pth-day.missed { border-style:dashed; border-color:rgba(var(--orange-rgb),0.7); }
 .pth-day.missed .pth-l { color:var(--orange); font-size:10px; white-space:nowrap; overflow-wrap:normal; }
+.pth-day.paused .pth-l { font-size:10px; white-space:nowrap; overflow-wrap:normal; }
 .pth-day.offer .pth-l { color:var(--accent2); }
 .pth-day.today { border-color:var(--accent); box-shadow:0 0 12px rgba(var(--accent-rgb),0.35); }
 .pth-day.today .pth-d { color:var(--accent); }
@@ -1043,7 +1044,7 @@ button.sess-row { width:100%; text-align:left; font-family:inherit; color:inheri
 .st-skip { display:block; width:100%; background:transparent; border:none; color:var(--text2); font-family:inherit; font-size:13px; padding:12px; cursor:pointer; text-decoration:underline; text-underline-offset:3px; min-height:44px; }
 .st-need { font-size:12px; color:var(--orange, #ff8c42); margin:-6px 0 8px; }
 .st-secondary[hidden] { display:none; }
-#shareSheetBody .btn-p:disabled, #libCards .btn-p:disabled { opacity:.45; cursor:default; }
+#shareSheetBody .btn-p:disabled, #libCards .btn-p:disabled, #pausePathSave:disabled { opacity:.45; cursor:default; }
 .st-secondary { display:block; width:100%; margin-top:8px; padding:13px; background:var(--surface2); border:0.5px solid var(--border); border-radius:12px; color:var(--text); font-family:inherit; font-size:14px; font-weight:700; cursor:pointer; min-height:48px; }
 .st-days { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:14px; }
 .st-day { font-size:12px; font-weight:700; padding:6px 10px; border-radius:999px; background:var(--surface2); border:0.5px solid var(--border); color:var(--text2); }
@@ -2726,6 +2727,21 @@ details.pf-sec:not([open]){gap:0;}
     <div style="font-size:12px;color:var(--text2);margin-bottom:12px;">Ranked by what makes sense after your recent sessions — but it's your call.</div>
     <div id="dayPickerBody" style="max-height:55vh;overflow-y:auto;"></div>
     <button onclick="document.getElementById('dayPickerMod').classList.remove('open')" style="width:100%;margin-top:12px;background:var(--surface2);border:0.5px solid var(--border);border-radius:10px;padding:12px;font-size:14px;font-weight:700;color:var(--text2);cursor:pointer;">Cancel</button>
+  </div>
+</div>
+
+<!-- PAUSE THE PATH (start a break, or correct when it began) -->
+<div class="modal-ov" id="pausePathMod" onclick="if(event.target===this)closePausePath()">
+  <div class="modal" style="max-width:360px;" aria-labelledby="pausePathTitle">
+    <div class="modal-handle"></div>
+    <div id="pausePathTitle" style="font-size:17px;font-weight:800;margin-bottom:16px;">Pause your Path</div>
+    <p id="pausePathIntro" style="font-size:13px;color:var(--text2);line-height:1.5;margin:-10px 0 16px;">Nothing is due while you're away, and your Path ends later by the days you're off. You can still log any workout.</p>
+    <label for="pausePathFrom" style="display:block;font-size:12px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;">First day off</label>
+    <input id="pausePathFrom" type="date" oninput="onPauseFromChange()" aria-describedby="pausePathInfo"
+      style="width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:11px 12px;font-size:16px;color:var(--text);box-sizing:border-box;" />
+    <div id="pausePathInfo" aria-live="polite" style="font-size:12px;line-height:1.5;color:var(--text2);margin:10px 0 16px;min-height:36px;"></div>
+    <button type="button" class="btn-p" id="pausePathSave" style="width:100%;" onclick="savePausePath()">Pause Path</button>
+    <button type="button" onclick="closePausePath()" style="width:100%;margin-top:8px;background:transparent;border:none;padding:12px;font-size:14px;font-weight:700;color:var(--text2);cursor:pointer;">Cancel</button>
   </div>
 </div>
 
@@ -7757,6 +7773,21 @@ function _pathNum(v){
 }
 function _pathDays(a){ return Array.isArray(a) ? a.filter(d => _PATH_WEEKDAYS.indexOf(d) !== -1) : []; }
 function _isPathObj(v){ return !!v && typeof v === 'object' && !Array.isArray(v); }
+// A Path's pauses → in date order, never overlapping, none before its start;
+// one still running (to: null) can only be the last. Anything else is left out.
+function _cleanPathPauses(a, startDate){
+  const out = [];
+  (Array.isArray(a) ? a : []).filter(p => _isPathObj(p) && _pathYMD(p.from) && (p.to == null || _pathYMD(p.to)))
+    .sort((x, y) => x.from < y.from ? -1 : x.from > y.from ? 1 : 0)
+    .forEach(p => {
+      const last = out[out.length - 1], to = p.to || null;
+      if(last && !last.to) return;
+      let from = p.from < startDate ? startDate : p.from;
+      if(last && from < last.to) from = last.to;
+      if(!to || to > from) out.push({ from, to });
+    });
+  return out;
+}
 // The active Path → a cleaned copy, or null.
 function _sanitisePath(p){
   if(!_isPathObj(p) || !_pathToken(p.programme) || !_pathYMD(p.startDate)) return null;
@@ -7764,7 +7795,11 @@ function _sanitisePath(p){
   if(duration === null) return null;
   const o = Object.assign({}, p, { duration });
   if('id' in o && !_pathToken(o.id)) delete o.id;
-  if(!_pathYMD(o.endDate)) o.endDate = getPathEndDate(o.startDate, duration);
+  if('pauses' in o){
+    const ps = _cleanPathPauses(o.pauses, o.startDate);
+    if(ps.length) o.pauses = ps; else delete o.pauses;
+  }
+  if(!_pathYMD(o.endDate)) o.endDate = _pathEndDate(o);
   if('status' in o && o.status !== 'active' && o.status !== 'completed') o.status = 'active';
   const cs = _isPathObj(o.coreSchedule) ? o.coreSchedule : {};
   const days = _pathDays(cs.preferredDays);
@@ -7791,7 +7826,7 @@ function _sanitisePathHistory(arr){
     if('hiitSeries' in o && o.hiitSeries !== null && !_pathToken(o.hiitSeries)) o.hiitSeries = null;
     ['startDate', 'endDate', 'completedDate'].forEach(k => { if(k in o && !_pathYMD(o[k])) delete o[k]; });
     if('duration' in o){ const d = _pathInt(o.duration, 1, 52); if(d === null) delete o.duration; else o.duration = d; }
-    ['sessions', 'adhocSessions', 'volume', 'minutes', 'plannedSessions'].forEach(k => { if(k in o) o[k] = _pathNum(o[k]) || 0; });
+    ['sessions', 'adhocSessions', 'volume', 'minutes', 'plannedSessions', 'pausedDays'].forEach(k => { if(k in o) o[k] = _pathNum(o[k]) || 0; });
     if('adherencePct' in o && o.adherencePct !== null){ const a = _pathNum(o.adherencePct); o.adherencePct = (a !== null && a <= 100) ? a : null; }
     if('celebrated' in o) o.celebrated = o.celebrated === true;
     out.push(o);
@@ -8770,7 +8805,7 @@ function dismissReminderToday(){
 function renderTrainingReminder(){
   const el = document.getElementById('todayReminder');
   if(!el) return;
-  if(_isReminderDismissedToday()){ el.style.display = 'none'; return; }
+  if(_isReminderDismissedToday() || isPathPaused()){ el.style.display = 'none'; return; }   // away from the gym: nothing is overdue
   const r = getTrainingReminder();
   if(!r){ el.style.display = 'none'; return; }
   el.style.display = 'block';
@@ -8987,6 +9022,8 @@ function _pushPathDays(path){
 function _pushActivePath(){
   try { return (typeof isPathActive === 'function' && isPathActive() && userPath) ? userPath : null; } catch(e){ return null; }
 }
+// Reminders that follow a paused Path wait with it; days the user picked don't.
+function _pushOnBreak(p, path){ return p.daysMode === 'path' && !!_openPause(path); }
 // The days reminders go out on: the Path's days when following it (and a Path
 // is active), otherwise the user's own pick.
 function _pushEffectiveDays(p, path){
@@ -9118,12 +9155,13 @@ function _pushCardHtml(st){
   const p = st.prefs;
   const on = p.enabled && st.cap === 'ok';
   const days = _pushEffectiveDays(p, st.pathDaysPath);
+  const onBreak = _pushOnBreak(p, st.pathDaysPath);
   const hasPath = st.pathDays.length > 0;
   const head = `
     <div style="display:flex;align-items:center;gap:10px;">
       <div style="flex:1;min-width:0;">
         <div id="pushCardTitle" style="font-size:13px;font-weight:800;color:var(--text);">⏰ Training-day reminders</div>
-        <div style="font-size:11px;color:var(--text2);margin-top:2px;">${on ? 'On · ' + esc(_pushHourLabel(p.hour)) + ' · ' + esc(_pushDaysText(days)) : 'Off'}</div>
+        <div style="font-size:11px;color:var(--text2);margin-top:2px;">${!on ? 'Off' : onBreak ? 'On · waiting for you to resume your Path' : 'On · ' + esc(_pushHourLabel(p.hour)) + ' · ' + esc(_pushDaysText(days))}</div>
       </div>
       ${st.cap === 'ok' ? `<button type="button" id="pushToggleBtn" role="switch" aria-checked="${on ? 'true' : 'false'}" aria-labelledby="pushCardTitle" onclick="pushToggleReminders()" ${st.busy ? 'disabled' : ''} style="flex-shrink:0;width:52px;height:30px;border-radius:15px;border:none;cursor:pointer;position:relative;background:${on ? 'var(--accent2)' : 'var(--border)'};"><span aria-hidden="true" style="position:absolute;top:3px;left:${on ? '25px' : '3px'};width:24px;height:24px;border-radius:50%;background:#fff;transition:left .15s;"></span></button>` : ''}
     </div>`;
@@ -9228,6 +9266,12 @@ function pushToggleDay(d){
   _pushSavePrefs(p);
   _pushPrefsChanged();
 }
+// The Path was paused or resumed: reminders that follow it stop or start again.
+function _pushPathPauseChanged(){
+  const p = _pushLoadPrefs();
+  if(p.enabled && p.daysMode === 'path'){ p.dirty = true; _pushSavePrefs(p); }
+  _pushPrefsChanged();
+}
 // Settings changed: redraw now, then update the account's copy (if on).
 function _pushPrefsChanged(){
   renderRemindersCard();
@@ -9281,6 +9325,7 @@ function _pushServerPrefs(p, path, now, tz, cycle, nextPick, sp){
   // own pick, else the account's. Never 0 (that would stop the whole account).
   let days = _pushDaysMask(_pushEffectiveDays(p, path));
   if(!days && sp && Number.isInteger(sp.days) && sp.days > 0) days = sp.days;
+  if(_pushOnBreak(p, path)) days = 0;   // the exception: a paused Path stops them until it resumes
   const labels = path ? _pushDayLabels(path, now, cycle, nextPick)
                : (sp && Array.isArray(sp.labels) && sp.labels.length === 7 && sp.labels.every(l => PUSH_LABELS.indexOf(l) !== -1) ? sp.labels.slice() : _pushDayLabels(null, now));
   return { p_hour: p.hour, p_days: days, p_follow_path: p.daysMode === 'path', p_labels: labels, p_tz: p.tz || tz };
@@ -9390,7 +9435,7 @@ async function _pushSubscribe(p){
   }
   if(!p.tz) p.tz = _pushTz();
   const body = _pushPrefsBody(p, sp);
-  if(!body.p_days){ await undo(); return { ok: false, reason: 'days' }; }
+  if(!body.p_days && !_pushOnBreak(p, _pushActivePath())){ await undo(); return { ok: false, reason: 'days' }; }
   if(!body.p_tz){ await undo(); return { ok: false, reason: 'tz' }; }
   const r = await _pushRpc('push_subscribe', Object.assign({ p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth, p_origin: location.origin }, body));
   if(!r.ok){ await undo(); return { ok: false, reason: r.missing ? 'missing' : ((r.res && r.res.reason === 'tz') ? 'tz' : 'sync') }; }
@@ -19522,7 +19567,7 @@ function _renderActivePathSection(){
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:10px;">
         <div style="flex:1;min-width:0;">
           <div style="font-size:17px;font-weight:800;color:var(--text);">${name}</div>
-          <div style="font-size:12px;color:var(--text2);margin-top:2px;">Week ${week} of ${esc(userPath.duration)}</div>
+          <div style="font-size:12px;color:var(--text2);margin-top:2px;">Week ${week} of ${esc(userPath.duration)}${isPathPaused() ? ' · paused' : ''}</div>
         </div>
         <button onclick="goTab('path',document.getElementById('nav-path'))" style="background:rgba(var(--accent-rgb),0.12);border:1px solid rgba(var(--accent-rgb),0.4);border-radius:8px;padding:6px 12px;font-size:11px;font-weight:800;color:var(--accent);cursor:pointer;white-space:nowrap;">Open Path →</button>
       </div>
@@ -20825,13 +20870,16 @@ function _todayHeadline(ctx){
   const p = ctx.plan;
   if(p && p.kind === 'path' && p.perWeek > 0){
     const start = Math.max(from, isFinite(p.startMs) ? p.startMs : from);
-    const days = (now - start) / 864e5;
-    if(days < 7) return { kind:'plan-new', label:p.name || 'Your plan', value:null, unit:'', headline:'Week 1', sub:'Adherence shows after your first full week' };
-    const planned = Math.max(1, Math.round(p.perWeek * days / 7));
-    const done = gym.filter(x => new Date(x.date).getTime() >= start && (typeof p.counts !== 'function' || p.counts(x))).length;   // an Extra session is not the plan's
-    const wk = Math.round(days / 7);
-    return { kind:'plan', label:'Plan adherence', value:String(Math.min(100, Math.round(done / planned * 100))), unit:'%', headline:'',
-      sub: done + ' of ' + planned + ' planned · last ' + wk + ' week' + (wk === 1 ? '' : 's') };
+    const off = typeof p.daysOff === 'function' ? p.daysOff(start) : 0;   // days on a pause: nothing was planned
+    const days = (now - start) / 864e5 - off;
+    if(days < 7 && !off) return { kind:'plan-new', label:p.name || 'Your plan', value:null, unit:'', headline:'Week 1', sub:'Adherence shows after your first full week' };
+    if(days >= 7){   // else a break took most of the window: too little plan to judge
+      const planned = Math.max(1, Math.round(p.perWeek * days / 7));
+      const done = gym.filter(x => new Date(x.date).getTime() >= start && (typeof p.counts !== 'function' || p.counts(x))).length;   // an Extra session is not the plan's
+      const wk = Math.round((now - start) / 864e5 / 7);
+      return { kind:'plan', label:'Plan adherence', value:String(Math.min(100, Math.round(done / planned * 100))), unit:'%', headline:'',
+        sub: done + ' of ' + planned + ' planned · last ' + wk + ' week' + (wk === 1 ? '' : 's') };
+    }
   }
   if(p && p.kind === 'custom' && Array.isArray(p.days) && p.days.length){
     const last = gym.slice().sort((a, b) => new Date(b.date) - new Date(a.date)).find(x => p.days.indexOf(x.day) !== -1);
@@ -20862,7 +20910,8 @@ function _todayIsCardio(x){
 function _todayPlanCtx(){
   if(typeof isPathActive === 'function' && isPathActive() && userPath){
     let name = ''; try { name = getPathDisplayName(userPath); } catch(e){}
-    return { kind:'path', name, perWeek:_plannedPerWeek(userPath), startMs:new Date(userPath.startDate + 'T00:00:00').getTime(), counts:_pathSessionCounter() };
+    return { kind:'path', name, perWeek:_plannedPerWeek(userPath), startMs:new Date(userPath.startDate + 'T00:00:00').getTime(), counts:_pathSessionCounter(),
+      daysOff: ms => _pausedDaysIn(userPath, _localYMD(new Date(ms)), _localYMD(new Date())) };
   }
   const cw = (typeof customWorkouts !== 'undefined' && Array.isArray(customWorkouts)) ? customWorkouts.find(w => w && w.name === todayProg) : null;
   if(cw && Array.isArray(cw.subcategories)) return { kind:'custom', name:cw.name, days:cw.subcategories.map(d => d && d.name).filter(Boolean) };
@@ -22555,7 +22604,7 @@ function _shareWeekSnapshot(B, sessions, opts, nowMs){
     v: 1, kind: 'week',
     weekStart: _shareLocalDate(ws),
     done: B ? B.done : gym.length,
-    planned: B && B.plannedSource === 'plan' ? B.planned : null,
+    planned: B && B.plannedSource === 'plan' && B.planned > 0 ? B.planned : null,
     trendPct: (o.trend && B && B.trend) ? B.trend.pct : null,
     newPBs: (o.pbs && B) ? (B.newPBs || []).map(p => ({ name: name(p.name), weight: o.weights ? _shareNum(p.weight, 2) : null })) : [],
     sessions: o.sessions ? gym.slice(0, 14).map(s => ({ date: _shareLocalDate(_sessTime(s)), title: _shareDayTitle(s.day, !!o.ownNames) })) : [],
@@ -25637,7 +25686,7 @@ function _briefingPlan(){
   const planned = _plannedPerWeek(p);
   if(!planned) return { planned: null };
   const start = new Date(p.startDate + 'T00:00:00').getTime(), onPath = _pathSessionCounter();
-  return { planned, counts: s => onPath(s) && !(_sessTime(s) < start) };
+  return { planned: _pathDueInWeek(p, planned, _weekStartMs()), paused: !!_openPause(p), counts: s => onPath(s) && !(_sessTime(s) < start) };
 }
 // Pure: local Monday 00:00 of the week containing nowMs (now when omitted).
 function _weekStartMs(nowMs){
@@ -25676,8 +25725,11 @@ function _weeklyBriefing(sessions, opts){
   const counts = typeof o.counts === 'function' ? o.counts : () => true;   // which sessions count toward the plan
   const done = gym.filter(s => _sessTime(s) >= ws && counts(s)).length;
   const activities = list.filter(s => s.manualActivity && _sessTime(s) >= ws).length;
-  const planned = Number(o.planned) > 0 ? Number(o.planned) : 3;
-  const plannedSource = Number(o.planned) > 0 ? 'plan' : 'default';
+  // 0 = a Path whose training days this week all fall on a pause: nothing is due.
+  const fromPlan = Number(o.planned) > 0 || o.planned === 0;
+  const planned = fromPlan ? Number(o.planned) : 3;
+  const plannedSource = fromPlan ? 'plan' : 'default';
+  const paused = o.paused === true;
   const daysLeft = Math.max(0, 6 - Math.floor((now - ws) / DAY));   // days after today
   // Trend: last full week's volume vs the average of the three before it.
   const vol = k => gym.filter(s => { const t = _sessTime(s); return t >= ws - k * WEEK && t < ws - (k - 1) * WEEK; })
@@ -25702,12 +25754,13 @@ function _weeklyBriefing(sessions, opts){
   const left = Math.max(0, planned - done);
   let action;
   if(!gym.length) action = { kind:'start', text:'Log your first workout — this briefing fills in from there.' };
+  else if(paused) action = { kind:'paused', text:'Your Path is paused, so nothing is due. Log what you do while you\'re away, and resume when you\'re back.' };
   else if(left > 0 && left <= daysLeft + 1) action = { kind:'schedule', text:`Fit in ${left} more session${left === 1 ? '' : 's'} by Sunday to hit your ${planned}.` };
   else if(left > 0) action = { kind:'schedule', text:`${left} sessions to go with ${daysLeft + 1} day${daysLeft === 0 ? '' : 's'} left — do what you can; one session keeps the habit alive.` };
   else if(underTrained) action = { kind:'balance', text:`Add ${underTrained.exs.join(' or ')} next week — ` + (underTrained.pct > 0 ? `${underTrained.label} is only ${underTrained.pct}% of your training.` : `you haven't trained ${underTrained.label.toLowerCase()} lately.`) };
   else if(newPBs.length) action = { kind:'progress', text:'Repeat your new top weights once more next week before adding load.' };
   else action = { kind:'keep', text:'Week done — keep the same schedule next week.' };
-  return { weekStartMs:ws, done, planned, plannedSource, activities, daysLeft, trend, newPBs, underTrained,
+  return { weekStartMs:ws, done, planned, plannedSource, paused, activities, daysLeft, trend, newPBs, underTrained,
            balanced: !smallSample && !!b && b.level === 0, action, smallSample, sampleNote, empty: gym.length === 0 };
 }
 
@@ -25733,7 +25786,7 @@ function renderWeeklyBriefing(){
     </div>`;
     return;
   }
-  const pct = Math.min(100, Math.round(B.done / B.planned * 100));
+  const pct = B.planned > 0 ? Math.min(100, Math.round(B.done / B.planned * 100)) : 0;
   const trendTxt = B.trend ? B.trend.text : 'Not enough full weeks yet to call a trend.';
   const pbTxt = B.newPBs.length
     ? B.newPBs.map(p => `${esc(p.name)} ${esc(_fmtKg(p.weight))} kg <span style="color:var(--green);">(+${esc(_fmtKg(p.weight - p.prev))})</span>`).join('<br>')
@@ -25745,15 +25798,15 @@ function renderWeeklyBriefing(){
     : 'Nothing under-trained stands out.';
   const recap = (typeof _renderRecap === 'function') ? _renderRecap(B) : '';
   // The count is drawn as a ring.
-  const ringLbl = `${B.done} of ${B.planned} planned session${B.planned === 1 ? '' : 's'} done`;
-  const ring = `<div class="brief-ring" role="img" aria-label="${esc(ringLbl)}"><svg viewBox="0 0 116 116" aria-hidden="true"><circle class="rt" cx="58" cy="58" r="50"/>${pct > 0 ? `<circle class="rf" cx="58" cy="58" r="50" stroke-dasharray="${(pct * 3.1416).toFixed(1)} 314.2" transform="rotate(-90 58 58)"/>` : ''}</svg><div class="brief-ring-c" aria-hidden="true"><b>${B.done}</b><span>of ${B.planned} planned</span></div></div>`;
+  const ringLbl = B.planned > 0 ? `${B.done} of ${B.planned} planned session${B.planned === 1 ? '' : 's'} done` : `${B.done} session${B.done === 1 ? '' : 's'} done, none due`;
+  const ring = `<div class="brief-ring" role="img" aria-label="${esc(ringLbl)}"><svg viewBox="0 0 116 116" aria-hidden="true"><circle class="rt" cx="58" cy="58" r="50"/>${pct > 0 ? `<circle class="rf" cx="58" cy="58" r="50" stroke-dasharray="${(pct * 3.1416).toFixed(1)} 314.2" transform="rotate(-90 58 58)"/>` : ''}</svg><div class="brief-ring-c" aria-hidden="true"><b>${B.done}</b><span>${B.planned > 0 ? `of ${B.planned} planned` : 'none due'}</span></div></div>`;
   const left = B.planned - B.done;
-  const statusTxt = left <= 0 ? 'Week done' : B.done === 0 ? 'Not started yet' : `${left} to go`;
+  const statusTxt = B.paused ? 'Path paused' : !B.planned ? 'Nothing due this week' : left <= 0 ? 'Week done' : B.done === 0 ? 'Not started yet' : `${left} to go`;
   el.innerHTML = `${pathDone}<div id="recapSlot" aria-live="polite">${recap}</div><div class="brief-card">
     <div class="brief-head"><h2 class="brief-title" id="briefTitle">Your week</h2><span class="brief-range">${esc(fmt(ws))} – ${esc(fmt(we))}</span></div>
     <div class="brief-prog">${ring}<div style="flex:1;min-width:0;">
     <div class="brief-status">${esc(statusTxt)}</div>
-    <div class="brief-sub">${B.plannedSource === 'plan' ? 'Planned from your Path' : 'Default target of 3 — start a Path in Plan to set your own'}${B.activities ? ` · +${B.activities} other activit${B.activities === 1 ? 'y' : 'ies'}` : ''}</div>
+    <div class="brief-sub">${B.planned > 0 ? (B.plannedSource === 'plan' ? 'Planned from your Path' : 'Default target of 3 — start a Path in Plan to set your own') : ''}${B.activities ? `${B.planned > 0 ? ' · ' : ''}+${B.activities} other activit${B.activities === 1 ? 'y' : 'ies'}` : ''}</div>
     </div></div>
     <ul class="brief-list">
       <li><span class="brief-k">Trend</span><span>${esc(trendTxt)}</span></li>
@@ -26021,16 +26074,19 @@ function renderWeekInsights(){
   wStart.setHours(0, 0, 0, 0);
   // Against the plan, so counted as the briefing and the Path tab count it
   // (an Extra session is not the Path's).
-  let weeklyTarget = 3, _counts = () => true;
+  let weeklyTarget = 3, _counts = () => true, _noTarget = false;
   try {
     const _bp = _briefingPlan();
     if(_bp.planned){ weeklyTarget = _bp.planned; _counts = _bp.counts; }
+    _noTarget = !!_bp.paused || _bp.planned === 0;   // paused, or every training day this week was: no pace to keep
   } catch(e){}
   const thisWeekCount = completedSessions.filter(s => {
     const d = s.date instanceof Date ? s.date : new Date(s.date);
     return d >= wStart && !s.manualActivity && _counts(s);
   }).length;
-  if(thisWeekCount >= weeklyTarget){
+  if(_noTarget){
+    // nothing to say about pace
+  } else if(thisWeekCount >= weeklyTarget){
     insights.push({text: `🔥 Hit your weekly target — ${thisWeekCount}/${weeklyTarget} sessions logged. Anything extra is a bonus.`, target:'habits'});
   } else if(thisWeekCount === 0){
     const todayIdx = (new Date().getDay() + 6) % 7; // Mon=0
@@ -27994,7 +28050,9 @@ function _renderDailyFocusCard(){
 function _renderDailyFocusCardInner(){
   const now = new Date();
   let icon, title, bodyHtml, aiWorded = false, skipCard = false;
-  if(_todayGymSessionLogged() || (typeof _isTodayFocusWorkoutDone === 'function' && _isTodayFocusWorkoutDone())){
+  if(typeof isPathPaused === 'function' && isPathPaused()){
+    skipCard = true;   // on a break: no target to point at
+  } else if(_todayGymSessionLogged() || (typeof _isTodayFocusWorkoutDone === 'function' && _isTodayFocusWorkoutDone())){
     icon = '✅'; title = 'Done for today'; bodyHtml = esc('Today\'s workout is logged — great work!');
     // With a Path, Today's done card already says this (and more).
     skipCard = typeof isPathActive === 'function' && isPathActive();
@@ -28450,6 +28508,158 @@ function isPathActive() {
   return userPath !== null && userPath.status === 'active';
 }
 
+// ── PAUSES ──────────────────────────────────────────────────────────────
+// Away from the gym (holiday, work): a pause takes those days out of the Path.
+// Nothing is due on them, and its week, plan and end date wait for the user.
+// userPath.pauses = [{ from, to }], oldest first: from = the first day off, to =
+// the first day back (null while still paused). The status stays 'active'.
+// A pause never takes credit away: what is logged during one counts exactly as
+// it would have (activities and extra sessions are not the Path's; a Path
+// workout is).
+function _pathPauses(path){ return path && Array.isArray(path.pauses) ? path.pauses : []; }
+function _openPause(path){ return _pathPauses(path).find(p => p && !p.to) || null; }
+function isPathPaused(){ return isPathActive() && !!_openPause(userPath); }
+// Pure: is this date (YYYY-MM-DD) a day off?
+function _isPausedDay(path, ymd){ return _pathPauses(path).some(p => ymd >= p.from && (!p.to || ymd < p.to)); }
+// Pure: the days off from date a up to, not including, date b.
+function _pausedDaysIn(path, a, b){
+  return _pathPauses(path).reduce((n, p) => {
+    const from = p.from > a ? p.from : a, to = p.to && p.to < b ? p.to : b;
+    return n + Math.max(0, _ymdDaysBetween(from, to));
+  }, 0);
+}
+// Pure: how many Path days have gone by on that date, days off left out.
+function _pathDaysDone(path, ymd){
+  return _ymdDaysBetween(path.startDate, ymd) - _pausedDaysIn(path, path.startDate, ymd);
+}
+// Pure: the date on which n Path days have gone by. A pause still running
+// counts up to today, as if the user came back today.
+function _pathDateAfter(path, n, today){
+  const add = (ymd, k) => { const p = String(ymd).split('-').map(Number); return _localYMD(new Date(p[0], p[1] - 1, p[2] + k)); };
+  let d = add(path.startDate, n);
+  _pathPauses(path).forEach(p => { if(p.from < d) d = add(d, Math.max(0, _ymdDaysBetween(p.from, p.to || today))); });
+  return d;
+}
+// The Path's end date, moved on by its days off (getPathEndDate when it has none).
+function _pathEndDate(path, today){
+  return _pathDateAfter(path, path.duration * 7, today || _localYMD(new Date()));
+}
+// Pure: sessions due in the Mon–Sun week starting weekStartMs: the plan, less
+// its training days that fall on days off.
+function _pathDueInWeek(path, perWeek, weekStartMs){
+  if(!_pathPauses(path).length) return perWeek;
+  const lists = [(path.coreSchedule && path.coreSchedule.preferredDays) || []].concat((path.addOns || []).map(a => (a && a.preferredDays) || []));
+  let off = 0;
+  for(let i = 0; i < 7; i++){
+    const d = new Date(weekStartMs); d.setDate(d.getDate() + i);
+    if(_isPausedDay(path, _localYMD(d))) off += lists.filter(l => l.includes(_PATH_WEEKDAYS[d.getDay()])).length;
+  }
+  return Math.max(0, perWeek - off);
+}
+// The first date a pause may start on: the Path's first day, or the day the
+// user last came back.
+function _pauseEarliest(path){
+  return _pathPauses(path).reduce((min, p) => p.to && p.to > min ? p.to : min, path.startDate);
+}
+// Pure: why a pause can't start on that date, or null when it can.
+function _pauseFromError(path, from, today){
+  if(!_pathYMD(from)) return 'Pick the first day of your break.';
+  if(from > today) return 'Pick today or an earlier day.';
+  const min = _pauseEarliest(path);
+  if(from < min) return (min === path.startDate ? 'Your Path started on ' : 'You came back from your last break on ') + _shortDate(min) + '. Pick that day or later.';
+  return null;
+}
+function _shortDate(ymd){ return new Date(ymd + 'T12:00:00').toLocaleDateString('en-GB', { weekday:'short', day:'numeric', month:'short' }); }
+// Pause from that date, or move the start of the pause that is running.
+function pausePath(from){
+  if(!isPathActive() || _pauseFromError(userPath, from, _localYMD(new Date()))) return false;
+  userPath.pauses = _pathPauses(userPath).filter(p => p.to).concat({ from, to: null });
+  _pathPauseChanged();
+  return true;
+}
+// Back today: today's session is due again. A break that began today never was.
+function resumePath(){
+  const open = isPathActive() ? _openPause(userPath) : null;
+  if(!open) return;
+  const today = _localYMD(new Date());
+  const rest = _pathPauses(userPath).filter(p => p.to);
+  if(open.from < today) rest.push({ from: open.from, to: today });
+  if(rest.length) userPath.pauses = rest; else delete userPath.pauses;
+  _pathPauseChanged();
+  showToast('▶ Path resumed at week ' + getPathCurrentWeek() + '. It now ends ' + _shortDate(userPath.endDate));
+}
+function _pathPauseChanged(){
+  userPath.endDate = _pathEndDate(userPath);
+  userPath.currentWeek = getPathCurrentWeek();
+  savePathLocal();
+  cloudSaveProfile();
+  if(typeof _pushPathPauseChanged === 'function') _pushPathPauseChanged();
+  renderToday();
+  renderPathTab();
+}
+
+// ── The pause sheet: start a break, or correct when it began ──
+function openPausePath(){
+  if(!isPathActive()) return;
+  const open = _openPause(userPath), today = _localYMD(new Date());
+  document.getElementById('pausePathTitle').textContent = open ? 'When did your break start?' : 'Pause your Path';
+  document.getElementById('pausePathIntro').hidden = !!open;
+  document.getElementById('pausePathSave').textContent = open ? 'Save' : 'Pause Path';
+  const inp = document.getElementById('pausePathFrom');
+  inp.min = _pauseEarliest(userPath); inp.max = today;
+  inp.value = open ? open.from : today;
+  onPauseFromChange();
+  document.getElementById('pausePathMod').classList.add('open');
+}
+function closePausePath(){ document.getElementById('pausePathMod').classList.remove('open'); }
+// Pure: what a break from that date means so far.
+function _pauseSummary(path, from, today, pathSessions){
+  const p = Object.assign({}, path, { pauses: _pathPauses(path).filter(x => x.to).concat({ from, to: null }) });
+  const off = _ymdDaysBetween(from, today);
+  const week = Math.min(Math.floor(_pathDaysDone(p, today) / 7) + 1, path.duration);
+  return (off > 0 ? off + (off === 1 ? ' day' : ' days') + ' off so far. ' : '') + 'Your Path waits at week ' + week + ' of ' + path.duration + '.'
+    + (pathSessions > 0 ? ' The ' + (pathSessions === 1 ? 'Path workout' : pathSessions + ' Path workouts') + ' you logged since then still count' + (pathSessions === 1 ? 's' : '') + '.' : '');
+}
+function onPauseFromChange(){
+  const from = document.getElementById('pausePathFrom').value, today = _localYMD(new Date());
+  const err = _pauseFromError(userPath, from, today);
+  const info = document.getElementById('pausePathInfo');
+  if(!err){
+    const onPath = _pathSessionCounter();
+    const n = completedSessions.filter(s => onPath(s) && _localYMD(new Date(s.date)) >= from).length;
+    info.textContent = _pauseSummary(userPath, from, today, n);
+  } else info.textContent = err;
+  info.style.color = err ? 'var(--red)' : 'var(--text2)';
+  document.getElementById('pausePathSave').disabled = !!err;
+}
+function savePausePath(){
+  const from = document.getElementById('pausePathFrom').value, moved = isPathPaused();
+  if(!pausePath(from)){ onPauseFromChange(); return; }
+  closePausePath();
+  // The Path tab's Pause button is at its foot and the pause card at its head.
+  const tc = document.querySelector('.tab-content');
+  if(tc && !moved) tc.scrollTop = 0;
+  showToast(moved ? '⏸ Break now starts ' + _shortDate(from) : '⏸ Path paused. Resume it when you\'re back');
+}
+// The card on Today and on the Path tab while the Path waits.
+function _pathPausedCardHtml(){
+  const open = _openPause(userPath);
+  if(!open) return '';
+  const off = _ymdDaysBetween(open.from, _localYMD(new Date()));
+  return `
+    <div class="td-card" style="margin-top:16px;">
+      <div class="td-row">
+        <div style="min-width:0;">
+          <div class="td-title"><span aria-hidden="true">⏸</span> Path paused</div>
+          <div class="td-sub" style="margin-top:2px;">${off > 0 ? 'Since ' + esc(_shortDate(open.from)) + ' · ' + off + (off === 1 ? ' day' : ' days') + ' off' : 'Since today'}</div>
+        </div>
+        <button type="button" class="td-link" onclick="openPausePath()">Change start</button>
+      </div>
+      <p class="td-sub" style="margin:12px 0 14px;line-height:1.5;">Nothing is due while you're away. Log whatever you do, and your Path carries on where you left off.</p>
+      <button type="button" class="btn-p" style="width:100%;" onclick="resumePath()">▶ Resume Path</button>
+    </div>`;
+}
+
 // ── COMPLETED-PATH HISTORY ──────────────────────────────────────────────
 // Human-readable name for a path object (library name / HIIT series name /
 // raw programme id). Mirrors the pattern used in confirmStartPath's toast.
@@ -28483,7 +28693,9 @@ function _buildPathSummary(path){
     + (path.addOns || []).reduce((a, x) => a + (x.frequency || 0), 0);
   const planned = sessPerWeek * (path.duration || 0);
   const adherencePct = planned > 0 ? Math.min(100, Math.round((sessions / planned) * 100)) : null;
+  const pausedDays = _pausedDaysIn(path, path.startDate, path.endDate);
   return {
+    ...(pausedDays > 0 ? { pausedDays } : {}),   // why its dates span more than its weeks
     id: path.id,
     programme: path.programme,
     name: getPathDisplayName(path),
@@ -28622,7 +28834,7 @@ function _renderCompletedPathsSection(){
         <div style="font-size:22px;flex-shrink:0;">🏅</div>
         <div style="flex:1;min-width:0;">
           <div style="font-size:14px;font-weight:800;color:var(--text);">${esc(rec.name)}</div>
-          <div style="font-size:11px;color:var(--text2);margin-top:2px;">${esc(rec.duration)} weeks · ${startStr} – ${endStr}</div>
+          <div style="font-size:11px;color:var(--text2);margin-top:2px;">${esc(rec.duration)} weeks · ${startStr} – ${endStr}${rec.pausedDays > 0 ? ` · ${esc(rec.pausedDays)} day${rec.pausedDays === 1 ? '' : 's'} paused` : ''}</div>
           <div style="font-size:11px;color:var(--text2);margin-top:2px;">${esc(meta)}</div>
         </div>
       </div>`;
@@ -28639,7 +28851,7 @@ function _renderCompletedPathsSection(){
 
 function getPathCurrentWeek() {
   if (!userPath) return 1;
-  const diffDays = _ymdDaysBetween(userPath.startDate, _localYMD(new Date()));   // the user's days, not UTC's
+  const diffDays = _pathDaysDone(userPath, _localYMD(new Date()));   // the user's days, not UTC's, less days off
   return Math.min(Math.floor(diffDays / 7) + 1, userPath.duration);
 }
 
@@ -28661,6 +28873,7 @@ function getTodayPathWorkout() {
   if (!userPath) return null;
   const today = new Date().toLocaleDateString('en-GB', { weekday: 'long' });
   const { programme, coreSchedule, addOns } = userPath;
+  if(_isPausedDay(userPath, _localYMD(new Date()))) return { isRestDay: true, coreWorkout: null, addOnWorkout: null };   // on a break: nothing is due
   const isCoreDay = coreSchedule.preferredDays.includes(today);
   const addOnToday = addOns.find(a => a.preferredDays.includes(today));
   return {
@@ -28673,12 +28886,14 @@ function getTodayPathWorkout() {
 // The Path tab's Adherence: the finished Path weeks only, their sessions
 // against their plan (this week's sessions used to count against the plan of
 // the finished weeks, up to a week's worth too high). pct null until a week
-// has finished. sessions = every session counted since the start.
-function _pathAdherenceSoFar(startDate, perWeek, sessions, counts, now){
+// has finished. sessions = every session counted since the start. Days off
+// (pauses) make no week, so none is planned for them.
+function _pathAdherenceSoFar(startDate, perWeek, sessions, counts, now, pauses){
   const start = new Date(startDate + 'T00:00:00');
-  const weeks = Math.floor(_ymdDaysBetween(startDate, _localYMD(now)) / 7);
+  const path = { startDate, pauses: pauses || [] }, today = _localYMD(now);
+  const weeks = Math.floor(_pathDaysDone(path, today) / 7);
   const onPath = (sessions || []).filter(s => s && new Date(s.date) >= start && counts(s));
-  const weekNow = new Date(start); weekNow.setDate(weekNow.getDate() + weeks * 7);   // calendar days: clock changes move nothing
+  const weekNow = new Date(_pathDateAfter(path, weeks * 7, today) + 'T00:00:00');   // calendar days: clock changes move nothing
   const planned = weeks > 0 ? weeks * perWeek : 0;
   const done = onPath.filter(s => new Date(s.date) < weekNow).length;
   return { sessions: onPath, planned, done, pct: planned > 0 ? Math.min(100, Math.round(done / planned * 100)) : null };
@@ -28687,6 +28902,7 @@ function _pathAdherenceSoFar(startDate, perWeek, sessions, counts, now){
 // calendar week (Mon–Sun) everywhere — the week strip, the catch-up cards and
 // Today's focus all use it — clipped to the Path's start date. Counts core and
 // add-on sessions (the target includes both); not manual activities or extras.
+// Training days on a pause are not due (_pathDueInWeek), so planned can be 0.
 function getPathAdherenceThisWeek() {
   if (!userPath) return { planned: 0, completed: 0, pct: 0 };
   const weekStart = new Date(); weekStart.setHours(0, 0, 0, 0);
@@ -28694,8 +28910,8 @@ function getPathAdherenceThisWeek() {
   const pathStart = new Date(userPath.startDate + 'T00:00:00');
   const from = isFinite(pathStart.getTime()) && pathStart > weekStart ? pathStart : weekStart;
   const counts = _pathSessionCounter();
-  const planned = userPath.coreSchedule.daysPerWeek +
-    userPath.addOns.reduce((sum, a) => sum + a.frequency, 0);
+  const planned = _pathDueInWeek(userPath, userPath.coreSchedule.daysPerWeek +
+    userPath.addOns.reduce((sum, a) => sum + a.frequency, 0), weekStart.getTime());
   const completed = completedSessions.filter(s => new Date(s.date) >= from && counts(s)).length;
   const pct = planned > 0 ? Math.round((completed / planned) * 100) : 0;
   return { planned, completed, pct };
@@ -28710,7 +28926,7 @@ function checkPathWeekProgression() {
       savePathLocal();
     }
     const today = _localYMD(new Date());   // the user's date: UTC's lags an hour behind in summer
-    if (today >= userPath.endDate) {
+    if (!isPathPaused() && today >= userPath.endDate) {   // a paused Path waits: it can't run out
       userPath.status = 'completed';
       savePathLocal();
     }
@@ -28789,8 +29005,9 @@ function _pathSessionCounter() {
 // sessions logged, any date), pathStartMs = the Path's first day (or 0).
 // A session on one of the add-on's own days covers that day; a session on any
 // other day covers the earliest open day ('moved'). The rest are 'missed'.
-// Today's and future slots are never reported.
-function _addOnWeekGaps(addOns, doneByType, nowMs, pathStartMs){
+// Today's and future slots are never reported, nor days for which isOff(ms) is
+// true (a pause).
+function _addOnWeekGaps(addOns, doneByType, nowMs, pathStartMs, isOff){
   const DOW = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
   const now = new Date(nowMs);
   const wStart = new Date(now); wStart.setHours(0,0,0,0);
@@ -28802,7 +29019,7 @@ function _addOnWeekGaps(addOns, doneByType, nowMs, pathStartMs){
     if(!a || !Array.isArray(a.preferredDays)) return;
     const own = new Set(a.preferredDays.map(n => DOW.indexOf(n)).filter(i => i >= 0));
     const dateOf = i => { const d = new Date(wStart); d.setDate(wStart.getDate() + i); return d.getTime(); };
-    const passed = [...own].filter(i => i < todayIdx && dateOf(i) >= from).sort((x, y) => x - y);
+    const passed = [...own].filter(i => i < todayIdx && dateOf(i) >= from && !(isOff && isOff(dateOf(i)))).sort((x, y) => x - y);
     const hit = new Set(); let spare = 0;
     ((doneByType && doneByType[a.type]) || []).forEach(ms => {
       if(!(ms >= from) || ms > nowMs) return;
@@ -28827,7 +29044,7 @@ function _addOnWeekGapsNow(){
     doneByType[a.type] = completedSessions.filter(m).map(s => new Date(s.date).getTime());
   });
   const ps = userPath.startDate ? new Date(userPath.startDate + 'T00:00:00').getTime() : 0;
-  return _addOnWeekGaps(userPath.addOns, doneByType, Date.now(), isFinite(ps) ? ps : 0);
+  return _addOnWeekGaps(userPath.addOns, doneByType, Date.now(), isFinite(ps) ? ps : 0, ms => _isPausedDay(userPath, _localYMD(new Date(ms))));
 }
 const ADDON_CATCHUP_SKIP_KEY = 'maxgainz_addOnCatchUpSkip';   // holds the Monday (YYYY-MM-DD) of the skipped week
 function _addOnCatchUpWeekKey(){
@@ -28842,6 +29059,7 @@ function _addOnCatchUpSkipped(){
 // is owed (core catch-up comes first), and today has nothing planned left to do
 // (a rest day, or today's own sessions are already logged).
 function _getAddOnCatchUpSuggestion(){
+  if(isPathPaused()) return null;
   const gap = _addOnWeekGapsNow().find(g => g.state === 'missed');
   if(!gap || _addOnCatchUpSkipped()) return null;
   if(_getPathCatchUpSuggestion()) return null;
@@ -29736,6 +29954,7 @@ function _todayHiitLookAheadHtml(nextDay, when){
 
 function renderTodayWithPath() {
   const todayInfo = getTodayPathWorkout();
+  const paused = isPathPaused();
   const week = getPathCurrentWeek();
   const adherence = getPathAdherenceThisWeek();
   const dateStr = new Date().toLocaleDateString('en-GB',
@@ -29786,7 +30005,7 @@ function renderTodayWithPath() {
         <div style="font-size:11px;font-weight:800;color:var(--accent);text-transform:uppercase;letter-spacing:1.5px;">
           🎯 YOUR PATH · WEEK ${week} OF ${esc(userPath.duration)}
         </div>
-        <div style="font-size:11px;color:var(--text2);">${adherence.completed}/${adherence.planned} this week</div>
+        ${paused || !adherence.planned ? '' : `<div style="font-size:11px;color:var(--text2);">${adherence.completed}/${adherence.planned} this week</div>`}
       </div>
       <div style="font-size:13px;color:var(--text2);">${dateStr}</div>
       ${_seriesPillHtml}
@@ -29801,10 +30020,13 @@ function renderTodayWithPath() {
     </div>`;
 
   // ── WELCOME-BACK + DAILY FOCUS (retention) ──
-  if(typeof _renderWelcomeBackCard === 'function') html += _renderWelcomeBackCard();
+  // Paused: the pause card comes first, and nothing asks for a session (the
+  // focus card then holds only today's note).
+  if(paused) html += _pathPausedCardHtml();
+  if(!paused && typeof _renderWelcomeBackCard === 'function') html += _renderWelcomeBackCard();
   if(typeof _renderDailyFocusCard === 'function') html += _renderDailyFocusCard();
   // ── COACH TIP (Phase 2; flag maxgainz_ai_coach) ──
-  if(typeof _renderCoachCard === 'function') html += _renderCoachCard();
+  if(!paused && typeof _renderCoachCard === 'function') html += _renderCoachCard();
 
   // ── TODAY'S LOGGED SESSIONS ──
   // Surface EVERYTHING completed today — manual activities (runs, yoga…)
@@ -29915,8 +30137,30 @@ function renderTodayWithPath() {
   let addOnCatchUp = null;
   try { addOnCatchUp = _getAddOnCatchUpSuggestion(); } catch(e){ addOnCatchUp = null; }
 
+  // ── PAUSED ── (log anything; the Path itself waits)
+  if(paused){
+    html += `
+      <div style="margin:12px 16px 0;display:flex;flex-direction:column;gap:10px;">
+        <button type="button" onclick="openActivityLog()"
+          style="background:rgba(var(--accent-rgb),0.08);border:1px solid rgba(var(--accent-rgb),0.3);border-radius:12px;padding:13px 16px;font-size:14px;font-weight:700;color:var(--accent);cursor:pointer;text-align:left;display:flex;align-items:center;gap:10px;">
+          <span style="font-size:20px;" aria-hidden="true">🏃</span>
+          <div>
+            <div>Log an activity</div>
+            <div style="font-size:11px;font-weight:500;color:rgba(var(--accent-rgb),0.7);margin-top:1px;">Studio class, run, yoga, tennis, cycling…</div>
+          </div>
+        </button>
+        <button type="button" onclick="openAdhocModal()"
+          style="background:transparent;border:1px dashed var(--border);border-radius:12px;padding:13px 16px;font-size:13px;font-weight:700;color:var(--text2);cursor:pointer;text-align:left;display:flex;align-items:center;gap:10px;">
+          <span style="font-size:18px;" aria-hidden="true">＋</span>
+          <div>
+            <div>Do a workout from the library</div>
+            <div style="font-size:11px;font-weight:500;color:var(--text2);margin-top:1px;opacity:0.7;">Full ULF / PPL / HIIT session, set by set</div>
+          </div>
+        </button>
+      </div>`;
+  }
   // ── REST DAY ──
-  if(todayInfo.isRestDay){
+  else if(todayInfo.isRestDay){
     // If the user already logged something today, the day isn't really a
     // rest day anymore — drop the "😴 Rest Day · Recovery" framing and just
     // show secondary "log more" buttons. The "✓ LOGGED TODAY" card above
@@ -30193,7 +30437,7 @@ function renderTodayWithPath() {
 
   // ── LOOK AHEAD (rest day, or today's session done): week so far, next session, one note ──
   const _coreOpen = !todayInfo.isRestDay && todayInfo.coreWorkout && !hasCorePathWorkoutBeenCompletedToday(todayInfo.coreWorkout);
-  if(!_coreOpen) html += _todayLookAheadHtml(userPath.programme, false);
+  if(!_coreOpen && !paused) html += _todayLookAheadHtml(userPath.programme, false);
 
   // ── EXTRA BUTTONS (non-rest days only — rest day has its own buttons above) ──
   if(!todayInfo.isRestDay){
@@ -30242,7 +30486,7 @@ function _getCorePathDayNames(programme){
 // to scold the user on Tuesday for not having done their Friday session
 // yet. Returns null when on track / ahead / no path.
 function _getPathCatchUpSuggestion(){
-  if(typeof isPathActive !== 'function' || !isPathActive() || !userPath) return null;
+  if(typeof isPathActive !== 'function' || !isPathActive() || !userPath || isPathPaused()) return null;
   const programme = userPath.programme;
   const coreDayNames = _getCorePathDayNames(programme);
   if(!coreDayNames || !coreDayNames.length) return null;
@@ -30290,12 +30534,14 @@ function _getPathCatchUpSuggestion(){
 
   // A preferred day counts as "passed" iff:
   //   (a) its Mon-start index is strictly less than today's, AND
-  //   (b) its date is on or after the path's start date.
+  //   (b) its date is on or after the path's start date, AND
+  //   (c) the Path wasn't paused that day.
   const passedPreferredDays = preferredDays.filter(name => {
     const i = dowNames.indexOf(name);
     if(i < 0) return false;
     const monIdx = (i + 6) % 7;
     if(monIdx >= todayMonIdx) return false;
+    if(_isPausedDay(userPath, _localYMD(dateForDow(name)))) return false;
     if(pathStartDate){
       const d = dateForDow(name);
       if(d && d < pathStartDate) return false;
@@ -31503,15 +31749,17 @@ function _renderPathTabEmpty() {
 
 function _renderPathTabActive() {
   const week = getPathCurrentWeek();
+  const paused = isPathPaused();
   const weekPct = Math.round((week / userPath.duration) * 100);
-  const endFormatted = new Date(userPath.endDate + 'T12:00:00').toLocaleDateString('en-GB',
-    { day:'numeric', month:'long', year:'numeric' });
+  // While paused the end moves on a day at a time: say where it stands today.
+  const endFormatted = new Date((paused ? _pathEndDate(userPath) : userPath.endDate) + 'T12:00:00').toLocaleDateString('en-GB',
+    { day:'numeric', month:'long', year:'numeric' }) + (paused ? ' if you resume today' : '');
   const weeksRemaining = userPath.duration - week;
   const sessPerWeek = userPath.coreSchedule.daysPerWeek +
     userPath.addOns.reduce((s, a) => s + a.frequency, 0);
 
   // Stats: overall adherence + total path sessions
-  const _soFar = _pathAdherenceSoFar(userPath.startDate, sessPerWeek, completedSessions, _pathSessionCounter(), new Date());
+  const _soFar = _pathAdherenceSoFar(userPath.startDate, sessPerWeek, completedSessions, _pathSessionCounter(), new Date(), userPath.pauses);
   const pathSessions = _soFar.sessions, adherencePct = _soFar.pct;
   const adherence = getPathAdherenceThisWeek();
   // Missed add-on from earlier this week (offer + what the week strip shows).
@@ -31679,7 +31927,10 @@ function _renderPathTabActive() {
     const sd = scheduleDays.find(x => x.date.toDateString() === key);
     const logged = completedSessions.find(x => !x.manualActivity && new Date(x.date).toDateString() === key);
     let label = 'Rest', cls = ' rest';
-    if(sd && !sd.isRest){
+    if(_isPausedDay(userPath, _localYMD(dt))){
+      if(logged){ label = logged.day || 'Done'; cls = ' done'; }
+      else { label = 'Paused'; cls = ' rest paused'; }
+    } else if(sd && !sd.isRest){
       label = sd.isCoreDay ? (sd.specificWorkout || _progDisplay) : ((sd.addOnForDay && sd.addOnForDay.type) || 'Add-on');
       const allDone = (!sd.isCoreDay || sd.completed) && (!sd.addOnForDay || sd.addOnCompleted);
       cls = allDone ? ' done' : '';
@@ -31820,12 +32071,13 @@ function _renderPathTabActive() {
       </div>
     </div>
 
+    ${paused ? _pathPausedCardHtml() : ''}
     <div class="pth-week" role="img" aria-label="This week, Monday to Sunday">${weekGridHtml}</div>
 
     <!-- Stats row -->
     <div style="display:flex;gap:8px;padding:16px 16px 0;">
       <div style="flex:1;background:var(--surface2);border-radius:12px;padding:12px;text-align:center;">
-        <div style="font-size:18px;font-weight:900;color:var(--accent);">${adherence.completed}<span style="font-size:12px;color:var(--text2);">/${adherence.planned}</span></div>
+        <div style="font-size:18px;font-weight:900;color:var(--accent);">${adherence.completed}${adherence.planned > 0 ? `<span style="font-size:12px;color:var(--text2);">/${adherence.planned}</span>` : ''}</div>
         <div style="font-size:10px;color:var(--text2);margin-top:2px;">This week</div>
       </div>
       <div style="flex:1;background:var(--surface2);border-radius:12px;padding:12px;text-align:center;">
@@ -31838,11 +32090,11 @@ function _renderPathTabActive() {
       </div>
     </div>
 
-    <!-- Upcoming schedule -->
-    <div style="padding:16px 16px 0;">
+    <!-- Upcoming schedule (none while paused) -->
+    ${paused ? '' : `<div style="padding:16px 16px 0;">
       <div style="font-size:11px;font-weight:800;color:var(--text2);text-transform:uppercase;letter-spacing:1.5px;margin-bottom:10px;">🗓️ UPCOMING SCHEDULE</div>
       ${scheduleHtml}
-    </div>
+    </div>`}
 
     ${_discEntryHtml()}
     ${_offlineCardHtml()}
@@ -31865,7 +32117,11 @@ function _renderPathTabActive() {
           `).join('')}
         </div>
       </div>
-      <!-- Change / Cancel -->
+      <!-- Pause / Change / Cancel -->
+      ${paused ? '' : `<button type="button" onclick="openPausePath()"
+        style="width:100%;background:var(--surface2);border:0.5px solid var(--border);border-radius:12px;padding:13px;font-size:14px;font-weight:700;color:var(--text);cursor:pointer;margin-bottom:8px;">
+        ⏸ Pause Path
+      </button>`}
       <button onclick="_pathWizardAutoOpened=false;openPathWizard();"
         style="width:100%;background:var(--surface2);border:0.5px solid var(--border);border-radius:12px;padding:13px;font-size:14px;font-weight:700;color:var(--text);cursor:pointer;margin-bottom:8px;">
         🔄 Change Path
@@ -31882,7 +32138,7 @@ function _renderPathTabActive() {
 function changePathDuration(weeks) {
   if(!userPath) return;
   userPath.duration = weeks;
-  userPath.endDate = getPathEndDate(userPath.startDate, weeks);
+  userPath.endDate = _pathEndDate(userPath);
   // Re-clamp currentWeek if now past end
   const newWeek = getPathCurrentWeek();
   if(newWeek !== userPath.currentWeek) userPath.currentWeek = newWeek;
@@ -35768,7 +36024,9 @@ function buildDashboardSummary(){
       const cycle = _pathCycleDays(prog);
       const coreDays = (userPath.coreSchedule && userPath.coreSchedule.preferredDays) || [];
       const addOns = Array.isArray(userPath.addOns) ? userPath.addOns : [];
+      const pause = _openPause(userPath);   // on a break: no day has anything planned
       const weekdays = DASH_WEEKDAYS.map(wd => {
+        if(pause) return { core: false, addOn: null };
         const addOn = addOns.find(a => Array.isArray(a.preferredDays) && a.preferredDays.includes(wd));
         return { core: coreDays.includes(wd), addOn: addOn ? addOn.type : null };
       });
@@ -35790,7 +36048,8 @@ function buildDashboardSummary(){
       return {
         mode: 'path', programme: prog, name: getPathDisplayName(userPath),
         coreKind: prog === 'HIIT' ? 'hiit' : 'strength', freestyle: !cycle.length,
-        week: getPathCurrentWeek(), of: userPath.duration || null, endDate: userPath.endDate || null,
+        week: getPathCurrentWeek(), of: userPath.duration || null, endDate: (pause ? _pathEndDate(userPath) : userPath.endDate) || null,
+        pausedSince: pause ? pause.from : null,
         weekdays, coreQueue, addOnLabels
       };
     }
